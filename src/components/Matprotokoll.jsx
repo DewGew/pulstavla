@@ -371,6 +371,8 @@ export default function Matprotokoll() {
   const [pendingPdfBlob, setPendingPdfBlob] = useState(null);
   const [pendingPdfUrl, setPendingPdfUrl] = useState("");
   const [savingQualityRecord, setSavingQualityRecord] = useState(false);
+  const [qualityRecords, setQualityRecords] = useState([]);
+  const [qualityRecordsLoading, setQualityRecordsLoading] = useState(false);
   const [measurements, setMeasurements] = useState([emptyMeasurement()]);
   const [activeRecordId, setActiveRecordId] = useState(null);
   const [measuringTools, setMeasuringTools] = useState([]);
@@ -393,6 +395,15 @@ export default function Matprotokoll() {
   }, []);
 
   useEffect(() => () => { if (pendingPdfUrl) URL.revokeObjectURL(pendingPdfUrl); }, [pendingPdfUrl]);
+
+  useEffect(() => {
+    setQualityRecordsLoading(true);
+    apiFetch("/quality-records")
+      .then((res) => { if (!res.ok) throw new Error(); return res.json(); })
+      .then((data) => setQualityRecords(Array.isArray(data) ? data : []))
+      .catch(() => setQualityRecords([]))
+      .finally(() => setQualityRecordsLoading(false));
+  }, []);
 
   useEffect(() => {
     apiFetch(`/presence/users`, {
@@ -763,6 +774,24 @@ export default function Matprotokoll() {
     if (pendingPdfUrl) URL.revokeObjectURL(pendingPdfUrl);
     setPendingPdfUrl("");
     setPendingPdfBlob(null);
+  };
+
+  const downloadQualityRecord = async (record) => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await apiFetch(`/quality-records/${encodeURIComponent(record.qualityRecordId)}/file`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (!response.ok) throw new Error("Kunde inte hämta den arkiverade PDF-filen.");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Mätprotokoll-${record.protocolNumber || record.qualityRecordId}.pdf`;
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    } catch (error) {
+      setMsg({ type: "error", text: error.message });
+    }
   };
 
   const saveQualityRecord = async () => {
@@ -1516,6 +1545,32 @@ export default function Matprotokoll() {
           )}
         </div>
       )}
+
+      <section className="mätprotokoll-openpanel" style={{ marginTop: 18 }}>
+        <h3>{lang === "sv" ? "Arkiverade kvalitetsregistreringar" : "Archived quality records"}</h3>
+        {qualityRecordsLoading ? <p>{lang === "sv" ? "Laddar registreringar…" : "Loading records…"}</p> : qualityRecords.length === 0 ? <p>{lang === "sv" ? "Inga arkiverade mätprotokoll." : "No archived measurement reports."}</p> : (
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr>
+                <th style={{ textAlign: "left", padding: 6 }}>Protokollnummer</th>
+                <th style={{ textAlign: "left", padding: 6 }}>Order / Artikel</th>
+                <th style={{ textAlign: "left", padding: 6 }}>Datum</th>
+                <th style={{ textAlign: "left", padding: 6 }}>Mallrevision</th>
+                <th style={{ textAlign: "left", padding: 6 }}>Registrerad av</th>
+                <th style={{ padding: 6 }}></th>
+              </tr></thead>
+              <tbody>{qualityRecords.map((record) => <tr key={record.qualityRecordId}>
+                <td style={{ padding: 6 }}>{record.protocolNumber || "—"}</td>
+                <td style={{ padding: 6 }}>{record.orderNumber || "—"} / {record.articleNumber || "—"}</td>
+                <td style={{ padding: 6 }}>{record.reportDate || "—"}</td>
+                <td style={{ padding: 6 }}>{record.templateDocumentNumber} rev. {record.templateRevision}</td>
+                <td style={{ padding: 6 }}>{record.createdBy || "—"}</td>
+                <td style={{ padding: 6 }}><button type="button" className="btn-secondary" onClick={() => downloadQualityRecord(record)}>{lang === "sv" ? "Ladda ner PDF" : "Download PDF"}</button></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {pendingPdfUrl && (
         <div role="dialog" aria-modal="true" aria-label="Granska mätprotokoll PDF" style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.72)", display: "flex", flexDirection: "column", padding: "2vh 2vw" }}>
