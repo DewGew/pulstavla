@@ -7,7 +7,7 @@ import { Server } from "socket.io";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { fileURLToPath } from "url";
 import registerKpis from "./server/kpis.js";
 
@@ -41,9 +41,10 @@ const DB_DIR = path.join(DATA_DIR, "db");
 const uploadDir = path.join(DATA_DIR, "uploads");
 const docsDir = path.join(DATA_DIR, "docs");
 const documentControlDir = path.join(DATA_DIR, "document-control");
+const qualityRecordDir = path.join(DATA_DIR, "quality-records");
 const distDir = path.join(__dirname, "dist");
 
-for (const directory of [DB_DIR, uploadDir, docsDir, documentControlDir]) {
+for (const directory of [DB_DIR, uploadDir, docsDir, documentControlDir, qualityRecordDir]) {
   fs.mkdirSync(directory, { recursive: true });
 }
 
@@ -2697,6 +2698,19 @@ app.post("/document-control/documents/:documentId/revisions", requireAuth, requi
 });
 
 
+// Return only the exact published revision of a controlled template.
+app.get("/document-control/templates/:documentNumber/published", requireAuth, (req, res) => {
+  const documentNumber = String(req.params.documentNumber || "").trim();
+  documentControlDB.findOne({ documentNumber, category: "MAL", status: "published", publishedFileName: { $exists: true, $ne: "" } }, (err, doc) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa den publicerade dokumentmallen." });
+    if (!doc) return res.status(404).json({ error: "Ingen godkänd och publicerad revision hittades för " + documentNumber + "." });
+    documentControlDB.findOne({ recordType: "revision", documentId: doc.documentId, fileName: doc.publishedFileName }, (revisionErr, revisionRecord) => {
+      if (revisionErr) return res.status(500).json({ error: "Kunde inte läsa mallrevisionen." });
+      res.json({ documentId: doc.documentId, documentNumber: doc.documentNumber, title: doc.title, revisionId: revisionRecord?.revisionId || "initial", revision: doc.publishedRevision || revisionRecord?.revision || "00", publishedAt: doc.publishedAt || null, fileName: doc.publishedFileName });
+    });
+  });
+});
+
 /* ---------------- DOCUMENT REVIEW & APPROVAL ---------------- */
 function documentControlNotify(userIds, title, message) {
   const ids = [...new Set((userIds || []).filter((id) => typeof id === "string" && id))];
@@ -2865,6 +2879,80 @@ app.post("/document-control/documents/:documentId/approval", requireAuth, (req, 
   });
 });
 
+/* ---------------- QUALITY RECORDS ---------------- */
+app.get("/quality-records", requireAuth, (req, res) => {
+  documentControlDB.find({ recordType: "quality-record" }).sort({ createdAt: -1 }).exec((err, records) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa kvalitetsregistreringarna." });
+    const visible = ["admin", "suAdmin"].includes(req.user.role) ? records : records.filter((r) => r.createdById === req.user.id);
+    res.json(visible.map(({ fileName, ...record }) => record));
+  });
+});
+app.get("/quality-records/:recordId/file", requireAuth, (req, res) => {
+  documentControlDB.findOne({ recordType: "quality-record", qualityRecordId: req.params.recordId }, (err, record) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa kvalitetsregistreringen." });
+    if (!record || (!["admin", "suAdmin"].includes(req.user.role) && record.createdById !== req.user.id)) return res.sendStatus(404);
+    const filePath = path.join(qualityRecordDir, record.fileName);
+    if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Den arkiverade PDF-filen saknas." });
+    res.download(filePath, path.basename(record.originalFileName || record.fileName));
+  });
+});
+app.post("/quality-records/measurement-report", requireAuth, requireEditor, (req, res) => {
+  const disk = multer.diskStorage({ destination: (_req, _file, cb) => cb(null, qualityRecordDir), filename: (_req, _file, cb) => cb(null, "quality-" + randomUUID() + ".pdf") });
+  const uploadPdf = multer({ storage: disk, limits: { fileSize: 15 * 1024 * 1024 } }).single("file");
+  uploadPdf(req, res, (uploadErr) => {
+    if (uploadErr) return res.status(uploadErr.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: uploadErr.code === "LIMIT_FILE_SIZE" ? "PDF-filen får vara högst 15 MB." : uploadErr.message });
+    if (!req.file) return res.status(400).json({ error: "PDF-filen saknas." });
+    const header = Buffer.alloc(5); let fd;
+    try { fd = fs.openSync(req.file.path, "r"); fs.readSync(fd, header, 0, 5, 0); }
+    catch { fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: "Kunde inte läsa PDF-filen." }); }
+    finally { if (fd !== undefined) fs.closeSync(fd); }
+    if (header.toString("ascii") !== "%PDF-") { fs.unlink(req.file.path, () => {}); return res.status(415).json({ error: "Filen är inte en giltig PDF." }); }
+    let form, measurements;
+    try { form = JSON.parse(req.body?.form || "null"); measurements = JSON.parse(req.body?.measurements || "null"); }
+    catch { fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: "Protokolldata kunde inte läsas." }); }
+    const matprotokollId = String(req.body?.matprotokollId || "").trim();
+    const documentId = String(req.body?.templateDocumentId || "").trim();
+    const revisionId = String(req.body?.templateRevisionId || "").trim();
+    if (!matprotokollId || !documentId || !revisionId || !form || !Array.isArray(measurements) || !String(form.ordernr || "").trim() || !String(form.artikelnummer || "").trim()) {
+      fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: "Protokoll, mallrevision, ordernummer och artikelnummer måste anges." });
+    }
+    documentControlDB.findOne({ recordType: "quality-record", matprotokollId }, (duplicateErr, duplicate) => {
+      if (duplicateErr || duplicate) { fs.unlink(req.file.path, () => {}); return res.status(duplicateErr ? 500 : 409).json({ error: duplicateErr ? "Kunde inte kontrollera befintlig registrering." : "Detta mätprotokoll är redan arkiverat." }); }
+      documentControlDB.findOne({ documentId, documentNumber: "MAL-012", category: "MAL", status: "published" }, (docErr, templateDoc) => {
+        if (docErr || !templateDoc || templateDoc.publishedFileName !== req.body?.templateFileName) { fs.unlink(req.file.path, () => {}); return res.status(docErr ? 500 : 409).json({ error: "MAL-012 har ändrats eller är inte längre publicerad. Ladda om mallen och skapa PDF:en på nytt." }); }
+        documentControlDB.findOne({ recordType: "revision", documentId, revisionId, fileName: templateDoc.publishedFileName }, (revisionErr, revisionRecord) => {
+          const revisionMatches = revisionId === "initial" ? !revisionRecord && (templateDoc.publishedRevision || "00") === String(req.body?.templateRevision || "00") : !revisionErr && revisionRecord && revisionRecord.revision === String(req.body?.templateRevision || "");
+          if (revisionErr || !revisionMatches) { fs.unlink(req.file.path, () => {}); return res.status(revisionErr ? 500 : 409).json({ error: "Den valda mallrevisionen kunde inte verifieras." }); }
+          matprotokollDB.findOne({ matprotokollId }, (recordErr, existing) => {
+            if (recordErr || existing?.qualityRecordId) { fs.unlink(req.file.path, () => {}); return res.status(recordErr ? 500 : 409).json({ error: recordErr ? "Kunde inte läsa mätprotokollet." : "Mätprotokollet är redan arkiverat." }); }
+            const now = new Date().toISOString(), bytes = fs.readFileSync(req.file.path);
+            const record = {
+              recordType: "quality-record", qualityRecordId: randomUUID(), matprotokollId,
+              protocolNumber: String(form.protokollnummer || matprotokollId).slice(0,120),
+              orderNumber: String(form.ordernr).slice(0,120), articleNumber: String(form.artikelnummer).slice(0,120),
+              drawingNumber: String(form.ritningsnummer || "").slice(0,120), reportDate: String(form.datum || "").slice(0,40),
+              result: String(form.sammanfattning || "").slice(0,120),
+              templateDocumentId: documentId, templateDocumentNumber: "MAL-012", templateRevisionId: revisionId,
+              templateRevision: String(req.body?.templateRevision || "00"), templateFileName: templateDoc.publishedFileName,
+              templatePublishedAt: templateDoc.publishedAt || null, fileName: req.file.filename,
+              originalFileName: "Matprotokoll-" + matprotokollId + ".pdf",
+              sha256: createHash("sha256").update(bytes).digest("hex"), createdAt: now,
+              createdById: req.user.id, createdBy: req.user.name || req.user.username, form, measurements
+            };
+            documentControlDB.insert(record, (insertErr) => {
+              if (insertErr) { fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Kunde inte arkivera kvalitetsregistreringen." }); }
+              matprotokollDB.update({ matprotokollId }, { $set: { pdfSaved: true, qualityRecordId: record.qualityRecordId, qualityRecordCreatedAt: now, updatedAt: Date.now(), updatedBy: req.user.name || req.user.username, form, measurements } }, {}, (updateErr) => {
+                if (updateErr) { documentControlDB.remove({ qualityRecordId: record.qualityRecordId }, {}, () => {}); fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Registreringen kunde inte slutföras. Försök igen." }); }
+                res.status(201).json({ qualityRecordId: record.qualityRecordId, protocolNumber: record.protocolNumber, templateDocumentNumber: "MAL-012", templateRevision: record.templateRevision, createdAt: now, sha256: record.sha256 });
+              });
+            });
+          });
+        });
+      });
+    });
+  });
+});
+
 /* ---------------- MÄTPROTOKOLL ENDPOINTS ---------------- */
 // Lista sparade protokoll (bara det som behövs för en väljarlista —
 // inte hela mätpunkts-arrayen, så listan förblir snabb att hämta)
@@ -2921,6 +3009,7 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
   // $set i uppdateringen.
   matprotokollDB.findOne({ matprotokollId }, (err, existing) => {
     if (err) return res.status(500).json({ error: "DB-fel" });
+    if (existing?.qualityRecordId) return res.status(409).json({ error: "Ett arkiverat mätprotokoll är låst. Rättelse ska göras separat och spårbart." });
 
     const doc = {
       matprotokollId,
@@ -2950,14 +3039,18 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
 
 // Ta bort protokoll
 app.delete("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) => {
-  matprotokollDB.remove(
+  matprotokollDB.findOne({ matprotokollId: req.params.matprotokollId }, (findErr, existing) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa mätprotokollet." });
+    if (existing?.qualityRecordId) return res.status(409).json({ error: "Ett arkiverat mätprotokoll kan inte tas bort." });
+    matprotokollDB.remove(
     { matprotokollId: req.params.matprotokollId },
     {},
     (err, numRemoved) => {
       if (err) return res.status(500).json({ error: "Kunde inte ta bort" });
       res.json({ success: true, removed: numRemoved });
     }
-  );
+    );
+  });
 });
 
 app.post("/activities/upload", requireAuth, requireEditor, upload.single("image"), validateUploadedFile(imageFileTypes), (req, res) => {
