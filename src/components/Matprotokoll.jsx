@@ -366,6 +366,11 @@ export default function Matprotokoll() {
     currentUser.role === "admin" || currentUser.role === "suAdmin";
 
   const [form, setForm] = useState(() => emptyForm(currentUser));
+  const [publishedTemplate, setPublishedTemplate] = useState(null);
+  const [templateError, setTemplateError] = useState("");
+  const [pendingPdfBlob, setPendingPdfBlob] = useState(null);
+  const [pendingPdfUrl, setPendingPdfUrl] = useState("");
+  const [savingQualityRecord, setSavingQualityRecord] = useState(false);
   const [measurements, setMeasurements] = useState([emptyMeasurement()]);
   const [activeRecordId, setActiveRecordId] = useState(null);
   const [measuringTools, setMeasuringTools] = useState([]);
@@ -380,6 +385,14 @@ export default function Matprotokoll() {
 
   /* ---------------- ANVÄNDARLISTA (för "Upprättad av") ---------------- */
   const [users, setUsers] = useState([]);
+
+  useEffect(() => {
+    apiFetch("/document-control/templates/MAL-012/published")
+      .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || "Ingen godkänd MAL-012 är publicerad."); setPublishedTemplate(data); setTemplateError(""); setForm((previous) => previous.mallDocumentId ? previous : ({ ...previous, dokumentnr: data.documentNumber, revision: data.revision, mallDocumentId: data.documentId, mallRevisionId: data.revisionId, mallFileName: data.fileName, mallPublishedAt: data.publishedAt })); })
+      .catch((error) => { setPublishedTemplate(null); setTemplateError(error.message); });
+  }, []);
+
+  useEffect(() => () => { if (pendingPdfUrl) URL.revokeObjectURL(pendingPdfUrl); }, [pendingPdfUrl]);
 
   useEffect(() => {
     apiFetch(`/presence/users`, {
@@ -578,6 +591,8 @@ export default function Matprotokoll() {
 
   const savePDF = async () => {
     if (!validateRequired()) return;
+    if (!publishedTemplate) { setMsg({ type: "error", text: templateError || "Ingen godkänd MAL-012 är publicerad." }); return; }
+    const formForPdf = { ...form, dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
 
     const missingInstrumentIndex = measurements.findIndex(
       (row) =>
@@ -613,11 +628,11 @@ export default function Matprotokoll() {
       startY: y,
       head: [["MÄTPROTOKOLL – DOKUMENTUPPGIFTER", "", "", "", "", ""]],
       body: [
-        ["Dokumentnummer", form.dokumentnr || "MAL-012", "Revision", form.revision || "00", "Dokumentnamn", "Mätprotokoll"],
-        ["Dokumentägare", form.dokumentagare || "Ej angiven", "Giltig från", form.giltigFran || "-", "Status", "Styrs via Pulstavlan"],
-        ["Protokollnummer", form.protokollnummer || "-", "Datum", form.datum || "-", "Upprättat av", form.upprattadAv || "-"],
-        ["Mätobjekt", form.mätobjekt || form.benamning || "-", "Artikelnummer", form.artikelnummer || "-", "Order / projekt", form.ordernr || "-"],
-        ["Specifikation / ritning", [form.ritningsnummer, form.specifikationRevision].filter(Boolean).join(" rev. ") || "-", "Mätmetod / instruktion", form.mätmetod || "-", "Kund", form.kund || "-"],
+        ["Dokumentnummer", formForPdf.dokumentnr || "MAL-012", "Revision", formForPdf.revision || "00", "Dokumentnamn", "Mätprotokoll"],
+        ["Dokumentägare", formForPdf.dokumentagare || "Ej angiven", "Giltig från", formForPdf.giltigFran || "-", "Status", "Styrs via Pulstavlan"],
+        ["Protokollnummer", formForPdf.protokollnummer || "-", "Datum", formForPdf.datum || "-", "Upprättat av", formForPdf.upprattadAv || "-"],
+        ["Mätobjekt", formForPdf.mätobjekt || formForPdf.benamning || "-", "Artikelnummer", formForPdf.artikelnummer || "-", "Order / projekt", formForPdf.ordernr || "-"],
+        ["Specifikation / ritning", [formForPdf.ritningsnummer, formForPdf.specifikationRevision].filter(Boolean).join(" rev. ") || "-", "Mätmetod / instruktion", formForPdf.mätmetod || "-", "Kund", formForPdf.kund || "-"],
       ],
       columnStyles: {
         0: { fontStyle: "bold", cellWidth: 29 }, 1: { cellWidth: 48 },
@@ -665,7 +680,7 @@ export default function Matprotokoll() {
       ...tableOptions,
       startY: y,
       head: [["MÄTFÖRHÅLLANDEN"]],
-      body: [[form.mätforhallanden || "Ej angivet"]],
+      body: [[formForPdf.mätforhallanden || "Ej angivet"]],
     });
     y = (doc.lastAutoTable?.finalY || y) + 5;
 
@@ -702,8 +717,8 @@ export default function Matprotokoll() {
       startY: y,
       head: [["SAMMANFATTANDE BEDÖMNING"]],
       body: [
-        ["Slutresultat", form.sammanfattning || "Ej angivet"],
-        ["Antal mätta / avvikande", form.antalMatt || "-"],
+        ["Slutresultat", formForPdf.sammanfattning || "Ej angivet"],
+        ["Antal mätta / avvikande", formForPdf.antalMatt || "-"],
         ["Kommentar", measurements.map((row) => row.kommentar).filter(Boolean).join("\n") || "-"],
       ],
       columnStyles: { 0: { fontStyle: "bold", cellWidth: 48 }, 1: { cellWidth: "auto" } },
@@ -714,7 +729,7 @@ export default function Matprotokoll() {
       ...tableOptions,
       startY: y,
       head: [["AVVIKELSER OCH ÅTGÄRDER"]],
-      body: [[form.avvikelseAtgarder || "Inga avvikelser angivna. Vid underkänt resultat: spärra berörd produkt/process och hänvisa till avvikelserapport MAL-011."]],
+      body: [[formForPdf.avvikelseAtgarder || "Inga avvikelser angivna. Vid underkänt resultat: spärra berörd produkt/process och hänvisa till avvikelserapport MAL-011."]],
     });
     y = (doc.lastAutoTable?.finalY || y) + 5;
 
@@ -723,8 +738,8 @@ export default function Matprotokoll() {
       startY: y,
       head: [["SIGNERING", ""], ["Roll", "Namn, datum och signatur"]],
       body: [
-        ["Mätning utförd av", form.mattAv || form.upprattadAv || "-"],
-        ["Granskad och godkänd av", form.granskadAv || "-"],
+        ["Mätning utförd av", formForPdf.mattAv || formForPdf.upprattadAv || "-"],
+        ["Granskad och godkänd av", formForPdf.granskadAv || "-"],
       ],
       columnStyles: { 0: { fontStyle: "bold", cellWidth: 55 }, 1: { cellWidth: "auto" } },
     });
@@ -736,36 +751,55 @@ export default function Matprotokoll() {
       addPDFFooter(doc, settings);
     }
 
-    /* ---------------- SAVE ---------------- */
-    const fileName =
-      `${form.ordernr}_${form.artikelnummer}_${form.operation}_${recordId.slice(-8)}` ||
-      form.dokumentnr ||
-      "mätprotokoll";
-
-    doc.save(`${fileName}_mätprotokoll.pdf`);
-
-    const saved = await saveToDb({ silent: true, pdfSaved: true, matprotokollId: recordId });
-    if (saved) {
-      setMsg({ type: "success", text: t.pdfSaved });
-
-      setSavedList((prev) => {
-        const id = recordId;
-        const updated = {
-          matprotokollId: id,
-          form,
-          measurements,
-          pdfSaved: true,
-          updatedAt: new Date().toISOString(),
-          updatedBy: currentUser?.name || "",
-        };
-
-        const exists = prev.some((d) => d.matprotokollId === id);
-        return exists
-          ? prev.map((d) => (d.matprotokollId === id ? { ...d, ...updated } : d))
-          : [...prev, updated];
-      });
-    }
+    const blob = doc.output("blob");
+    if (pendingPdfUrl) URL.revokeObjectURL(pendingPdfUrl);
+    setForm(formForPdf);
+    setPendingPdfBlob(blob);
+    setPendingPdfUrl(URL.createObjectURL(blob));
+    setMsg({ type: "success", text: lang === "sv" ? "Granska PDF:en. Den arkiveras först när du väljer Spara som kvalitetsregistrering." : "Review the PDF before archiving it as a quality record." });
   };
+
+  const cancelPdfPreview = () => {
+    if (pendingPdfUrl) URL.revokeObjectURL(pendingPdfUrl);
+    setPendingPdfUrl("");
+    setPendingPdfBlob(null);
+  };
+
+  const saveQualityRecord = async () => {
+    if (!pendingPdfBlob || !publishedTemplate) return;
+    setSavingQualityRecord(true);
+    try {
+      const recordId = activeRecordId || getRecordId();
+      const formSnapshot = { ...form, dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
+      const body = new FormData();
+      body.append("file", pendingPdfBlob, `Matprotokoll-${recordId}.pdf`);
+      body.append("matprotokollId", recordId);
+      body.append("form", JSON.stringify(formSnapshot));
+      body.append("measurements", JSON.stringify(measurements));
+      body.append("templateDocumentId", publishedTemplate.documentId);
+      body.append("templateRevisionId", publishedTemplate.revisionId);
+      body.append("templateRevision", publishedTemplate.revision);
+      body.append("templateFileName", publishedTemplate.fileName);
+      const token = localStorage.getItem("token");
+      const response = await apiFetch("/quality-records/measurement-report", { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Kunde inte spara kvalitetsregistreringen.");
+      setActiveRecordId(recordId);
+      const downloadUrl = URL.createObjectURL(pendingPdfBlob);
+      const link = document.createElement("a");
+      link.href = downloadUrl; link.download = `${formSnapshot.ordernr}_${formSnapshot.artikelnummer}_mätprotokoll.pdf`;
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(downloadUrl);
+      setSavedList((previous) => {
+        const updated = { matprotokollId: recordId, form: formSnapshot, pdfSaved: true, qualityRecordId: result.qualityRecordId, updatedAt: new Date().toISOString(), updatedBy: currentUser?.name || "" };
+        return previous.some((item) => item.matprotokollId === recordId) ? previous.map((item) => item.matprotokollId === recordId ? { ...item, ...updated } : item) : [updated, ...previous];
+      });
+      cancelPdfPreview();
+      setMsg({ type: "success", text: lang === "sv" ? `Kvalitetsregistrering ${result.protocolNumber} sparad och PDF arkiverad.` : `Quality record ${result.protocolNumber} saved and PDF archived.` });
+    } catch (error) {
+      setMsg({ type: "error", text: error.message || "Kunde inte arkivera PDF:en." });
+    } finally { setSavingQualityRecord(false); }
+  };
+
 
   if (loading) return <p style={{ padding: "20px" }}>{t.loadingSettings}</p>;
   if (!settings)
@@ -1163,6 +1197,8 @@ export default function Matprotokoll() {
         </div>
       )}
 
+      <div className="mätprotokoll-hint" style={{ marginBottom: "12px" }}>{publishedTemplate ? (lang === "sv" ? `Använder godkänd mall: ${publishedTemplate.documentNumber}, revision ${publishedTemplate.revision}.` : `Using approved template: ${publishedTemplate.documentNumber}, revision ${publishedTemplate.revision}.`) : (templateError || (lang === "sv" ? "Kontrollerar publicerad mall…" : "Checking published template…"))}</div>
+
       {/* ---------------- MEASUREMENTS ---------------- */}
       <h3>{t.mätpunkter}</h3>
       <div className="mätprotokoll-hint">{lang === "sv" ? "Om toleransfältet lämnas tomt används ISO 2768-m automatiskt för linjära mått 0,5–4000 mm. Ange egen numerisk tolerans, t.ex. ±0,05 eller +0,10/-0,05, om ritningen anger en sådan. För ISO 286, ange H6–H9 (hål) eller h6–h9 (axel), t.ex. nominellt Ø20 och tolerans H7. För tolk: skriv ”tolk” och välj OK/Ej OK." : "If the tolerance field is left blank, ISO 2768-m is applied automatically to linear dimensions from 0.5 to 4000 mm. Enter a numerical tolerance, e.g. ±0.05 or +0.10/-0.05, when the drawing specifies one. For ISO 286, enter H6–H9 (hole) or h6–h9 (shaft), e.g. nominal Ø20 and tolerance H7. For inspection using a thread gauge, pin gauge or other gauge: enter “tolk” in the tolerance field and select OK/Not OK for each part."}</div>
@@ -1343,8 +1379,8 @@ export default function Matprotokoll() {
         <button
           className="btn-primary"
           onClick={savePDF}
-          disabled={!allMeasurementsHaveInstrument}
-          title={!allMeasurementsHaveInstrument ? t.fillInstrument : ""}
+          disabled={!allMeasurementsHaveInstrument || !publishedTemplate}
+          title={!publishedTemplate ? (templateError || "Ingen publicerad MAL-012") : !allMeasurementsHaveInstrument ? t.fillInstrument : ""}
         >
           {t.savePdf}
         </button>
@@ -1478,6 +1514,14 @@ export default function Matprotokoll() {
               </tbody>
             </table>
           )}
+        </div>
+      )}
+
+      {pendingPdfUrl && (
+        <div role="dialog" aria-modal="true" aria-label="Granska mätprotokoll PDF" style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.72)", display: "flex", flexDirection: "column", padding: "2vh 2vw" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, color: "#fff", marginBottom: 10 }}><strong>{lang === "sv" ? `Granska mätprotokoll – MAL-012 revision ${publishedTemplate?.revision}` : `Review report – MAL-012 revision ${publishedTemplate?.revision}`}</strong><button type="button" className="btn-secondary" onClick={cancelPdfPreview}>Stäng</button></div>
+          <iframe title="Förhandsgranskning av mätprotokoll" src={pendingPdfUrl} style={{ flex: 1, width: "100%", minHeight: 0, border: 0, background: "#fff" }} />
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, paddingTop: 10 }}><button type="button" className="btn-secondary" onClick={cancelPdfPreview} disabled={savingQualityRecord}>Avbryt</button><button type="button" className="btn-primary" onClick={saveQualityRecord} disabled={savingQualityRecord}>{savingQualityRecord ? "Arkiverar…" : "Spara som kvalitetsregistrering"}</button></div>
         </div>
       )}
 
