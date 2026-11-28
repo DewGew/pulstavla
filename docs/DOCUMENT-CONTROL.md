@@ -162,3 +162,16 @@ Implementerat i `feature/document-control`:
 - Nedladdning av kontrollerade filer går via en autentiserad endpoint som verifierar att filen tillhör ett registrerat dokument eller en revision.
 
 Äldre registrerade filer och revisioner fortsätter att läsas från den tidigare dokumentmappen. Ingen befintlig fil flyttas automatiskt.
+
+
+## Mätprotokoll – koppling till dokumentstyrning och kvalitetsregistrering
+
+Implementerat i `feature/document-control`:
+- Mätprotokoll hämtar MAL-012 endast när dokumentet är publicerat och har en publicerad fil.
+- Dokument-ID, revisions-ID, revisionsbeteckning, filreferens och publiceringstidpunkt följer med till PDF och kvalitetsregistrering.
+- PDF visas först i en förhandsgranskning och arkiveras först när användaren väljer **Spara som kvalitetsregistrering**.
+- Servern verifierar att exakt samma MAL-012-revision fortfarande är publicerad vid arkivering.
+- PDF lagras separat i `quality-records/`; metadata, formulärdata, mätvärden, SHA-256 och mallreferens lagras som `quality-record` i `documentControl.db`.
+- Kvalitetsregistreringar kan hämtas via autentiserad endpoint. Vanliga användare ser endast sina egna; administratörer ser samtliga.
+- Arkiverade mätprotokoll låses mot vanlig uppdatering och borttagning. Utkast påverkas inte.
+- Befintliga äldre poster ändras inte retroaktivt.
