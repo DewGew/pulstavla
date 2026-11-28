@@ -2941,7 +2941,7 @@ app.post("/quality-records/measurement-report", requireAuth, requireEditor, (req
             };
             documentControlDB.insert(record, (insertErr) => {
               if (insertErr) { fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Kunde inte arkivera kvalitetsregistreringen." }); }
-              matprotokollDB.update({ matprotokollId }, { $set: { pdfSaved: true, qualityRecordId: record.qualityRecordId, qualityRecordCreatedAt: now, updatedAt: Date.now(), updatedBy: req.user.name || req.user.username, form, measurements } }, {}, (updateErr) => {
+              matprotokollDB.update({ matprotokollId }, { $set: { pdfSaved: true, qualityRecordId: record.qualityRecordId, qualityRecordCreatedAt: now, createdAt: existing?.createdAt || Date.now(), updatedAt: Date.now(), updatedBy: req.user.name || req.user.username, form, measurements } }, { upsert: true }, (updateErr) => {
                 if (updateErr) { documentControlDB.remove({ qualityRecordId: record.qualityRecordId }, {}, () => {}); fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Registreringen kunde inte slutföras. Försök igen." }); }
                 res.status(201).json({ qualityRecordId: record.qualityRecordId, protocolNumber: record.protocolNumber, templateDocumentNumber: "MAL-012", templateRevision: record.templateRevision, createdAt: now, sha256: record.sha256 });
               });
