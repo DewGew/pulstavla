@@ -2884,7 +2884,20 @@ app.get("/quality-records", requireAuth, (req, res) => {
   documentControlDB.find({ recordType: "quality-record" }).sort({ createdAt: -1 }).exec((err, records) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa kvalitetsregistreringarna." });
     const visible = ["admin", "suAdmin"].includes(req.user.role) ? records : records.filter((r) => r.createdById === req.user.id);
-    res.json(visible.map(({ fileName, ...record }) => record));
+    res.json(visible.map((record) => ({
+      qualityRecordId: record.qualityRecordId,
+      protocolNumber: record.protocolNumber,
+      orderNumber: record.orderNumber,
+      articleNumber: record.articleNumber,
+      drawingNumber: record.drawingNumber,
+      reportDate: record.reportDate,
+      result: record.result,
+      templateDocumentNumber: record.templateDocumentNumber,
+      templateRevision: record.templateRevision,
+      createdAt: record.createdAt,
+      createdBy: record.createdBy,
+      sha256: record.sha256
+    })));
   });
 });
 app.get("/quality-records/:recordId/file", requireAuth, (req, res) => {
