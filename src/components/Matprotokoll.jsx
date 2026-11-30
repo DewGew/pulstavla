@@ -209,8 +209,6 @@ const emptyForm = (currentUser) => ({
   sammanfattning: "",
   antalMatt: "",
   avvikelseAtgarder: "",
-  mattAv: currentUser?.name || "",
-  granskadAv: "",
   benamning: "",
   kund: "",
   ordernr: "",
@@ -629,6 +627,7 @@ export default function Matprotokoll() {
     const formForPdf = {
       ...form,
       protokollnummer: generatedProtocolNumber,
+      mattAv: form.upprattadAv || "",
       mätobjekt: form.benamning || "",
       dokumentagare: publishedTemplate.owner || "",
       giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "",
@@ -893,8 +892,7 @@ export default function Matprotokoll() {
       startY: y,
       head: [["Roll", "Namn, datum och signatur"]],
       body: [
-        ["Mätning utförd av", formForPdf.mattAv || formForPdf.upprattadAv || "-"],
-        ["Granskad och godkänd av", formForPdf.granskadAv || "-"],
+        ["Mätning utförd av", formForPdf.upprattadAv || "-"],
       ],
       columnStyles: {
         0: { cellWidth: 48, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
@@ -940,7 +938,7 @@ export default function Matprotokoll() {
     setSavingQualityRecord(true);
     try {
       const recordId = activeRecordId || getRecordId();
-      const formSnapshot = { ...form, protokollnummer: form.protokollnummer || "", mätobjekt: form.benamning || "", dokumentagare: publishedTemplate.owner || "", giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "", dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
+      const formSnapshot = { ...form, protokollnummer: form.protokollnummer || "", mattAv: form.upprattadAv || "", mätobjekt: form.benamning || "", dokumentagare: publishedTemplate.owner || "", giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "", dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
       const body = new FormData();
       body.append("file", pendingPdfBlob, `Matprotokoll-${recordId}.pdf`);
       body.append("matprotokollId", recordId);
@@ -1260,28 +1258,7 @@ export default function Matprotokoll() {
           </label>
         </div>
 
-        <div className="mätprotokoll-field">
-          <label>
-            {lang === "sv" ? "Dokumentägare" : "Document owner"}
-            <input type="text" value={publishedTemplate?.owner || "—"} readOnly />
-          </label>
-        </div>
-
-        <div className="mätprotokoll-field">
-          <label>
-            {lang === "sv" ? "Giltig från (godkänd)" : "Valid from (approved)"}
-            <input type="date" value={publishedTemplate?.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : ""} readOnly />
-          </label>
-        </div>
-
-        <div className="mätprotokoll-field">
-          <label>
-            {lang === "sv" ? "Protokollnummer (genereras automatiskt)" : "Report number (automatic)"}
-            <input type="text" value={form.protokollnummer || (protocolNumberLoading ? "Genererar…" : "Genereras när PDF skapas")} readOnly />
-          </label>
-        </div>
-
-        <div className="mätprotokoll-field">
+          <div className="mätprotokoll-field">
           <label>
             {lang === "sv" ? "Specifikation / ritningsrevision" : "Specification / drawing revision"}
             <input type="text" value={form.specifikationRevision || ""} placeholder={lang === "sv" ? "Ritningens revision eller SPE-nummer" : "Drawing revision or SPE number"} onChange={(e) => updateForm("specifikationRevision", e.target.value)} />
@@ -1328,19 +1305,6 @@ export default function Matprotokoll() {
           </label>
         </div>
 
-        <div className="mätprotokoll-field">
-          <label>
-            {lang === "sv" ? "Mätning utförd av" : "Measurement performed by"}
-            <input type="text" value={form.mattAv || ""} placeholder={lang === "sv" ? "Namn, datum och signatur" : "Name, date and signature"} onChange={(e) => updateForm("mattAv", e.target.value)} />
-          </label>
-        </div>
-
-        <div className="mätprotokoll-field">
-          <label>
-            {lang === "sv" ? "Granskad och godkänd av" : "Reviewed and approved by"}
-            <input type="text" value={form.granskadAv || ""} placeholder={lang === "sv" ? "Namn, datum och signatur" : "Name, date and signature"} onChange={(e) => updateForm("granskadAv", e.target.value)} />
-          </label>
-        </div>
       </div>
 
       {Msg && (
