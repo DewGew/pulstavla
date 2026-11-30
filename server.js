@@ -2706,7 +2706,7 @@ app.get("/document-control/templates/:documentNumber/published", requireAuth, (r
     if (!doc) return res.status(404).json({ error: "Ingen godkänd och publicerad revision hittades för " + documentNumber + "." });
     documentControlDB.findOne({ recordType: "revision", documentId: doc.documentId, fileName: doc.publishedFileName }, (revisionErr, revisionRecord) => {
       if (revisionErr) return res.status(500).json({ error: "Kunde inte läsa mallrevisionen." });
-      res.json({ documentId: doc.documentId, documentNumber: doc.documentNumber, title: doc.title, revisionId: revisionRecord?.revisionId || "initial", revision: doc.publishedRevision || revisionRecord?.revision || "00", publishedAt: doc.publishedAt || null, fileName: doc.publishedFileName });
+      res.json({ documentId: doc.documentId, documentNumber: doc.documentNumber, title: doc.title, owner: doc.owner || "", revisionId: revisionRecord?.revisionId || "initial", revision: doc.publishedRevision || revisionRecord?.revision || "00", publishedAt: doc.publishedAt || null, approvedAt: doc.workflow?.approvedAt || doc.publishedAt || null, fileName: doc.publishedFileName });
     });
   });
 });
@@ -2877,6 +2877,21 @@ app.post("/document-control/documents/:documentId/approval", requireAuth, (req, 
       res.json({ success: true, status: nextStatus, workflow: nextWorkflow });
     });
   });
+});
+
+// Allocate a unique yearly measurement report number (MP-YYYY-NNN).
+app.post("/quality-records/next-measurement-number", requireAuth, requireEditor, (req, res) => {
+  const year = new Date().getFullYear();
+  const counterId = "measurement-report-" + year;
+  documentControlDB.update(
+    { _id: counterId, recordType: "quality-record-counter" },
+    { $set: { recordType: "quality-record-counter", year }, $inc: { value: 1 } },
+    { upsert: true, returnUpdatedDocs: true },
+    (err, _count, updated) => {
+      if (err || !updated) return res.status(500).json({ error: "Kunde inte skapa protokollnummer." });
+      res.json({ protocolNumber: `MP-${year}-${String(updated.value).padStart(3, "0")}` });
+    }
+  );
 });
 
 /* ---------------- QUALITY RECORDS ---------------- */
