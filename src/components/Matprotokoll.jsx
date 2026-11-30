@@ -204,9 +204,6 @@ const emptyForm = (currentUser) => ({
   artikelnummer: "",
   ritningsnummer: "",
   mätmetod: "",
-  mätforhallanden: "",
-  sammanfattning: "",
-  antalMatt: "",
   avvikelseAtgarder: "",
   benamning: "",
   kund: "",
@@ -705,7 +702,7 @@ export default function Matprotokoll() {
       }
     };
 
-    // SIDA 1 – dokumentuppgifter, mätuppgifter, utrustning och förhållanden.
+    // SIDA 1 – dokumentuppgifter, mätuppgifter och utrustning.
     let y = 24;
     doc.setFont("helvetica", "bold");
     doc.setFontSize(23);
@@ -805,18 +802,7 @@ export default function Matprotokoll() {
         3: { cellWidth: "auto" },
       },
     });
-    y = doc.lastAutoTable.finalY + 7;
-
-    y = section("Mätförhållanden", y);
-    autoTable(doc, {
-      ...tableBase,
-      startY: y,
-      head: [],
-      body: [[formForPdf.mätforhallanden || "-"]],
-      styles: { ...tableBase.styles, minCellHeight: 20, valign: "top" },
-    });
-
-    // SIDA 2 – resultat, bedömning, avvikelsehantering och signering.
+    // SIDA 2 – resultat, avvikelsehantering och signering.
     doc.addPage();
     y = 24;
     y = section("Mätresultat", y);
@@ -830,6 +816,7 @@ export default function Matprotokoll() {
           [row.dimensionskrav, row.plustolerans].filter(Boolean).join(" "),
           "-",
           "Ej bedömd",
+          row.kommentar || "",
         ]);
         return;
       }
@@ -841,36 +828,21 @@ export default function Matprotokoll() {
           [row.dimensionskrav, row.plustolerans].filter(Boolean).join(" "),
           row[field],
           status === "Godkänd" ? "G" : status === "Underkänd" ? "EG" : "Ej bedömd",
+          row.kommentar || "",
         ]);
       });
     });
     autoTable(doc, {
       ...tableBase,
       startY: y,
-      head: [["Nr", "Mätpunkt / egenskap – krav (börvärde ± tolerans)", "Uppmätt värde", "Resultat (G / EG)"]],
-      body: resultRows.length ? resultRows : [["-", "-", "-", "-"]],
+      head: [["Nr", "Mätpunkt / egenskap – krav (börvärde ± tolerans)", "Uppmätt värde", "Resultat (G / EG)", "Kommentar"]],
+      body: resultRows.length ? resultRows : [["-", "-", "-", "-", "-"]],
       columnStyles: {
-        0: { cellWidth: 13 },
-        1: { cellWidth: 77 },
-        2: { cellWidth: 43 },
-        3: { cellWidth: "auto" },
-      },
-    });
-    y = doc.lastAutoTable.finalY + 8;
-
-    y = section("Sammanfattande bedömning", y);
-    autoTable(doc, {
-      ...tableBase,
-      startY: y,
-      head: [["Bedömning", "Fyll i"]],
-      body: [
-        ["Slutresultat", formForPdf.sammanfattning || "-"],
-        ["Antal mätta / avvikande", formForPdf.antalMatt || "-"],
-        ["Kommentar", measurements.map((row) => row.kommentar).filter(Boolean).join("\n") || "-"],
-      ],
-      columnStyles: {
-        0: { cellWidth: 48 },
-        1: { cellWidth: "auto" },
+        0: { cellWidth: 11 },
+        1: { cellWidth: 65 },
+        2: { cellWidth: 32 },
+        3: { cellWidth: 25 },
+        4: { cellWidth: "auto" },
       },
     });
     y = doc.lastAutoTable.finalY + 8;
@@ -1262,32 +1234,6 @@ export default function Matprotokoll() {
           <label>
             {lang === "sv" ? "Mätmetod / instruktion" : "Measurement method / instruction"}
             <input type="text" value={form.mätmetod || ""} placeholder="T.ex. INS-001" onChange={(e) => updateForm("mätmetod", e.target.value)} />
-          </label>
-        </div>
-
-        <div className="mätprotokoll-field" style={{ gridColumn: "1 / -1" }}>
-          <label>
-            {lang === "sv" ? "Mätförhållanden" : "Measurement conditions"}
-            <textarea rows={3} value={form.mätforhallanden || ""} placeholder={lang === "sv" ? "Temperatur, luftfuktighet, förbehandling, mätplats och andra relevanta förhållanden." : "Temperature, humidity, preparation, location and other relevant conditions."} onChange={(e) => updateForm("mätforhallanden", e.target.value)} style={{ width: "100%", boxSizing: "border-box", resize: "vertical" }} />
-          </label>
-        </div>
-
-        <div className="mätprotokoll-field">
-          <label>
-            {lang === "sv" ? "Slutresultat" : "Final result"}
-            <select value={form.sammanfattning || ""} onChange={(e) => updateForm("sammanfattning", e.target.value)}>
-              <option value="">{lang === "sv" ? "Välj bedömning…" : "Select assessment…"}</option>
-              <option value="Godkänd">{lang === "sv" ? "Godkänd" : "Approved"}</option>
-              <option value="Godkänd med anmärkning">{lang === "sv" ? "Godkänd med anmärkning" : "Approved with remarks"}</option>
-              <option value="Underkänd">{lang === "sv" ? "Underkänd" : "Rejected"}</option>
-            </select>
-          </label>
-        </div>
-
-        <div className="mätprotokoll-field">
-          <label>
-            {lang === "sv" ? "Antal mätta / avvikande" : "Quantity measured / nonconforming"}
-            <input type="text" value={form.antalMatt || ""} placeholder={lang === "sv" ? "T.ex. 10 / 2" : "E.g. 10 / 2"} onChange={(e) => updateForm("antalMatt", e.target.value)} />
           </label>
         </div>
 
