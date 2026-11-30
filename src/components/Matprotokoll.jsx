@@ -819,7 +819,7 @@ export default function Matprotokoll() {
       }).filter(Boolean);
       return [
         row.mätpunkt || String(index + 1),
-        [row.dimensionskrav, row.plustolerans].filter(Boolean).join(" ") || "-",
+        [row.dimensionskrav, row.plustolerans || formatToleranceLimits(row)].filter(Boolean).join("\n") || "-",
         ...values,
         assessments.join("\n") || "Ej bedömd",
         row.kommentar || "",
