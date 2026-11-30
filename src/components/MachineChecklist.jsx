@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { apiFetch } from "../api";
 import "./MachineChecklist.css";
 import { API_URL } from "../config";
-import { useSettings, addPDFHeader, addPDFFooter  } from "./SettingsContext";
+import { useSettings, addPDFLogo, addPDFFooter } from "./SettingsContext";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
@@ -239,142 +239,142 @@ export default function MachineChecklist({ currentUser }) {
   /* ---------------- PDF EXPORT ---------------- */
   /* ---------------- PDF EXPORT ---------------- */
 
-	const saveCustomPDF = () => {
-	  if (!currentMachine) return;
+  const saveCustomPDF = () => {
+    if (!currentMachine) return;
 
-	  const doc = new jsPDF({
-		orientation: "landscape",
-		unit: "mm",
-		format: "A4",
-	  });
-	 
-	  const pageWidth = doc.internal.pageSize.getWidth();
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 14;
+    const contentWidth = pageWidth - margin * 2;
+    const blue = [225, 235, 244];
+    const darkBlue = [42, 67, 91];
+    const grey = [105, 112, 120];
+    const tableBase = {
+      theme: "grid",
+      margin: { left: margin, right: margin, top: 17, bottom: 20 },
+      styles: {
+        font: "helvetica",
+        fontSize: 8,
+        cellPadding: 2.2,
+        lineColor: [205, 213, 220],
+        lineWidth: 0.18,
+        textColor: [55, 60, 65],
+        valign: "middle",
+        overflow: "linebreak",
+      },
+      headStyles: { fillColor: blue, textColor: darkBlue, fontStyle: "bold" },
+      alternateRowStyles: { fillColor: [249, 251, 253] },
+    };
 
-	  /* ---------------- HEADER ---------------- */
+    let y = 34;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(23);
+    doc.setTextColor(35, 49, 63);
+    doc.text("Checklista", margin, y);
+    y += 7;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(...grey);
+    doc.text("Maskinunderhåll och kontroll", margin, y);
+    y += 9;
 
-	  addPDFHeader(
-		doc,
-		`Checklista: ${currentMachine} ${currentMachineNumber}`,
-		settings
-	  );
+    autoTable(doc, {
+      ...tableBase,
+      startY: y,
+      head: [],
+      body: [
+        ["Maskin", currentMachine, "Maskinnummer", currentMachineNumber || "-"],
+        ["Vecka", selectedWeek, "Kontroller", `${doneTasks} / ${totalTasks} klara (${percent}%)`],
+      ],
+      styles: { ...tableBase.styles, fontSize: 8, cellPadding: 2.3 },
+      columnStyles: {
+        0: { cellWidth: 27, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        1: { cellWidth: 62 },
+        2: { cellWidth: 29, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        3: { cellWidth: "auto" },
+      },
+    });
+    y = doc.lastAutoTable.finalY + 8;
 
-	  doc.setFontSize(9);
+    Object.entries(activeSections).forEach(([sectionKey, section]) => {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(...darkBlue);
+      doc.text(section.title, margin, y);
+      y += 3;
 
-	  doc.text(
-		`Vecka: ${selectedWeek}, ${doneTasks} / ${totalTasks} klara (${percent}%)`,
-		15,
-		28
-	  );
-	  doc.text(
-		`Dokument: Checklista`,
-		pageWidth - 15,
-		22,
-		{ align: "right" }
-	  );
+      const rows = section.tasks.map((task, index) => {
+        const entry = state[`${sectionKey}-${index}`];
+        return [
+          String(index + 1),
+          task,
+          entry ? "Klar" : "Ej utförd",
+          entry?.user || "",
+          entry?.date || "",
+        ];
+      });
 
-	  doc.text(
-		`Rev: 2`,
-		pageWidth - 15,
-		27,
-		{ align: "right" }
-	  );
+      autoTable(doc, {
+        ...tableBase,
+        startY: y,
+        head: [["Nr", "Kontrollpunkt", "Status", "Utförd av", "Datum"]],
+        body: rows,
+        columnStyles: {
+          0: { cellWidth: 10, halign: "center" },
+          1: { cellWidth: "auto" },
+          2: { cellWidth: 22, halign: "center" },
+          3: { cellWidth: 36 },
+          4: { cellWidth: 25 },
+        },
+        didParseCell: (data) => {
+          if (data.section === "body" && data.column.index === 2) {
+            const isDone = data.cell.raw === "Klar";
+            data.cell.styles.textColor = isDone ? [21, 128, 61] : grey;
+            if (isDone) data.cell.styles.fontStyle = "bold";
+          }
+        },
+      });
+      y = doc.lastAutoTable.finalY + 7;
+    });
 
-	  /* ---------------- TABLE DATA ---------------- */
+    if (comment.trim()) {
+      if (y > pageHeight - 38) {
+        doc.addPage();
+        y = 24;
+      }
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(...darkBlue);
+      doc.text("Kommentar", margin, y);
+      y += 3;
+      autoTable(doc, {
+        ...tableBase,
+        startY: y,
+        head: [],
+        body: [[comment.trim()]],
+        styles: { ...tableBase.styles, minCellHeight: 16, valign: "top" },
+      });
+    }
 
-	  const tableData = [];
+    const totalPages = doc.internal.getNumberOfPages();
+    for (let page = 1; page <= totalPages; page += 1) {
+      doc.setPage(page);
+      addPDFLogo(doc, margin, 8, 32);
+      addPDFFooter(doc, settings);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(...grey);
+      doc.text(
+        `Checklista  |  Vecka ${selectedWeek}  •  Sida ${page} av ${totalPages}`,
+        pageWidth / 2,
+        pageHeight - 8,
+        { align: "center" }
+      );
+    }
 
-	  Object.entries(activeSections).forEach(
-		([sectionKey, section]) => {
-		  section.tasks.forEach((task, i) => {
-			const taskKey = `${sectionKey}-${i}`;
-			const entry = state[taskKey];
-
-			tableData.push([
-			  i === 0 ? section.title : "",
-			  task,
-			  entry ? entry.user : "",
-			  entry ? entry.date : "",
-			]);
-		  });
-		}
-	  );
-
-	  /* ---------------- TABLE ---------------- */
-
-	  autoTable(doc, {
-		head: [[
-		  "Sektion",
-		  "Uppgift",
-		  "Utförd av",
-		  "Datum",
-		]],
-
-		body: tableData,
-
-		startY: 33,
-
-		theme: "grid",
-
-		styles: {
-		  fontSize: 8,
-		  cellPadding: 2,
-		  valign: "middle",
-		  overflow: "linebreak",
-		},
-
-		headStyles: {
-		  fillColor: [158, 6, 6],
-		  textColor: 255,
-		  fontStyle: "bold",
-		  halign: "center",
-		},
-
-		columnStyles: {
-		  0: { cellWidth: 35 },
-		  1: { cellWidth: 115 },
-		  2: { cellWidth: 45 },
-		  3: { cellWidth: 25 },
-		},
-
-		didDrawPage: () => {
-		  addPDFFooter(doc, settings);
-		},
-	  });
-
-	  /* ---------------- COMMENT ---------------- */
-
-	  if (comment) {
-		const finalY =
-		  (doc.lastAutoTable?.finalY || 40) + 10;
-
-		doc.setFont("helvetica", "bold");
-		doc.setFontSize(9);
-
-		doc.text(
-		  "Kommentar:",
-		  15,
-		  finalY
-		);
-
-		doc.setFont("helvetica", "normal");
-		doc.setFontSize(8);
-
-		const commentLines =
-		  doc.splitTextToSize(comment, 250);
-
-		doc.text(
-		  commentLines,
-		  15,
-		  finalY + 6
-		);
-	  }
-
-	  /* ---------------- SAVE ---------------- */
-
-	  doc.save(
-		`checklista_${selectedWeek}_${currentMachine}.pdf`
-	  );
-	};
+    doc.save(`checklista_${selectedWeek}_${currentMachine}.pdf`);
+  };
 
   /* ---------------- EARLY RETURN ---------------- */
   // FIX: show a proper loading indicator instead of returning null silently.
