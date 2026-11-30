@@ -809,45 +809,40 @@ export default function Matprotokoll() {
     doc.addPage();
     y = 24;
     y = section("Mätresultat", y);
-    const resultRows = [];
-    measurements.forEach((row, index) => {
+    const resultRows = measurements.map((row, index) => {
       const fields = ["resultat_1", "resultat_2", "resultat_3", "resultat_4", "resultat_5"];
-      const entered = fields.filter((field) => String(row[field] || "").trim());
-      if (!entered.length) {
-        resultRows.push([
-          row.mätpunkt || String(index + 1),
-          [row.dimensionskrav, row.plustolerans].filter(Boolean).join(" "),
-          "-",
-          "Ej bedömd",
-          row.kommentar || "",
-        ]);
-        return;
-      }
-      entered.forEach((field) => {
+      const values = fields.map((field) => String(row[field] || "").trim() || "-");
+      const assessments = fields.map((field, detailIndex) => {
+        if (!String(row[field] || "").trim()) return "";
         const status = getMeasurementStatus(row, field);
-        const detailNumber = fields.indexOf(field) + 1;
-        resultRows.push([
-          `${row.mätpunkt || index + 1} / D${detailNumber}`,
-          [row.dimensionskrav, row.plustolerans].filter(Boolean).join(" "),
-          row[field],
-          status === "Godkänd" ? "G" : status === "Underkänd" ? "EG" : "Ej bedömd",
-          row.kommentar || "",
-        ]);
-      });
+        return `D${detailIndex + 1}: ${status === "Godkänd" ? "G" : status === "Underkänd" ? "EG" : "Ej bedömd"}`;
+      }).filter(Boolean);
+      return [
+        row.mätpunkt || String(index + 1),
+        [row.dimensionskrav, row.plustolerans].filter(Boolean).join(" ") || "-",
+        ...values,
+        assessments.join("\n") || "Ej bedömd",
+        row.kommentar || "",
+      ];
     });
     autoTable(doc, {
       ...tableBase,
       startY: y,
-      head: [["Nr", "Egenskap – krav", "Uppmätt värde", "Resultat (G / EG)", "Kommentar"]],
-      body: resultRows.length ? resultRows : [["-", "-", "-", "-", "-"]],
+      head: [["Nr", "Egenskap – krav", "D1", "D2", "D3", "D4", "D5", "Bedömning", "Kommentar"]],
+      body: resultRows.length ? resultRows : [["-", "-", "-", "-", "-", "-", "-", "-", "-"]],
+      styles: { ...tableBase.styles, fontSize: 7, cellPadding: 1.5 },
       columnStyles: {
-        0: { cellWidth: 11 },
-        1: { cellWidth: 65 },
-        2: { cellWidth: 32 },
-        3: { cellWidth: 25 },
-        4: { cellWidth: "auto" },
+        0: { cellWidth: 9 },
+        1: { cellWidth: 38 },
+        2: { cellWidth: 15 },
+        3: { cellWidth: 15 },
+        4: { cellWidth: 15 },
+        5: { cellWidth: 15 },
+        6: { cellWidth: 15 },
+        7: { cellWidth: 27 },
+        8: { cellWidth: "auto" },
       },
-    });
+    });;
     y = doc.lastAutoTable.finalY + 8;
 
     y = section("Avvikelser och åtgärder", y);
