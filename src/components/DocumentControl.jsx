@@ -299,7 +299,7 @@ export default function DocumentControl() {
       const disposition = response.headers.get("content-disposition") || "";
       const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
       const plainName = disposition.match(/filename="?([^";]+)"?/i)?.[1];
-      const downloadName = encodedName ? decodeURIComponent(encodedName) : (plainName || doc.fileName || "dokument");
+      const downloadName = encodedName ? decodeURIComponent(encodedName) : (plainName || doc.originalFileName || doc.fileName || "dokument");
       const link = document.createElement("a");
       link.href = blobUrl;
       link.download = downloadName;
@@ -517,7 +517,7 @@ export default function DocumentControl() {
                   <td>{doc.title}</td>
                   <td>{formatCategory(doc.category)}</td>
                   <td>{doc.owner || "—"}</td>
-                  <td>{doc.fileName}</td>
+                  <td>{doc.originalFileName || doc.fileName}</td>
                   <td>
                     <button type="button" className="btn-secondary" onClick={() => downloadLatestRevision(doc)}>
                       Ladda ner senaste
