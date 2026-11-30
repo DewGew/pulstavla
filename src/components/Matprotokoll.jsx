@@ -198,10 +198,9 @@ const T = {
 const emptyForm = (currentUser) => ({
   dokumentnr: "MAL-012",
   revision: "00",
-  dokumentagare: "Ej angiven",
+  dokumentagare: "",
   giltigFran: "",
   protokollnummer: "",
-  mätobjekt: "",
   artikelnummer: "",
   ritningsnummer: "",
   specifikationRevision: "",
@@ -367,6 +366,7 @@ export default function Matprotokoll() {
 
   const [form, setForm] = useState(() => emptyForm(currentUser));
   const [publishedTemplate, setPublishedTemplate] = useState(null);
+  const [protocolNumberLoading, setProtocolNumberLoading] = useState(false);
   const [templateError, setTemplateError] = useState("");
   const [pendingPdfBlob, setPendingPdfBlob] = useState(null);
   const [pendingPdfUrl, setPendingPdfUrl] = useState("");
@@ -390,7 +390,7 @@ export default function Matprotokoll() {
 
   useEffect(() => {
     apiFetch("/document-control/templates/MAL-012/published")
-      .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || "Ingen godkänd MAL-012 är publicerad."); setPublishedTemplate(data); setTemplateError(""); setForm((previous) => previous.mallDocumentId ? previous : ({ ...previous, dokumentnr: data.documentNumber, revision: data.revision, mallDocumentId: data.documentId, mallRevisionId: data.revisionId, mallFileName: data.fileName, mallPublishedAt: data.publishedAt })); })
+      .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || "Ingen godkänd MAL-012 är publicerad."); setPublishedTemplate(data); setTemplateError(""); setForm((previous) => ({ ...previous, dokumentnr: data.documentNumber, revision: data.revision, dokumentagare: data.owner || "", giltigFran: data.approvedAt ? String(data.approvedAt).slice(0, 10) : "", mallDocumentId: data.documentId, mallRevisionId: data.revisionId, mallFileName: data.fileName, mallPublishedAt: data.publishedAt })); })
       .catch((error) => { setPublishedTemplate(null); setTemplateError(error.message); });
   }, []);
 
@@ -607,8 +607,31 @@ export default function Matprotokoll() {
       return;
     }
 
+    let generatedProtocolNumber = form.protokollnummer;
+    if (!generatedProtocolNumber) {
+      setProtocolNumberLoading(true);
+      try {
+        const token = localStorage.getItem("token");
+        const numberResponse = await apiFetch("/quality-records/next-measurement-number", {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const numberData = await numberResponse.json().catch(() => ({}));
+        if (!numberResponse.ok) throw new Error(numberData.error || "Kunde inte generera protokollnummer.");
+        generatedProtocolNumber = numberData.protocolNumber;
+      } catch (error) {
+        setMsg({ type: "error", text: error.message || "Kunde inte generera protokollnummer." });
+        setProtocolNumberLoading(false);
+        return;
+      }
+      setProtocolNumberLoading(false);
+    }
     const formForPdf = {
       ...form,
+      protokollnummer: generatedProtocolNumber,
+      mätobjekt: form.benamning || "",
+      dokumentagare: publishedTemplate.owner || "",
+      giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "",
       dokumentnr: publishedTemplate.documentNumber,
       revision: publishedTemplate.revision,
       mallDocumentId: publishedTemplate.documentId,
@@ -917,7 +940,7 @@ export default function Matprotokoll() {
     setSavingQualityRecord(true);
     try {
       const recordId = activeRecordId || getRecordId();
-      const formSnapshot = { ...form, dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
+      const formSnapshot = { ...form, protokollnummer: form.protokollnummer || "", mätobjekt: form.benamning || "", dokumentagare: publishedTemplate.owner || "", giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "", dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
       const body = new FormData();
       body.append("file", pendingPdfBlob, `Matprotokoll-${recordId}.pdf`);
       body.append("matprotokollId", recordId);
@@ -1240,28 +1263,21 @@ export default function Matprotokoll() {
         <div className="mätprotokoll-field">
           <label>
             {lang === "sv" ? "Dokumentägare" : "Document owner"}
-            <input type="text" value={form.dokumentagare || ""} onChange={(e) => updateForm("dokumentagare", e.target.value)} />
+            <input type="text" value={publishedTemplate?.owner || "—"} readOnly />
           </label>
         </div>
 
         <div className="mätprotokoll-field">
           <label>
-            {lang === "sv" ? "Giltig från" : "Valid from"}
-            <input type="date" value={form.giltigFran || ""} onChange={(e) => updateForm("giltigFran", e.target.value)} />
+            {lang === "sv" ? "Giltig från (godkänd)" : "Valid from (approved)"}
+            <input type="date" value={publishedTemplate?.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : ""} readOnly />
           </label>
         </div>
 
         <div className="mätprotokoll-field">
           <label>
-            {lang === "sv" ? "Protokollnummer" : "Report number"}
-            <input type="text" value={form.protokollnummer || ""} placeholder="T.ex. MP-2026-001" onChange={(e) => updateForm("protokollnummer", e.target.value)} />
-          </label>
-        </div>
-
-        <div className="mätprotokoll-field">
-          <label>
-            {lang === "sv" ? "Mätobjekt" : "Measured object"}
-            <input type="text" value={form.mätobjekt || ""} placeholder={lang === "sv" ? "Benämning, artikel-, serie- eller batchnummer" : "Description, article, serial or batch number"} onChange={(e) => updateForm("mätobjekt", e.target.value)} />
+            {lang === "sv" ? "Protokollnummer (genereras automatiskt)" : "Report number (automatic)"}
+            <input type="text" value={form.protokollnummer || (protocolNumberLoading ? "Genererar…" : "Genereras när PDF skapas")} readOnly />
           </label>
         </div>
 
@@ -1526,7 +1542,7 @@ export default function Matprotokoll() {
         <button
           className="btn-primary"
           onClick={savePDF}
-          disabled={!allMeasurementsHaveInstrument || !publishedTemplate}
+          disabled={!allMeasurementsHaveInstrument || !publishedTemplate || protocolNumberLoading}
           title={!publishedTemplate ? (templateError || "Ingen publicerad MAL-012") : !allMeasurementsHaveInstrument ? t.fillInstrument : ""}
         >
           {t.savePdf}
