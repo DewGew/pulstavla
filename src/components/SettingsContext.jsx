@@ -101,6 +101,15 @@ logoImg.onerror = () => {
   console.warn("Kunde inte hitta /docs/logo.png");
 };
 
+export const addPDFLogo = (doc, x = 15, y = 8, width = 32) => {
+  if (!logoDataUrl) return;
+  try {
+    doc.addImage(logoDataUrl, "PNG", x, y, width, width * logoAspect);
+  } catch (err) {
+    console.warn("Kunde inte rita logo i PDF:", err);
+  }
+};
+
 export const addPDFHeader = (doc, title, settings) => {
   const pageWidth = doc.internal.pageSize.getWidth();
 
@@ -137,27 +146,16 @@ export const addPDFHeader = (doc, title, settings) => {
 };
 
 
-export const addPDFFooter = (doc, settings, options = {}) => {
+export const addPDFFooter = (doc, settings) => {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const logoWidth = options.logo && logoDataUrl ? 18 : 0;
-  const textStartX = logoWidth ? 15 + logoWidth + 4 : 15;
-
-  if (logoWidth) {
-    try {
-      const logoHeight = logoWidth * logoAspect;
-      doc.addImage(logoDataUrl, "PNG", 15, pageHeight - 23, logoWidth, logoHeight);
-    } catch (err) {
-      console.warn("Kunde inte rita logo i PDF-sidfoten:", err);
-    }
-  }
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
-  doc.text(settings.company || "Företagsnamn", textStartX, pageHeight - 15);
+  doc.text(settings.company || "Företagsnamn", 15, pageHeight - 15);
   doc.text(
     settings.address || "Företagsvägen 1, SE-123 45 STORSTADEN, Sverige",
-    textStartX,
+    15,
     pageHeight - 11
   );
   doc.text(
