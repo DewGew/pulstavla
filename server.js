@@ -2686,9 +2686,18 @@ app.post("/document-control/documents/:documentId/revisions", requireAuth, requi
           const revisionRecord = { recordType: "revision", revisionId: randomUUID(), documentId: req.params.documentId, revision, fileName: req.file.filename, fileStorage: "document-control", originalFileName: Buffer.from(req.file.originalname, "latin1").toString("utf8"), changeDescription, createdAt: now, createdBy: req.user.name || req.user.username };
           documentControlDB.insert(revisionRecord, (insertErr) => {
             if (insertErr) { fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Kunde inte spara revisionen." }); }
-            documentControlDB.update({ documentId: req.params.documentId, recordType: { $ne: "revision" } }, { $set: { currentFileName: req.file.filename, currentFileStorage: "document-control", revision, status: "needs-review", updatedAt: now, updatedBy: req.user.name || req.user.username } }, {}, (updateErr) => {
-              if (updateErr) return res.status(500).json({ error: "Revisionen sparades men dokumentets aktuella revision kunde inte uppdateras." });
-              res.status(201).json(revisionRecord);
+            // Update only the document's main register record, never related history/event records.
+            documentControlDB.update({ _id: documentRecord._id }, { $set: {
+              currentFileName: req.file.filename,
+              currentFileStorage: "document-control",
+              revision,
+              status: "needs-review",
+              workflow: null,
+              updatedAt: now,
+              updatedBy: req.user.name || req.user.username
+            } }, {}, (updateErr, updatedCount) => {
+              if (updateErr || !updatedCount) return res.status(500).json({ error: "Revisionen sparades men dokumentets aktuella revision kunde inte uppdateras." });
+              res.status(201).json({ ...revisionRecord, status: "needs-review" });
             });
           });
         });
