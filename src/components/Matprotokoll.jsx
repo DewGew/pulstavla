@@ -63,7 +63,8 @@ const T = {
     kundPlaceholder: "Ange kundnamn",
     operation: "Operation",
     operationPlaceholder: "Välj eller skriv operation...",
-    upprattadAv: "Upprättad av",
+    upprattadAv: "Upprättat av",
+    mattAv: "Mätning utförd av",
     valjAnvandare: "Välj användare…",
     datum: "Datum",
     mätpunkter: "Mätpunkter",
@@ -138,6 +139,7 @@ const T = {
     operation: "Operation",
     operationPlaceholder: "Select or type operation...",
     upprattadAv: "Prepared by",
+    mattAv: "Measurement performed by",
     valjAnvandare: "Select user…",
     datum: "Date",
     mätpunkter: "Measurement points",
@@ -209,7 +211,8 @@ const emptyForm = (currentUser) => ({
   kund: "",
   ordernr: "",
   operation: "",
-  upprattadAv: currentUser?.name || "",
+  upprattadAv: "",
+  mattAv: currentUser?.name || "",
   datum: new Date().toISOString().split("T")[0],
 });
 
@@ -378,7 +381,7 @@ export default function Matprotokoll() {
       )
     );
 
-  /* ---------------- ANVÄNDARLISTA (för "Upprättad av") ---------------- */
+  /* ---------------- ANVÄNDARLISTA (för "Mätning utförd av") ---------------- */
   const [users, setUsers] = useState([]);
 
   useEffect(() => {
@@ -623,7 +626,7 @@ export default function Matprotokoll() {
       ...form,
       upprattadAv: publishedTemplate.createdBy || "",
       protokollnummer: generatedProtocolNumber,
-      mattAv: form.upprattadAv || "",
+      mattAv: form.mattAv || "",
       mätobjekt: [form.artikelnummer, form.benamning].filter((value) => String(value || "").trim()).join(" – "),
       dokumentagare: publishedTemplate.owner || "",
       giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "",
@@ -861,7 +864,7 @@ export default function Matprotokoll() {
       startY: y,
       head: [["Roll", "Namn, datum och signatur"]],
       body: [
-        ["Mätning utförd av", formForPdf.upprattadAv || "-"],
+        ["Mätning utförd av", formForPdf.mattAv || "-"],
         ["Granskad och godkänd av", ""],
       ],
       columnStyles: {
@@ -908,7 +911,7 @@ export default function Matprotokoll() {
     setSavingQualityRecord(true);
     try {
       const recordId = activeRecordId || getRecordId();
-      const formSnapshot = { ...form, upprattadAv: publishedTemplate.createdBy || "", protokollnummer: form.protokollnummer || "", mattAv: form.upprattadAv || "", mätobjekt: [form.artikelnummer, form.benamning].filter((value) => String(value || "").trim()).join(" – "), dokumentagare: publishedTemplate.owner || "", giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "", dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
+      const formSnapshot = { ...form, upprattadAv: publishedTemplate.createdBy || "", protokollnummer: form.protokollnummer || "", mattAv: form.mattAv || "", mätobjekt: [form.artikelnummer, form.benamning].filter((value) => String(value || "").trim()).join(" – "), dokumentagare: publishedTemplate.owner || "", giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "", dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
       const body = new FormData();
       body.append("file", pendingPdfBlob, `Matprotokoll-${recordId}.pdf`);
       body.append("matprotokollId", recordId);
@@ -1205,12 +1208,10 @@ export default function Matprotokoll() {
 
         <div className="mätprotokoll-field">
           <label>
-            {t.upprattadAv}
+            {t.mattAv}
             <select
-              disabled={!canEdit}
-              value={publishedTemplate?.createdBy || form.upprattadAv}
-              disabled={true}
-              onChange={(e) => updateForm("upprattadAv", e.target.value)}
+              value={form.mattAv || ""}
+              onChange={(e) => updateForm("mattAv", e.target.value)}
             >
               <option value="">{t.valjAnvandare}</option>
               {users
