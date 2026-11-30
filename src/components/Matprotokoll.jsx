@@ -892,6 +892,7 @@ export default function Matprotokoll() {
       head: [["Roll", "Namn, datum och signatur"]],
       body: [
         ["Mätning utförd av", formForPdf.upprattadAv || "-"],
+        ["Granskad och godkänd av", ""],
       ],
       columnStyles: {
         0: { cellWidth: 48, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
