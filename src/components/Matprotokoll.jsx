@@ -708,7 +708,7 @@ export default function Matprotokoll() {
 
     // SIDA 1 – dokumentuppgifter, mätuppgifter och utrustning.
     // Lämna tydligt avstånd mellan logotypen och rubriken på första sidan.
-    let y = 42;
+    let y = 34;
     doc.setFont("helvetica", "bold");
     doc.setFontSize(23);
     doc.setTextColor(35, 49, 63);
