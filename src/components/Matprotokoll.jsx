@@ -602,13 +602,23 @@ export default function Matprotokoll() {
 
   const savePDF = async () => {
     if (!validateRequired()) return;
-    if (!publishedTemplate) { setMsg({ type: "error", text: templateError || "Ingen godkänd MAL-012 är publicerad." }); return; }
-    const formForPdf = { ...form, dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
+    if (!publishedTemplate) {
+      setMsg({ type: "error", text: templateError || "Ingen godkänd MAL-012 är publicerad." });
+      return;
+    }
+
+    const formForPdf = {
+      ...form,
+      dokumentnr: publishedTemplate.documentNumber,
+      revision: publishedTemplate.revision,
+      mallDocumentId: publishedTemplate.documentId,
+      mallRevisionId: publishedTemplate.revisionId,
+      mallFileName: publishedTemplate.fileName,
+      mallPublishedAt: publishedTemplate.publishedAt,
+    };
 
     const missingInstrumentIndex = measurements.findIndex(
-      (row) =>
-        !String(row?.matinstrumentId ?? "").trim() &&
-        !String(row?.matinstrument ?? "").trim()
+      (row) => !String(row?.matinstrumentId ?? "").trim() && !String(row?.matinstrument ?? "").trim()
     );
     if (missingInstrumentIndex !== -1) {
       setMsg({
@@ -620,44 +630,127 @@ export default function Matprotokoll() {
 
     const recordId = getRecordId();
     setActiveRecordId(recordId);
-    const doc = new jsPDF({
-      orientation: "landscape",
-      unit: "mm",
-      format: "A4",
-    });
-
-    const tableOptions = {
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 14;
+    const contentWidth = pageWidth - margin * 2;
+    const blue = [225, 235, 244];
+    const darkBlue = [42, 67, 91];
+    const grey = [105, 112, 120];
+    const tableBase = {
       theme: "grid",
-      margin: { top: 32, bottom: 22, left: 15, right: 15 },
-      styles: { fontSize: 8, cellPadding: 2, valign: "middle" },
-      headStyles: { fontStyle: "bold", fillColor: [158, 6, 6], textColor: 255 },
+      margin: { left: margin, right: margin, top: 16, bottom: 17 },
+      styles: {
+        font: "helvetica",
+        fontSize: 8,
+        cellPadding: 2.1,
+        lineColor: [205, 213, 220],
+        lineWidth: 0.18,
+        textColor: [55, 60, 65],
+        valign: "middle",
+        overflow: "linebreak",
+      },
+      headStyles: { fillColor: blue, textColor: darkBlue, fontStyle: "bold" },
+      alternateRowStyles: { fillColor: [249, 251, 253] },
     };
-    let y = 32;
+
+    const section = (title, y, options = {}) => {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(options.size || 11);
+      doc.setTextColor(...darkBlue);
+      doc.text(title, margin, y);
+      return y + (options.gap || 3);
+    };
+
+    const addRunningHeaderFooter = () => {
+      const totalPages = doc.internal.getNumberOfPages();
+      for (let page = 1; page <= totalPages; page += 1) {
+        doc.setPage(page);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(7);
+        doc.setTextColor(...grey);
+        doc.text("Mätprotokoll", pageWidth - margin, 9, { align: "right" });
+        doc.setDrawColor(220, 225, 230);
+        doc.setLineWidth(0.2);
+        doc.line(margin, pageHeight - 13, pageWidth - margin, pageHeight - 13);
+        doc.setFontSize(7.5);
+        doc.text(
+          `${formForPdf.dokumentnr || "MAL-012"}  |  Revision ${formForPdf.revision || "00"}  •  Sida ${page}`,
+          pageWidth / 2,
+          pageHeight - 8,
+          { align: "center" }
+        );
+      }
+    };
+
+    // SIDA 1 – dokumentuppgifter, mätuppgifter, utrustning och förhållanden.
+    let y = 24;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(23);
+    doc.setTextColor(35, 49, 63);
+    doc.text("Mätprotokoll", margin, y);
+    y += 7;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(...grey);
+    doc.text("Kvalitetsregistrering", margin, y);
+    y += 9;
 
     autoTable(doc, {
-      ...tableOptions,
+      ...tableBase,
       startY: y,
-      head: [["MÄTPROTOKOLL – DOKUMENTUPPGIFTER", "", "", "", "", ""]],
+      head: [],
       body: [
-        ["Dokumentnummer", formForPdf.dokumentnr || "MAL-012", "Revision", formForPdf.revision || "00", "Dokumentnamn", "Mätprotokoll"],
-        ["Dokumentägare", formForPdf.dokumentagare || "Ej angiven", "Giltig från", formForPdf.giltigFran || "-", "Status", "Styrs via Pulstavlan"],
-        ["Protokollnummer", formForPdf.protokollnummer || "-", "Datum", formForPdf.datum || "-", "Upprättat av", formForPdf.upprattadAv || "-"],
-        ["Mätobjekt", formForPdf.mätobjekt || formForPdf.benamning || "-", "Artikelnummer", formForPdf.artikelnummer || "-", "Order / projekt", formForPdf.ordernr || "-"],
-        ["Specifikation / ritning", [formForPdf.ritningsnummer, formForPdf.specifikationRevision].filter(Boolean).join(" rev. ") || "-", "Mätmetod / instruktion", formForPdf.mätmetod || "-", "Kund", formForPdf.kund || "-"],
+        ["Dokumentnummer", formForPdf.dokumentnr || "MAL-012", "Revision", formForPdf.revision || "00"],
+        ["Dokumentnamn", "Mätprotokoll", "Status", "Styrs via Pulstavlan"],
+        ["Dokumentägare", formForPdf.dokumentagare || "Ej angiven", "Giltig från", formForPdf.giltigFran || "-"],
+        ["Upprättat av", formForPdf.upprattadAv || "-", "", ""],
       ],
+      styles: { ...tableBase.styles, fontSize: 8, cellPadding: 2.3 },
       columnStyles: {
-        0: { fontStyle: "bold", cellWidth: 29 }, 1: { cellWidth: 48 },
-        2: { fontStyle: "bold", cellWidth: 22 }, 3: { cellWidth: 38 },
-        4: { fontStyle: "bold", cellWidth: 27 }, 5: { cellWidth: "auto" },
+        0: { cellWidth: 31, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        1: { cellWidth: 54 },
+        2: { cellWidth: 27, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        3: { cellWidth: "auto" },
       },
     });
-    y = (doc.lastAutoTable?.finalY || y) + 5;
+    y = doc.lastAutoTable.finalY + 8;
 
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(8);
+    doc.setTextColor(...grey);
+    const intro = "Detta mätprotokoll dokumenterar mätningar och kontroller av produkter, material eller processer. Ett ifyllt protokoll är en kvalitetsregistrering och ska bevaras enligt fastställd bevarandetid.";
+    const introLines = doc.splitTextToSize(intro, contentWidth);
+    doc.text(introLines, margin, y);
+    y += introLines.length * 3.8 + 7;
+
+    y = section("Mätuppgifter", y);
+    autoTable(doc, {
+      ...tableBase,
+      startY: y,
+      head: [["Uppgift", "Fyll i"]],
+      body: [
+        ["Protokollnummer", formForPdf.protokollnummer || recordId],
+        ["Datum", formForPdf.datum || "-"],
+        ["Mätobjekt", formForPdf.mätobjekt || formForPdf.benamning || "-"],
+        ["Order / projekt", formForPdf.ordernr || "-"],
+        ["Specifikation / ritning", [formForPdf.ritningsnummer, formForPdf.specifikationRevision].filter(Boolean).join(" rev. ") || "-"],
+        ["Mätmetod / instruktion", formForPdf.mätmetod || "-"],
+      ],
+      columnStyles: {
+        0: { cellWidth: 42, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        1: { cellWidth: "auto" },
+      },
+    });
+    y = doc.lastAutoTable.finalY + 7;
+
+    y = section("Mätutrustning", y);
     const equipment = [];
     const seenEquipment = new Set();
     measurements.forEach((row) => {
       const snapshot = row.matinstrumentSnapshot || {};
-      const name = row.matinstrument || "";
+      const name = row.matinstrument || snapshot.type || "";
       const id = row.matinstrumentId || snapshot.toolNumber || name;
       if (!name && !id) return;
       const key = String(id);
@@ -673,34 +766,50 @@ export default function Matprotokoll() {
           })()
         : "";
       equipment.push([
-        name || snapshot.type || "-",
+        name || "-",
         snapshot.toolNumber || row.matinstrumentId || "-",
-        [snapshot.lastControlDate, nextControl ? `Giltig till: ${nextControl}` : ""].filter(Boolean).join("\n") || "-",
+        [snapshot.lastControlDate, nextControl ? `Giltig till: ${nextControl}` : ""].filter(Boolean).join(" / ") || "-",
         row.matinstrumentUpplosning || "-",
       ]);
     });
     autoTable(doc, {
-      ...tableOptions,
+      ...tableBase,
       startY: y,
-      head: [["MÄTUTRUSTNING", "", "", ""], ["Mätdon", "ID-nummer", "Kalibrerad senast / giltig till", "Upplösning / mätosäkerhet"]],
-      body: equipment.length ? equipment : [["-", "-", "-", "Ej angiven"]],
+      head: [["Mätdon", "ID-nummer", "Kalibrerad senast / giltig till", "Upplösning / mätosäkerhet"]],
+      body: equipment.length ? equipment : [["-", "-", "-", "-"]],
+      columnStyles: {
+        0: { cellWidth: 39 },
+        1: { cellWidth: 27 },
+        2: { cellWidth: 53 },
+        3: { cellWidth: "auto" },
+      },
     });
-    y = (doc.lastAutoTable?.finalY || y) + 5;
+    y = doc.lastAutoTable.finalY + 7;
 
+    y = section("Mätförhållanden", y);
     autoTable(doc, {
-      ...tableOptions,
+      ...tableBase,
       startY: y,
-      head: [["MÄTFÖRHÅLLANDEN"]],
-      body: [[formForPdf.mätforhallanden || "Ej angivet"]],
+      head: [],
+      body: [[formForPdf.mätforhallanden || "-"]],
+      styles: { ...tableBase.styles, minCellHeight: 20, valign: "top" },
     });
-    y = (doc.lastAutoTable?.finalY || y) + 5;
 
+    // SIDA 2 – resultat, bedömning, avvikelsehantering och signering.
+    doc.addPage();
+    y = 24;
+    y = section("Mätresultat", y);
     const resultRows = [];
     measurements.forEach((row, index) => {
       const fields = ["resultat_1", "resultat_2", "resultat_3", "resultat_4", "resultat_5"];
       const entered = fields.filter((field) => String(row[field] || "").trim());
       if (!entered.length) {
-        resultRows.push([row.mätpunkt || String(index + 1), [row.dimensionskrav, row.plustolerans].filter(Boolean).join(" "), "-", "Ej bedömd"]);
+        resultRows.push([
+          row.mätpunkt || String(index + 1),
+          [row.dimensionskrav, row.plustolerans].filter(Boolean).join(" "),
+          "-",
+          "Ej bedömd",
+        ]);
         return;
       }
       entered.forEach((field) => {
@@ -715,53 +824,62 @@ export default function Matprotokoll() {
       });
     });
     autoTable(doc, {
-      ...tableOptions,
+      ...tableBase,
       startY: y,
-      head: [["MÄTRESULTAT", "", "", ""], ["Nr / mätpunkt", "Krav (börvärde ± tolerans)", "Uppmätt värde", "Resultat (G / EG)"]],
-      body: resultRows,
-      columnStyles: { 0: { cellWidth: 35 }, 1: { cellWidth: 75 }, 2: { cellWidth: 65 }, 3: { cellWidth: "auto" } },
+      head: [["Nr", "Mätpunkt / egenskap – krav (börvärde ± tolerans)", "Uppmätt värde", "Resultat (G / EG)"]],
+      body: resultRows.length ? resultRows : [["-", "-", "-", "-"]],
+      columnStyles: {
+        0: { cellWidth: 13 },
+        1: { cellWidth: 77 },
+        2: { cellWidth: 43 },
+        3: { cellWidth: "auto" },
+      },
     });
-    y = (doc.lastAutoTable?.finalY || y) + 5;
+    y = doc.lastAutoTable.finalY + 8;
 
+    y = section("Sammanfattande bedömning", y);
     autoTable(doc, {
-      ...tableOptions,
+      ...tableBase,
       startY: y,
-      head: [["SAMMANFATTANDE BEDÖMNING"]],
+      head: [["Bedömning", "Fyll i"]],
       body: [
-        ["Slutresultat", formForPdf.sammanfattning || "Ej angivet"],
+        ["Slutresultat", formForPdf.sammanfattning || "-"],
         ["Antal mätta / avvikande", formForPdf.antalMatt || "-"],
         ["Kommentar", measurements.map((row) => row.kommentar).filter(Boolean).join("\n") || "-"],
       ],
-      columnStyles: { 0: { fontStyle: "bold", cellWidth: 48 }, 1: { cellWidth: "auto" } },
+      columnStyles: {
+        0: { cellWidth: 48, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        1: { cellWidth: "auto" },
+      },
     });
-    y = (doc.lastAutoTable?.finalY || y) + 5;
+    y = doc.lastAutoTable.finalY + 8;
 
+    y = section("Avvikelser och åtgärder", y);
     autoTable(doc, {
-      ...tableOptions,
+      ...tableBase,
       startY: y,
-      head: [["AVVIKELSER OCH ÅTGÄRDER"]],
-      body: [[formForPdf.avvikelseAtgarder || "Inga avvikelser angivna. Vid underkänt resultat: spärra berörd produkt/process och hänvisa till avvikelserapport MAL-011."]],
+      head: [],
+      body: [[formForPdf.avvikelseAtgarder || "Inga avvikelser angivna. Vid underkänt resultat: spärra berörd produkt/process, ange avvikelsenummer enligt avvikelserapport MAL-011 och dokumentera beslutad åtgärd."]],
+      styles: { ...tableBase.styles, minCellHeight: 22, valign: "top" },
     });
-    y = (doc.lastAutoTable?.finalY || y) + 5;
+    y = doc.lastAutoTable.finalY + 8;
 
+    y = section("Signering", y);
     autoTable(doc, {
-      ...tableOptions,
+      ...tableBase,
       startY: y,
-      head: [["SIGNERING", ""], ["Roll", "Namn, datum och signatur"]],
+      head: [["Roll", "Namn, datum och signatur"]],
       body: [
         ["Mätning utförd av", formForPdf.mattAv || formForPdf.upprattadAv || "-"],
         ["Granskad och godkänd av", formForPdf.granskadAv || "-"],
       ],
-      columnStyles: { 0: { fontStyle: "bold", cellWidth: 55 }, 1: { cellWidth: "auto" } },
+      columnStyles: {
+        0: { cellWidth: 48, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        1: { cellWidth: "auto", minCellHeight: 12 },
+      },
     });
 
-    const pageCount = doc.internal.getNumberOfPages();
-    for (let page = 1; page <= pageCount; page += 1) {
-      doc.setPage(page);
-      addPDFHeader(doc, "Mätprotokoll", settings);
-      addPDFFooter(doc, settings);
-    }
-
+    addRunningHeaderFooter();
     const blob = doc.output("blob");
     if (pendingPdfUrl) URL.revokeObjectURL(pendingPdfUrl);
     setForm(formForPdf);
