@@ -695,6 +695,8 @@ export default function Matprotokoll() {
         doc.setDrawColor(220, 225, 230);
         doc.setLineWidth(0.2);
         doc.line(margin, pageHeight - 13, pageWidth - margin, pageHeight - 13);
+        // Företagsnamn och adress till vänster, kontaktuppgift till höger.
+        addPDFFooter(doc, settings);
         doc.setFontSize(7.5);
         doc.text(
           `${formForPdf.dokumentnr || "MAL-012"}  |  Revision ${formForPdf.revision || "00"}  •  Sida ${page}`,
