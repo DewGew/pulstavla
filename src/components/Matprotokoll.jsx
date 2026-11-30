@@ -842,7 +842,7 @@ export default function Matprotokoll() {
         7: { cellWidth: 27 },
         8: { cellWidth: "auto" },
       },
-    });;
+    });
     y = doc.lastAutoTable.finalY + 8;
 
     y = section("Avvikelser och åtgärder", y);
