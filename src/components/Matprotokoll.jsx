@@ -203,7 +203,6 @@ const emptyForm = (currentUser) => ({
   protokollnummer: "",
   artikelnummer: "",
   ritningsnummer: "",
-  specifikationRevision: "",
   mätmetod: "",
   mätforhallanden: "",
   sammanfattning: "",
@@ -628,7 +627,7 @@ export default function Matprotokoll() {
       ...form,
       protokollnummer: generatedProtocolNumber,
       mattAv: form.upprattadAv || "",
-      mätobjekt: form.benamning || "",
+      mätobjekt: [form.artikelnummer, form.benamning].filter((value) => String(value || "").trim()).join(" – "),
       dokumentagare: publishedTemplate.owner || "",
       giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "",
       dokumentnr: publishedTemplate.documentNumber,
@@ -757,7 +756,7 @@ export default function Matprotokoll() {
         ["Datum", formForPdf.datum || "-"],
         ["Mätobjekt", formForPdf.mätobjekt || formForPdf.benamning || "-"],
         ["Order / projekt", formForPdf.ordernr || "-"],
-        ["Specifikation / ritning", [formForPdf.ritningsnummer, formForPdf.specifikationRevision].filter(Boolean).join(" rev. ") || "-"],
+        ["Specifikation / ritning", formForPdf.ritningsnummer || "-"],
         ["Mätmetod / instruktion", formForPdf.mätmetod || "-"],
       ],
       columnStyles: {
@@ -938,7 +937,7 @@ export default function Matprotokoll() {
     setSavingQualityRecord(true);
     try {
       const recordId = activeRecordId || getRecordId();
-      const formSnapshot = { ...form, protokollnummer: form.protokollnummer || "", mattAv: form.upprattadAv || "", mätobjekt: form.benamning || "", dokumentagare: publishedTemplate.owner || "", giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "", dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
+      const formSnapshot = { ...form, protokollnummer: form.protokollnummer || "", mattAv: form.upprattadAv || "", mätobjekt: [form.artikelnummer, form.benamning].filter((value) => String(value || "").trim()).join(" – "), dokumentagare: publishedTemplate.owner || "", giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "", dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
       const body = new FormData();
       body.append("file", pendingPdfBlob, `Matprotokoll-${recordId}.pdf`);
       body.append("matprotokollId", recordId);
@@ -1259,13 +1258,6 @@ export default function Matprotokoll() {
         </div>
 
           <div className="mätprotokoll-field">
-          <label>
-            {lang === "sv" ? "Specifikation / ritningsrevision" : "Specification / drawing revision"}
-            <input type="text" value={form.specifikationRevision || ""} placeholder={lang === "sv" ? "Ritningens revision eller SPE-nummer" : "Drawing revision or SPE number"} onChange={(e) => updateForm("specifikationRevision", e.target.value)} />
-          </label>
-        </div>
-
-        <div className="mätprotokoll-field">
           <label>
             {lang === "sv" ? "Mätmetod / instruktion" : "Measurement method / instruction"}
             <input type="text" value={form.mätmetod || ""} placeholder="T.ex. INS-001" onChange={(e) => updateForm("mätmetod", e.target.value)} />
