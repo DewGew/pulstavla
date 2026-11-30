@@ -842,6 +842,33 @@ export default function Matprotokoll() {
         7: { cellWidth: 27 },
         8: { cellWidth: "auto" },
       },
+      didParseCell: (data) => {
+        if (data.section === "body" && data.column.index === 7) {
+          // Behåll radbrytningarnas höjd men rita texten själv per detalj
+          // så att G och EG kan få olika färger i samma cell.
+          data.cell.styles.textColor = data.cell.styles.fillColor || [255, 255, 255];
+        }
+      },
+      didDrawCell: (data) => {
+        if (data.section !== "body" || data.column.index !== 7) return;
+        const lines = String(data.row.raw?.[7] || "").split("\n").filter(Boolean);
+        const lineHeight = 3.2;
+        const x = data.cell.x + 2;
+        let yText = data.cell.y + 3.5;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7);
+        lines.forEach((line) => {
+          if (line.endsWith(": G")) {
+            doc.setTextColor(21, 128, 61);
+          } else if (line.endsWith(": EG")) {
+            doc.setTextColor(185, 28, 28);
+          } else {
+            doc.setTextColor(105, 112, 120);
+          }
+          doc.text(line, x, yText);
+          yText += lineHeight;
+        });
+      },
     });
     y = doc.lastAutoTable.finalY + 8;
 
