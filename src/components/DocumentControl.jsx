@@ -526,15 +526,24 @@ export default function DocumentControl() {
                         <h4>Revisionshistorik – {doc.title}</h4>
                         {!revisionData[doc.documentId] ? <p>Hämtar historik...</p> : (
                           <div className="document-control-revision-list">
-                            {revisionData[doc.documentId].revisions.map((revision) => (
-                              <div className="document-control-revision" key={revision.revisionId}>
-                                <strong>Rev. {revision.revision}</strong>
-                                <span>{revision.changeDescription}</span>
-                                <small>{revision.createdAt ? new Date(revision.createdAt).toLocaleString("sv-SE") : "—"} · {revision.createdBy || "—"}</small>
-                                <small>Fil: {revision.originalFileName || revision.fileName}</small>
-                                <button type="button" className="btn-secondary" onClick={() => downloadRevision(revision)}>Ladda ner fil</button>
-                              </div>
-                            ))}
+                            {revisionData[doc.documentId].revisions.map((revision) => {
+                              const isCurrentRevision = !revision.isInitial && String(revision.revision) === String(doc.revision || "");
+                              const revisionStatus = isCurrentRevision
+                                ? (({ "needs-review": "Ej granskad", "in-review": "Under granskning", "awaiting-approval": "Väntar på godkännande", published: "Godkänd / publicerad" })[doc.status || "needs-review"] || doc.status || "Ej granskad")
+                                : revision.isInitial ? "Ursprunglig fil" : "Ersatt revision";
+                              return (
+                                <div className="document-control-revision" key={revision.revisionId}>
+                                  <strong>Rev. {revision.revision}</strong>
+                                  <span className="document-control-revision-status">
+                                    {isCurrentRevision ? "Aktuell revision · " : ""}{revisionStatus}
+                                  </span>
+                                  <span>{revision.changeDescription}</span>
+                                  <small>{revision.createdAt ? new Date(revision.createdAt).toLocaleString("sv-SE") : "—"} · {revision.createdBy || "—"}</small>
+                                  <small>Fil: {revision.originalFileName || revision.fileName}</small>
+                                  <button type="button" className="btn-secondary" onClick={() => downloadRevision(revision)}>Ladda ner fil</button>
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
 
