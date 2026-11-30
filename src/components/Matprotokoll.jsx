@@ -383,7 +383,7 @@ export default function Matprotokoll() {
 
   useEffect(() => {
     apiFetch("/document-control/templates/MAL-012/published")
-      .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || "Ingen godkänd MAL-012 är publicerad."); setPublishedTemplate(data); setTemplateError(""); setForm((previous) => ({ ...previous, dokumentnr: data.documentNumber, revision: data.revision, dokumentagare: data.owner || "", giltigFran: data.approvedAt ? String(data.approvedAt).slice(0, 10) : "", mallDocumentId: data.documentId, mallRevisionId: data.revisionId, mallFileName: data.fileName, mallPublishedAt: data.publishedAt })); })
+      .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || "Ingen godkänd MAL-012 är publicerad."); setPublishedTemplate(data); setTemplateError(""); setForm((previous) => ({ ...previous, upprattadAv: data.createdBy || "", dokumentnr: data.documentNumber, revision: data.revision, dokumentagare: data.owner || "", giltigFran: data.approvedAt ? String(data.approvedAt).slice(0, 10) : "", mallDocumentId: data.documentId, mallRevisionId: data.revisionId, mallFileName: data.fileName, mallPublishedAt: data.publishedAt })); })
       .catch((error) => { setPublishedTemplate(null); setTemplateError(error.message); });
   }, []);
 
@@ -621,6 +621,7 @@ export default function Matprotokoll() {
     }
     const formForPdf = {
       ...form,
+      upprattadAv: publishedTemplate.createdBy || "",
       protokollnummer: generatedProtocolNumber,
       mattAv: form.upprattadAv || "",
       mätobjekt: [form.artikelnummer, form.benamning].filter((value) => String(value || "").trim()).join(" – "),
@@ -907,7 +908,7 @@ export default function Matprotokoll() {
     setSavingQualityRecord(true);
     try {
       const recordId = activeRecordId || getRecordId();
-      const formSnapshot = { ...form, protokollnummer: form.protokollnummer || "", mattAv: form.upprattadAv || "", mätobjekt: [form.artikelnummer, form.benamning].filter((value) => String(value || "").trim()).join(" – "), dokumentagare: publishedTemplate.owner || "", giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "", dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
+      const formSnapshot = { ...form, upprattadAv: publishedTemplate.createdBy || "", protokollnummer: form.protokollnummer || "", mattAv: form.upprattadAv || "", mätobjekt: [form.artikelnummer, form.benamning].filter((value) => String(value || "").trim()).join(" – "), dokumentagare: publishedTemplate.owner || "", giltigFran: publishedTemplate.approvedAt ? String(publishedTemplate.approvedAt).slice(0, 10) : "", dokumentnr: publishedTemplate.documentNumber, revision: publishedTemplate.revision, mallDocumentId: publishedTemplate.documentId, mallRevisionId: publishedTemplate.revisionId, mallFileName: publishedTemplate.fileName, mallPublishedAt: publishedTemplate.publishedAt };
       const body = new FormData();
       body.append("file", pendingPdfBlob, `Matprotokoll-${recordId}.pdf`);
       body.append("matprotokollId", recordId);
@@ -1207,7 +1208,8 @@ export default function Matprotokoll() {
             {t.upprattadAv}
             <select
               disabled={!canEdit}
-              value={form.upprattadAv}
+              value={publishedTemplate?.createdBy || form.upprattadAv}
+              disabled={true}
               onChange={(e) => updateForm("upprattadAv", e.target.value)}
             >
               <option value="">{t.valjAnvandare}</option>
