@@ -70,7 +70,7 @@ const T = {
     tableHeaders: [
       "Mätpunkt", "Nominellt mått", "Tolerans",
       "Detalj 1", "Detalj 2", "Detalj 3", "Detalj 4", "Detalj 5",
-      "Bedömning", "Mätinstrument", "Upplösning / mätosäkerhet", "Kommentar", "",
+      "Bedömning", "Mätinstrument", "Kommentar", "",
     ],
     ph: {
       mätpunkt: "t.ex. A1 el. #1",
@@ -144,7 +144,7 @@ const T = {
     tableHeaders: [
       "Point", "Nominal size", "Tolerance",
       "Piece 1", "Piece 2", "Piece 3", "Piece 4", "Piece 5",
-      "Assessment", "Instrument", "Resolution / uncertainty", "Comment", "",
+      "Assessment", "Instrument", "Comment", "",
     ],
     ph: {
       mätpunkt: "e.g. A1 or #1",
@@ -335,7 +335,6 @@ const emptyMeasurement = (nr = 1) => ({
   resultat_4: "",
   resultat_5: "",
   matinstrument: "",
-  matinstrumentUpplosning: "",
   kommentar: "",
   matinstrumentId: "",
   matinstrumentSnapshot: null,
@@ -787,19 +786,17 @@ export default function Matprotokoll() {
         name || "-",
         snapshot.toolNumber || row.matinstrumentId || "-",
         [snapshot.lastControlDate, nextControl ? `Giltig till: ${nextControl}` : ""].filter(Boolean).join(" / ") || "-",
-        row.matinstrumentUpplosning || "-",
       ]);
     });
     autoTable(doc, {
       ...tableBase,
       startY: y,
-      head: [["Mätdon", "ID-nummer", "Kalibrerad senast / giltig till", "Upplösning / mätosäkerhet"]],
-      body: equipment.length ? equipment : [["-", "-", "-", "-"]],
+      head: [["Mätdon", "ID-nummer", "Kalibrerad senast / giltig till"]],
+      body: equipment.length ? equipment : [["-", "-", "-"]],
       columnStyles: {
-        0: { cellWidth: 39 },
-        1: { cellWidth: 27 },
-        2: { cellWidth: 53 },
-        3: { cellWidth: "auto" },
+        0: { cellWidth: 48 },
+        1: { cellWidth: 32 },
+        2: { cellWidth: "auto" },
       },
     });
     // SIDA 2 – resultat, avvikelsehantering och signering.
@@ -1383,16 +1380,6 @@ export default function Matprotokoll() {
                     ))}
                     </optgroup>
                   </select>
-                </td>
-
-                <td style={{ padding: "4px", minWidth: "150px" }}>
-                  <input
-                    type="text"
-                    value={row.matinstrumentUpplosning || ""}
-                    placeholder={lang === "sv" ? "Upplösning / mätosäkerhet" : "Resolution / uncertainty"}
-                    onChange={(e) => updateMeasurement(index, "matinstrumentUpplosning", e.target.value)}
-                    style={{ width: "100%", boxSizing: "border-box" }}
-                  />
                 </td>
 
                 <td style={{ padding: "4px", minWidth: "220px" }}>
