@@ -307,6 +307,7 @@ export default function MachineChecklist({ currentUser }) {
         ["Dokumentnummer", publishedChecklistTemplate.documentNumber, "Revision", publishedChecklistTemplate.revision],
         ["Dokumentnamn", "Maskinchecklista", "Status", "Styrs via Pulstavlan"],
         ["Dokumentägare", publishedChecklistTemplate.owner || "Ej angiven", "Giltig från", publishedChecklistTemplate.approvedAt ? String(publishedChecklistTemplate.approvedAt).slice(0, 10) : "-"],
+        ["Upprättat av", publishedChecklistTemplate.createdBy || "-", "", ""],
       ],
       styles: { ...tableBase.styles, fontSize: 8, cellPadding: 2.3 },
       columnStyles: {
