@@ -2672,7 +2672,7 @@ app.post("/document-control/documents/:documentId/revisions", requireAuth, requi
         fs.unlink(req.file.path, () => {});
         return res.status(400).json({ error: "Ange revisionsbeteckning (max 40 tecken) och ändringsbeskrivning (max 2000 tecken)." });
       }
-      documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $ne: "revision" } }, (docErr, documentRecord) => {
+      documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, documentRecord) => {
         if (docErr || !documentRecord) {
           fs.unlink(req.file.path, () => {});
           return res.status(docErr ? 500 : 404).json({ error: docErr ? "Kunde inte läsa dokumentet." : "Dokumentet hittades inte." });
