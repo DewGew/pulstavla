@@ -116,6 +116,7 @@
   background: var(--bg);
 }
 .document-control-revision small { color: var(--muted-text); overflow-wrap: anywhere; }
+.document-control-revision-status { font-size: .85rem; font-weight: 600; color: var(--muted-text); }
 .document-control-revision-form {
   display: grid;
   gap: 10px;
