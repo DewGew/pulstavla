@@ -64,6 +64,8 @@ export default function MachineChecklist({ currentUser }) {
   const [checkedMachines, setCheckedMachines] = useState([]);
   const [selectedGroup, setSelectedGroup] = useState("Alla");
   const [saveError, setSaveError] = useState(null);
+  const [publishedChecklistTemplate, setPublishedChecklistTemplate] = useState(null);
+  const [templateError, setTemplateError] = useState("");
 
   const authHeaders = useMemo(() => ({
     "Content-Type": "application/json",
@@ -71,6 +73,20 @@ export default function MachineChecklist({ currentUser }) {
   }), [token]);
 
   const surroundingWeeks = useMemo(() => getSurroundingWeeks(52, 0), []);
+
+  useEffect(() => {
+    apiFetch("/document-control/templates/MAL-013/published")
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Ingen godkänd MAL-013 är publicerad i dokumentstyrningen.");
+        setPublishedChecklistTemplate(data);
+        setTemplateError("");
+      })
+      .catch((error) => {
+        setPublishedChecklistTemplate(null);
+        setTemplateError(error.message);
+      });
+  }, []);
 
   const MACHINES = settings?.machines?.list || [];
   const MACHINE_GROUPS = settings?.machines?.groups || {};
@@ -241,6 +257,10 @@ export default function MachineChecklist({ currentUser }) {
 
   const saveCustomPDF = () => {
     if (!currentMachine) return;
+    if (!publishedChecklistTemplate) {
+      setSaveError(templateError || "Ingen godkänd MAL-013 är publicerad i dokumentstyrningen. Registrera och publicera Maskinchecklista innan PDF skapas.");
+      return;
+    }
 
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
     const pageWidth = doc.internal.pageSize.getWidth();
@@ -278,6 +298,25 @@ export default function MachineChecklist({ currentUser }) {
     doc.setTextColor(...grey);
     doc.text("Maskinunderhåll och kontroll", margin, y);
     y += 9;
+
+    autoTable(doc, {
+      ...tableBase,
+      startY: y,
+      head: [],
+      body: [
+        ["Dokumentnummer", publishedChecklistTemplate.documentNumber, "Revision", publishedChecklistTemplate.revision],
+        ["Dokumentnamn", publishedChecklistTemplate.name || "Maskinchecklista", "Status", "Styrs via Pulstavlan"],
+        ["Dokumentägare", publishedChecklistTemplate.owner || "Ej angiven", "Giltig från", publishedChecklistTemplate.approvedAt ? String(publishedChecklistTemplate.approvedAt).slice(0, 10) : "-"],
+      ],
+      styles: { ...tableBase.styles, fontSize: 8, cellPadding: 2.3 },
+      columnStyles: {
+        0: { cellWidth: 27, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        1: { cellWidth: 62 },
+        2: { cellWidth: 29, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        3: { cellWidth: "auto" },
+      },
+    });
+    y = doc.lastAutoTable.finalY + 4;
 
     autoTable(doc, {
       ...tableBase,
@@ -411,7 +450,7 @@ export default function MachineChecklist({ currentUser }) {
             </button>
           </div>
 
-          {saveError && (
+          {(saveError || templateError) && (
             <div
               style={{
                 background: "#fee2e2",
@@ -421,7 +460,7 @@ export default function MachineChecklist({ currentUser }) {
                 marginBottom: "10px",
               }}
             >
-              {saveError}
+              {saveError || templateError}
               <button
                 style={{ marginLeft: "10px", cursor: "pointer" }}
                 onClick={() => setSaveError(null)}
