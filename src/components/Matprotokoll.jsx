@@ -760,7 +760,7 @@ export default function Matprotokoll() {
         ["Mätmetod / instruktion", formForPdf.mätmetod || "-"],
       ],
       columnStyles: {
-        0: { cellWidth: 42, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        0: { cellWidth: 42 },
         1: { cellWidth: "auto" },
       },
     });
@@ -869,7 +869,7 @@ export default function Matprotokoll() {
         ["Kommentar", measurements.map((row) => row.kommentar).filter(Boolean).join("\n") || "-"],
       ],
       columnStyles: {
-        0: { cellWidth: 48, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        0: { cellWidth: 48 },
         1: { cellWidth: "auto" },
       },
     });
@@ -895,7 +895,7 @@ export default function Matprotokoll() {
         ["Granskad och godkänd av", ""],
       ],
       columnStyles: {
-        0: { cellWidth: 48, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        0: { cellWidth: 48 },
         1: { cellWidth: "auto", minCellHeight: 12 },
       },
     });
