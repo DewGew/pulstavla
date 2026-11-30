@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../api";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { useSettings, addPDFHeader, addPDFFooter } from "./SettingsContext";
+import { useSettings, addPDFLogo, addPDFFooter } from "./SettingsContext";
 import { API_URL } from "../config";
 import "./Matprotokoll.css";
 
@@ -691,11 +691,11 @@ export default function Matprotokoll() {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(7);
         doc.setTextColor(...grey);
-        doc.text("Mätprotokoll", pageWidth - margin, 9, { align: "right" });
+        addPDFLogo(doc, margin, 8, 32);
         doc.setDrawColor(220, 225, 230);
         doc.setLineWidth(0.2);
         // Företagsnamn och adress till vänster, kontaktuppgift till höger.
-        addPDFFooter(doc, settings, { logo: true });
+        addPDFFooter(doc, settings);
         doc.setFontSize(7.5);
         doc.text(
           `${formForPdf.dokumentnr || "MAL-012"}  |  Revision ${formForPdf.revision || "00"}  •  Sida ${page}`,
