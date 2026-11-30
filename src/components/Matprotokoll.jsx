@@ -838,7 +838,7 @@ export default function Matprotokoll() {
     autoTable(doc, {
       ...tableBase,
       startY: y,
-      head: [["Nr", "Mätpunkt / egenskap – krav (börvärde ± tolerans)", "Uppmätt värde", "Resultat (G / EG)", "Kommentar"]],
+      head: [["Nr", "Egenskap – krav", "Uppmätt värde", "Resultat (G / EG)", "Kommentar"]],
       body: resultRows.length ? resultRows : [["-", "-", "-", "-", "-"]],
       columnStyles: {
         0: { cellWidth: 11 },
