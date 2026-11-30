@@ -866,7 +866,7 @@ export default function Matprotokoll() {
       startY: y,
       head: [["Roll", "Namn, datum och signatur"]],
       body: [
-        ["Mätning utförd av", formForPdf.mattAv || "-"],
+        ["Mätning utförd av", `${formForPdf.mattAv || "-"}, ${formForPdf.datum || "-"}`],
         ["Granskad och godkänd av", ""],
       ],
       columnStyles: {
