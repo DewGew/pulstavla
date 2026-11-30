@@ -81,8 +81,20 @@ export default function DocumentControl() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Kunde inte läsa dokumentregistret.");
-      setDocuments(Array.isArray(data.documents) ? data.documents : []);
-      setAvailableFiles(Array.isArray(data.availableFiles) ? data.availableFiles : []);
+      // Kvalitetsregistreringar (quality-*.pdf) hanteras separat från dokumentstyrningen.
+      const isQualityRecordFile = (fileName) =>
+        /^quality-.*\.pdf$/i.test(String(fileName || "").split(/[\\/]/).pop());
+
+      setDocuments(
+        (Array.isArray(data.documents) ? data.documents : []).filter(
+          (doc) => !isQualityRecordFile(doc.fileName) && !isQualityRecordFile(doc.originalFileName)
+        )
+      );
+      setAvailableFiles(
+        (Array.isArray(data.availableFiles) ? data.availableFiles : []).filter(
+          (fileName) => !isQualityRecordFile(fileName)
+        )
+      );
     } catch (err) {
       setError(err.message || "Ett fel uppstod när dokumentregistret skulle hämtas.");
     } finally {
