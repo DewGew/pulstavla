@@ -137,29 +137,31 @@ export const addPDFHeader = (doc, title, settings) => {
 };
 
 
-export const addPDFFooter = (doc, settings) => {
+export const addPDFFooter = (doc, settings, options = {}) => {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
+  const logoWidth = options.logo && logoDataUrl ? 18 : 0;
+  const textStartX = logoWidth ? 15 + logoWidth + 4 : 15;
+
+  if (logoWidth) {
+    try {
+      const logoHeight = logoWidth * logoAspect;
+      doc.addImage(logoDataUrl, "PNG", 15, pageHeight - 23, logoWidth, logoHeight);
+    } catch (err) {
+      console.warn("Kunde inte rita logo i PDF-sidfoten:", err);
+    }
+  }
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
-
+  doc.text(settings.company || "Företagsnamn", textStartX, pageHeight - 15);
   doc.text(
-    settings.company || "Företagsnamn",
-    15,
-    pageHeight - 15
-  );
-
-  doc.text(
-    settings.address ||
-      "Företagsvägen 1, SE-123 45 STORSTADEN, Sverige",
-    15,
+    settings.address || "Företagsvägen 1, SE-123 45 STORSTADEN, Sverige",
+    textStartX,
     pageHeight - 11
   );
-
   doc.text(
-    settings.email ||
-		"+46 123 123 45  |  info@företaget.com",
+    settings.email || "+46 123 123 45  |  info@företaget.com",
     pageWidth - 15,
     pageHeight - 11,
     { align: "right" }
