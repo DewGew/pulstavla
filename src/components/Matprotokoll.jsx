@@ -694,7 +694,6 @@ export default function Matprotokoll() {
         doc.text("Mätprotokoll", pageWidth - margin, 9, { align: "right" });
         doc.setDrawColor(220, 225, 230);
         doc.setLineWidth(0.2);
-        doc.line(margin, pageHeight - 13, pageWidth - margin, pageHeight - 13);
         // Företagsnamn och adress till vänster, kontaktuppgift till höger.
         addPDFFooter(doc, settings);
         doc.setFontSize(7.5);
