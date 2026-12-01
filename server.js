@@ -3077,7 +3077,9 @@ app.get("/matprotokoll/:matprotokollId", requireAuth, (req, res) => {
     if (!doc) return res.status(404).json({ error: "Mätprotokoll saknas" });
     const isAdmin = ["admin", "suAdmin"].includes(req.user.role);
     const isOwnDraft =
-      doc.form?.upprattadAv === req.user.name && doc.pdfSaved === false;
+      doc.pdfSaved === false &&
+      (doc.updatedById === req.user.id ||
+        (!doc.updatedById && doc.updatedBy === (req.user.name || req.user.username)));
     if (isAdmin || isOwnDraft) return res.json(doc);
 
     // En användare får även öppna sina egna arkiverade mätvärden via
