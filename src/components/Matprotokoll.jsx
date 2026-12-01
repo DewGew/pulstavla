@@ -1563,6 +1563,15 @@ export default function Matprotokoll() {
                         <button className="btn-primary" onClick={() => openSaved(doc.matprotokollId)}>
                           {t.open}
                         </button>
+                        {doc.qualityRecordId && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={() => downloadQualityRecord({ qualityRecordId: doc.qualityRecordId, protocolNumber: doc.form?.protokollnummer || doc.matprotokollId })}
+                          >
+                            {lang === "sv" ? "Ladda ner PDF" : "Download PDF"}
+                          </button>
+                        )}
 
                         {currentUser.role !== "view" &&
                           (confirmDeleteId === doc.matprotokollId ? (
