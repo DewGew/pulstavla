@@ -86,7 +86,7 @@ const T = {
     saveDraft: "💾 Spara utkast",
     saving: "Sparar…",
     savePdf: "📄 Spara som PDF",
-    filterPlaceholder: "🔍 Filtrera på order- eller artikelnr…",
+    filterPlaceholder: "🔍 Filtrera på ordernr, artikelnr, protokollnummer eller benämning…",
     sortBy: "Sortera på:",
     sortAsc: "↑ Stigande",
     sortDesc: "↓ Fallande",
@@ -160,7 +160,7 @@ const T = {
     saveDraft: "💾 Save draft",
     saving: "Saving…",
     savePdf: "📄 Save as PDF",
-    filterPlaceholder: "🔍 Filter by order or article no…",
+    filterPlaceholder: "🔍 Filter by order no., article no., protocol no. or description…",
     sortBy: "Sort by:",
     sortAsc: "↑ Ascending",
     sortDesc: "↓ Descending",
@@ -466,7 +466,7 @@ export default function Matprotokoll() {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [openFilter, setOpenFilter] = useState("");
-  const [openSortBy, setOpenSortBy] = useState("ordernr"); // "ordernr" | "artikelnummer"
+  const [openSortBy, setOpenSortBy] = useState("ordernr"); // ordernr | artikelnummer | protokollnummer | benamning
   const [openSortDir, setOpenSortDir] = useState("asc");   // "asc" | "desc"
   const [openDateFrom, setOpenDateFrom] = useState("");    // "YYYY-MM-DD" eller ""
   const [openDateTo, setOpenDateTo] = useState("");        // "YYYY-MM-DD" eller ""
@@ -1003,10 +1003,8 @@ export default function Matprotokoll() {
 	  })
 	  .sort((a, b) => {
 		const dir = openSortDir === "asc" ? 1 : -1;
-		const aVal =
-		  openSortBy === "ordernr" ? a.form?.ordernr || "" : a.form?.artikelnummer || "";
-		const bVal =
-		  openSortBy === "ordernr" ? b.form?.ordernr || "" : b.form?.artikelnummer || "";
+		const aVal = a.form?.[openSortBy] || "";
+		const bVal = b.form?.[openSortBy] || "";
 
 		return dir * aVal.localeCompare(bVal, "sv", { numeric: true, sensitivity: "base" });
 	  });
@@ -1486,6 +1484,8 @@ export default function Matprotokoll() {
 				<select value={openSortBy} onChange={(e) => setOpenSortBy(e.target.value)}>
 				  <option value="ordernr">{t.ordernr}</option>
 				  <option value="artikelnummer">{t.artikelnummer}</option>
+				  <option value="protokollnummer">Protokollnummer</option>
+				  <option value="benamning">{t.colBenamning}</option>
 				</select>
 			  </label>
 
