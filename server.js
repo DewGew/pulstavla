@@ -2393,7 +2393,7 @@ const documentControlAllowedExtensions = new Set([
 
 // List registered records and existing files that have not yet been registered.
 app.get("/document-control/documents", requireAuth, (req, res) => {
-  documentControlDB.find({ recordType: { $nin: ["revision", "counter", "event"] }, status: { $ne: "deleted" } }).sort({ updatedAt: -1 }).exec((dbErr, documents) => {
+  documentControlDB.find({ recordType: { $nin: ["revision", "counter", "event", "quality-record-counter"] }, status: { $ne: "deleted" } }).sort({ updatedAt: -1 }).exec((dbErr, documents) => {
     if (dbErr) return res.status(500).json({ error: "Kunde inte läsa dokumentregistret." });
 
     fs.readdir(docsDir, { withFileTypes: true }, (fileErr, entries) => {
