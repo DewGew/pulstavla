@@ -389,7 +389,7 @@ export default function MachineChecklist({ currentUser }) {
       doc.setFont("helvetica", "bold");
       doc.setFontSize(11);
       doc.setTextColor(...darkBlue);
-      doc.text("Kommentar", margin, y);
+      doc.text("Kommentar / Comments", margin, y);
       y += 3;
       autoTable(doc, {
         ...tableBase,
