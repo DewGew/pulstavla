@@ -53,6 +53,7 @@ export default function DocumentControl() {
   const [workflowSaving, setWorkflowSaving] = useState(false);
   const [uploadingDocument, setUploadingDocument] = useState(false);
   const [newDocumentFile, setNewDocumentFile] = useState(null);
+  const [documentModal, setDocumentModal] = useState("");
   const [form, setForm] = useState({
     documentNumber: "",
     title: "",
@@ -71,6 +72,13 @@ export default function DocumentControl() {
   })();
   const canRegister = ["admin", "suAdmin"].includes(currentUser.role);
   const currentUserId = currentUser._id || currentUser.id;
+
+  const openDocumentModal = (mode) => {
+    setForm({ documentNumber: "", title: "", category: "INS", owner: "", description: "", fileName: "" });
+    setNewDocumentFile(null);
+    setError("");
+    setDocumentModal(mode);
+  };
 
   const manageDocument = async (doc, action) => {
     const isArchive = action === "archive";
@@ -408,109 +416,108 @@ export default function DocumentControl() {
           <h2>Dokumentstyrning</h2>
           <p>Register över styrda dokument. Registrering innebär inte att dokumentet är godkänt.</p>
         </div>
-        <button type="button" className="btn-secondary" onClick={loadRegister} disabled={loading}>
-          Uppdatera
-        </button>
+        <div className="document-control-header-actions">
+          {canRegister && (
+            <>
+              <button type="button" className="btn-primary" onClick={() => openDocumentModal("upload")}>
+                Ladda upp nytt styrande dokument
+              </button>
+              <button type="button" className="btn-secondary" onClick={() => openDocumentModal("register")}>
+                Registrera befintlig fil
+              </button>
+            </>
+          )}
+          <button type="button" className="btn-secondary" onClick={loadRegister} disabled={loading}>
+            Uppdatera
+          </button>
+        </div>
       </header>
 
       {message && <p className="document-control-message" role="status">{message}</p>}
       {error && <p className="document-control-error" role="alert">{error}</p>}
 
-      {canRegister && (
-        <form className="document-control-form" onSubmit={uploadNewDocument}>
-          <h3>Ladda upp nytt styrande dokument</h3>
-          <p>Filen sparas separat från vanliga Dokument och blir ett utkast i dokumentstyrningen. Den blir inte gällande förrän granskning och godkännande är klara.</p>
-          <label>
-            Dokumentfil *
-            <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.md" required onChange={(event) => setNewDocumentFile(event.target.files?.[0] || null)} />
-          </label>
-          <div className="document-control-form-grid">
-            <label>
-              Eget dokumentnummer (valfritt)
-              <input name="documentNumber" value={form.documentNumber} onChange={updateField} maxLength={80} placeholder="Lämna tomt för automatiskt nummer" />
-              <small className="document-control-help">Om fältet lämnas tomt skapas nästa nummer automatiskt utifrån dokumentkategori.</small>
-            </label>
-            <label>
-              Dokumentnamn *
-              <input name="title" value={form.title} onChange={updateField} required maxLength={200} />
-            </label>
-            <label>
-              Dokumentkategori *
-              <select name="category" value={form.category} onChange={updateField} required>
-                {CATEGORIES.map(({ code, label }) => <option key={code} value={code}>{code} – {label}</option>)}
-              </select>
-            </label>
-            <label>
-              Dokumentansvarig
-              <input name="owner" value={form.owner} onChange={updateField} maxLength={120} />
-            </label>
-          </div>
-          <label>Beskrivning / kommentar
-            <textarea name="description" value={form.description} onChange={updateField} rows={2} maxLength={1000} />
-          </label>
-          <button className="btn-primary" type="submit" disabled={uploadingDocument || !newDocumentFile || !form.title.trim()}>
-            {uploadingDocument ? "Laddar upp..." : "Ladda upp och registrera"}
-          </button>
-        </form>
+      {canRegister && documentModal && (
+        <div className="document-control-modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !uploadingDocument && !saving) setDocumentModal("");
+        }}>
+          <section className="document-control-modal" role="dialog" aria-modal="true" aria-labelledby="document-control-modal-title">
+            <header className="document-control-modal-header">
+              <div>
+                <h3 id="document-control-modal-title">
+                  {documentModal === "upload" ? "Ladda upp nytt styrande dokument" : "Registrera befintlig fil"}
+                </h3>
+                <p>
+                  {documentModal === "upload"
+                    ? "Filen sparas separat från Dokument och blir ett utkast. Den blir inte gällande förrän granskning och godkännande är klara."
+                    : "Välj en fil som redan finns under Dokument. Filen ligger kvar på sin nuvarande plats."}
+                </p>
+              </div>
+              <button type="button" className="btn-secondary" onClick={() => setDocumentModal("")} disabled={uploadingDocument || saving} aria-label="Stäng">
+                ×
+              </button>
+            </header>
+
+            <form className="document-control-form document-control-modal-form" onSubmit={documentModal === "upload" ? uploadNewDocument : registerDocument}>
+              {documentModal === "upload" ? (
+                <label>
+                  Dokumentfil *
+                  <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.md" required onChange={(event) => setNewDocumentFile(event.target.files?.[0] || null)} />
+                </label>
+              ) : (
+                <label>
+                  Befintlig fil *
+                  <select name="fileName" value={form.fileName} onChange={updateField} required>
+                    <option value="">Välj fil i dokumentmappen</option>
+                    {availableFiles.map((file) => <option key={file} value={file}>{file}</option>)}
+                  </select>
+                </label>
+              )}
+
+              <div className="document-control-form-grid">
+                <label>
+                  Eget dokumentnummer (valfritt)
+                  <input name="documentNumber" value={form.documentNumber} onChange={updateField} maxLength={80} placeholder="Lämna tomt för automatiskt nummer" />
+                  <small className="document-control-help">Om fältet lämnas tomt skapas nästa nummer automatiskt utifrån dokumentkategori.</small>
+                </label>
+                <label>
+                  Dokumentnamn *
+                  <input name="title" value={form.title} onChange={updateField} required maxLength={200} />
+                </label>
+                <label>
+                  Dokumentkategori *
+                  <select name="category" value={form.category} onChange={updateField} required>
+                    {CATEGORIES.map(({ code, label }) => <option key={code} value={code}>{code} – {label}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Dokumentansvarig
+                  <input name="owner" value={form.owner} onChange={updateField} maxLength={120} />
+                </label>
+              </div>
+
+              <label>
+                Beskrivning / kommentar
+                <textarea name="description" value={form.description} onChange={updateField} rows={2} maxLength={1000} />
+              </label>
+
+              <footer className="document-control-modal-actions">
+                <button type="button" className="btn-secondary" onClick={() => setDocumentModal("")} disabled={uploadingDocument || saving}>Avbryt</button>
+                <button className="btn-primary" type="submit" disabled={documentModal === "upload"
+                  ? uploadingDocument || !newDocumentFile || !form.title.trim()
+                  : saving || !form.fileName || !form.title.trim()}>
+                  {documentModal === "upload"
+                    ? uploadingDocument ? "Laddar upp..." : "Ladda upp och registrera"
+                    : saving ? "Registrerar..." : "Registrera dokument"}
+                </button>
+              </footer>
+            </form>
+          </section>
+        </div>
       )}
 
-      {canRegister && (
-        <details className="document-control-existing">
-          <summary>Registrera en fil som redan finns under Dokument</summary>
-          <form className="document-control-form" onSubmit={registerDocument}>
-          <h3>Registrera befintligt dokument</h3>
-          <p>Filen ligger kvar på sin nuvarande plats. Här lägger du endast till registeruppgifter.</p>
 
-          <label>
-            Befintlig fil *
-            <select name="fileName" value={form.fileName} onChange={updateField} required>
-              <option value="">Välj fil i dokumentmappen</option>
-              {availableFiles.map((file) => <option key={file} value={file}>{file}</option>)}
-            </select>
-          </label>
 
-          <div className="document-control-form-grid">
-            <label>
-              Eget dokumentnummer (valfritt)
-              <input
-                name="documentNumber"
-                value={form.documentNumber}
-                onChange={updateField}
-                maxLength={80}
-                placeholder="Lämna tomt för automatiskt nummer"
-              />
-              <small className="document-control-help">
-                Om fältet lämnas tomt skapas nästa nummer automatiskt utifrån dokumentkategori.
-                Dokumentadministratören kan ange ett eget nummer vid behov.
-              </small>
-            </label>
-            <label>
-              Dokumentnamn *
-              <input name="title" value={form.title} onChange={updateField} required maxLength={200} />
-            </label>
-            <label>
-              Dokumentkategori *
-              <select name="category" value={form.category} onChange={updateField} required>
-                {CATEGORIES.map(({ code, label }) => <option key={code} value={code}>{code} – {label}</option>)}
-              </select>
-            </label>
-            <label>
-              Dokumentansvarig
-              <input name="owner" value={form.owner} onChange={updateField} maxLength={120} />
-            </label>
-          </div>
 
-          <label>
-            Beskrivning / kommentar
-            <textarea name="description" value={form.description} onChange={updateField} rows={2} maxLength={1000} />
-          </label>
-
-          <button className="btn-primary" type="submit" disabled={saving || !form.fileName || !form.title.trim()}>
-            {saving ? "Registrerar..." : "Registrera dokument"}
-          </button>
-          </form>
-        </details>
-      )}
 
       <div className="document-control-list-header">
         <h3>Registrerade dokument ({documents.length})</h3>
