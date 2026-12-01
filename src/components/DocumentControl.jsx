@@ -564,12 +564,20 @@ export default function DocumentControl() {
                   <td>{doc.owner || "—"}</td>
                   <td>{doc.originalFileName || doc.fileName}</td>
                   <td>
-                    <button type="button" className="btn-secondary" onClick={() => downloadLatestRevision(doc)}>
-                      Ladda ner senaste
-                    </button>
-                    <small className="document-control-latest-revision-label">
-                      {doc.publishedRevision ? "Publicerad Rev. " + doc.publishedRevision : "Ursprungsfil (ännu ingen publicerad revision)"}
-                    </small>
+                    {doc.status === "published" ? (
+                      <>
+                        <button type="button" className="btn-secondary" onClick={() => downloadLatestRevision(doc)}>
+                          Ladda ner senaste
+                        </button>
+                        <small className="document-control-latest-revision-label">
+                          {"Publicerad Rev. " + (doc.publishedRevision || doc.revision || "—")}
+                        </small>
+                      </>
+                    ) : (
+                      <small className="document-control-latest-revision-label">
+                        {doc.status === "archived" ? "Arkiverat – nedladdning spärrad" : "Ingen publicerad revision – nedladdning spärrad"}
+                      </small>
+                    )}
                   </td>
                   <td><span className="document-control-status">{({ "needs-review": "Ej granskad", "in-review": "Under granskning", "awaiting-approval": "Väntar på godkännande", published: "Godkänd / publicerad", archived: "Arkiverad" })[doc.status] || doc.status || "Ej granskad"}</span></td>
                   <td><button type="button" className="btn-secondary" onClick={() => loadRevisions(doc.documentId)}>
@@ -606,7 +614,7 @@ export default function DocumentControl() {
                                   <span>{revision.changeDescription}</span>
                                   <small>{revision.createdAt ? new Date(revision.createdAt).toLocaleString("sv-SE") : "—"} · {revision.createdBy || "—"}</small>
                                   <small>Fil: {revision.originalFileName || revision.fileName}</small>
-                                  <button type="button" className="btn-secondary" onClick={() => downloadRevision(revision)}>Ladda ner fil</button>
+                                  <span className="document-control-revision-download-note">Nedladdning sker via senaste publicerade revisionen.</span>
                                 </div>
                               );
                             })}
