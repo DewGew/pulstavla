@@ -614,7 +614,7 @@ export default function DocumentControl() {
                                   <span>{revision.changeDescription}</span>
                                   <small>{revision.createdAt ? new Date(revision.createdAt).toLocaleString("sv-SE") : "—"} · {revision.createdBy || "—"}</small>
                                   <small>Fil: {revision.originalFileName || revision.fileName}</small>
-                                  <span className="document-control-revision-download-note">Nedladdning sker via senaste publicerade revisionen.</span>
+                                  {canRegister && doc.status !== "archived" && (\n                                    <button type="button" className="btn-secondary" onClick={() => downloadRevision(revision)}>Ladda ner fil</button>\n                                  )}\n                                  {!canRegister && (\n                                    <span className="document-control-revision-download-note">Endast senaste publicerade revisionen kan laddas ner.</span>\n                                  )}
                                 </div>
                               );
                             })}
