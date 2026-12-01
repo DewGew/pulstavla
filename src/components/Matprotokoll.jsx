@@ -86,7 +86,7 @@ const T = {
     saving: "Sparar…",
     openSaved: "📂 Öppna sparat protokoll",
     savePdf: "📄 Spara som PDF",
-    filterPlaceholder: "🔍 Filtrera på order- eller artikelnr…",
+    filterPlaceholder: "🔍 Filtrera på ordernr, artikelnr, protokollnummer eller benämning…",
     sortBy: "Sortera på:",
     sortAsc: "↑ Stigande",
     sortDesc: "↓ Fallande",
@@ -160,7 +160,7 @@ const T = {
     saving: "Saving…",
     openSaved: "📂 Open saved report",
     savePdf: "📄 Save as PDF",
-    filterPlaceholder: "🔍 Filter by order or article no…",
+    filterPlaceholder: "🔍 Filter by order no, article no, protocol number or description…",
     sortBy: "Sort by:",
     sortAsc: "↑ Ascending",
     sortDesc: "↓ Descending",
@@ -436,7 +436,7 @@ export default function Matprotokoll() {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [openFilter, setOpenFilter] = useState("");
-  const [openSortBy, setOpenSortBy] = useState("ordernr"); // "ordernr" | "artikelnummer"
+  const [openSortBy, setOpenSortBy] = useState("ordernr"); // ordernr | artikelnummer | protokollnummer | benamning | datum
   const [openSortDir, setOpenSortDir] = useState("asc");   // "asc" | "desc"
   const [openDateFrom, setOpenDateFrom] = useState("");    // "YYYY-MM-DD" eller ""
   const [openDateTo, setOpenDateTo] = useState("");        // "YYYY-MM-DD" eller ""
@@ -745,7 +745,9 @@ export default function Matprotokoll() {
 		const matchesTerm =
 		  !term ||
 		  (doc.form?.ordernr || "").toLowerCase().includes(term) ||
-		  (doc.form?.artikelnummer || "").toLowerCase().includes(term);
+		  (doc.form?.artikelnummer || "").toLowerCase().includes(term) ||
+		  (doc.form?.protokollnummer || "").toLowerCase().includes(term) ||
+		  (doc.form?.benamning || "").toLowerCase().includes(term);
 
 		if (!matchesTerm) return false;
 
@@ -774,10 +776,8 @@ export default function Matprotokoll() {
 	  })
 	  .sort((a, b) => {
 		const dir = openSortDir === "asc" ? 1 : -1;
-		const aVal =
-		  openSortBy === "ordernr" ? a.form?.ordernr || "" : a.form?.artikelnummer || "";
-		const bVal =
-		  openSortBy === "ordernr" ? b.form?.ordernr || "" : b.form?.artikelnummer || "";
+		const aVal = a.form?.[openSortBy] || "";
+		const bVal = b.form?.[openSortBy] || "";
 
 		return dir * aVal.localeCompare(bVal, "sv", { numeric: true, sensitivity: "base" });
 	  });
@@ -1263,6 +1263,9 @@ export default function Matprotokoll() {
 				<select value={openSortBy} onChange={(e) => setOpenSortBy(e.target.value)}>
 				  <option value="ordernr">{t.ordernr}</option>
 				  <option value="artikelnummer">{t.artikelnummer}</option>
+				  <option value="protokollnummer">Protokollnummer</option>
+				  <option value="benamning">{t.colBenamning}</option>
+				  <option value="datum">{t.datum}</option>
 				</select>
 			  </label>
 
