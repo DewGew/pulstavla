@@ -322,6 +322,7 @@ export default function MachineChecklist({ currentUser }) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
     doc.setTextColor(...darkBlue);
+    y += 5;
     doc.text("Maskin / Machine", margin, y);
     y += 3;
 
