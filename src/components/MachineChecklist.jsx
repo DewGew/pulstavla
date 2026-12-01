@@ -319,20 +319,27 @@ export default function MachineChecklist({ currentUser }) {
     });
     y = doc.lastAutoTable.finalY + 4;
 
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(...darkBlue);
+    doc.text("Maskin / Machine", margin, y);
+    y += 3;
+
     autoTable(doc, {
       ...tableBase,
       startY: y,
-      head: [],
+      head: [["Uppgift / Item", "Fyll i / Fill in"]],
       body: [
-        ["Maskin", currentMachine, "Maskinnummer", currentMachineNumber || "-"],
-        ["Vecka", selectedWeek, "Kontroller", `${doneTasks} / ${totalTasks} klara (${percent}%)`],
+        ["Maskin / Machine", currentMachine || "[Namn och modell]"],
+        ["Maskin-ID / Machine ID", currentMachineNumber || "[ID-nummer]"],
+        ["Placering / Location", "[Avdelning, hall]"],
+        ["Period / Period", selectedWeek || "[Vecka, månad eller år / Week, month or year]"],
+        ["Ansvarig / Responsible", "[Namn, roll]"],
       ],
       styles: { ...tableBase.styles, fontSize: 8, cellPadding: 2.3 },
       columnStyles: {
-        0: { cellWidth: 27, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
-        1: { cellWidth: 62 },
-        2: { cellWidth: 29, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
-        3: { cellWidth: "auto" },
+        0: { cellWidth: 65, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
+        1: { cellWidth: "auto" },
       },
     });
     y = doc.lastAutoTable.finalY + 8;
