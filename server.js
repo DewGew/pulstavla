@@ -3056,10 +3056,13 @@ app.get("/matprotokoll", requireAuth, (req, res) => {
     .exec((err, docs) => {
       if (err)
         return res.status(500).json({ error: "Kunde inte lista mätprotokoll" });
+      // Admin ser alla protokoll. Övriga ser protokoll de själva senast sparat,
+      // oavsett om det fortfarande är ett utkast eller har arkiverats som PDF.
       const visibleDocs = ["admin", "suAdmin"].includes(req.user.role)
         ? docs
         : docs.filter((doc) =>
-            doc.form?.upprattadAv === req.user.name && doc.pdfSaved === false
+            doc.updatedById === req.user.id ||
+            (!doc.updatedById && doc.updatedBy === (req.user.name || req.user.username))
           );
       res.json(visibleDocs);
     });
@@ -3115,6 +3118,7 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
       form,
       measurements,
       updatedBy,
+      updatedById: req.user.id,
       updatedAt: Date.now(),
       createdAt: existing?.createdAt || Date.now(),
       // Om "pdfSaved" inte skickas med (t.ex. äldre frontend) bevaras det
