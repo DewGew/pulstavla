@@ -2677,6 +2677,10 @@ app.post("/document-control/documents/:documentId/revisions", requireAuth, requi
           fs.unlink(req.file.path, () => {});
           return res.status(docErr ? 500 : 404).json({ error: docErr ? "Kunde inte läsa dokumentet." : "Dokumentet hittades inte." });
         }
+        if (documentRecord.status === "archived" || documentRecord.status === "deleted") {
+          fs.unlink(req.file.path, () => {});
+          return res.status(409).json({ error: "Ett arkiverat eller borttaget dokument kan inte få en ny revision." });
+        }
         documentControlDB.findOne({ documentId: req.params.documentId, revision, recordType: "revision" }, (duplicateErr, duplicate) => {
           if (duplicateErr || duplicate) {
             fs.unlink(req.file.path, () => {});
