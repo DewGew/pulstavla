@@ -568,9 +568,9 @@ export default function DocumentControl() {
                   {canRegister && (
                     <td>
                       {doc.status === "published" ? (
-                        <button type="button" className="btn-secondary" onClick={() => manageDocument(doc, "archive")}>Arkivera</button>
+                        <button type="button" className="btn-danger" onClick={() => manageDocument(doc, "archive")}>Arkivera</button>
                       ) : doc.status !== "archived" ? (
-                        <button type="button" className="btn-secondary" onClick={() => manageDocument(doc, "delete")}>Ta bort</button>
+                        <button type="button" className="btn-danger" onClick={() => manageDocument(doc, "delete")}>Ta bort</button>
                       ) : <span>—</span>}
                     </td>
                   )}
