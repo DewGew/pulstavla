@@ -85,7 +85,6 @@ const T = {
     newReport: "🆕 Nytt protokoll",
     saveDraft: "💾 Spara utkast",
     saving: "Sparar…",
-    openSaved: "📂 Öppna sparat protokoll",
     savePdf: "📄 Spara som PDF",
     filterPlaceholder: "🔍 Filtrera på order- eller artikelnr…",
     sortBy: "Sortera på:",
@@ -160,7 +159,6 @@ const T = {
     newReport: "🆕 New report",
     saveDraft: "💾 Save draft",
     saving: "Saving…",
-    openSaved: "📂 Open saved report",
     savePdf: "📄 Save as PDF",
     filterPlaceholder: "🔍 Filter by order or article no…",
     sortBy: "Sort by:",
@@ -464,7 +462,6 @@ export default function Matprotokoll() {
 
   const [isSavingDb, setIsSavingDb] = useState(false);
   const [savedList, setSavedList] = useState([]);
-  const [showOpenPanel, setShowOpenPanel] = useState(false);
   const [openListLoading, setOpenListLoading] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -538,13 +535,9 @@ export default function Matprotokoll() {
     }
   };
 
-  const openPanel = () => {
-    setShowOpenPanel((v) => {
-      const next = !v;
-      if (next) loadSavedList();
-      return next;
-    });
-  };
+  useEffect(() => {
+    loadSavedList();
+  }, []);
 
   const openSaved = async (matprotokollId) => {
     try {
@@ -559,7 +552,6 @@ export default function Matprotokoll() {
       setForm({ ...emptyForm(currentUser), ...(doc.form || {}) });
       setMeasurements(doc.measurements?.length ? doc.measurements : [emptyMeasurement()]);
       setActiveRecordId(doc.matprotokollId);
-      setShowOpenPanel(false);
       setMsg({ type: "success", text: t.opened(matprotokollId) });
     } catch {
       setMsg({ type: "error", text: t.openError });
@@ -1444,10 +1436,6 @@ export default function Matprotokoll() {
           {isSavingDb ? t.saving : t.saveDraft}
         </button>
 
-        <button className="btn-secondary" onClick={openPanel}>
-          {t.openSaved}
-        </button>
-
         <button
           className="btn-primary"
           onClick={savePDF}
@@ -1462,9 +1450,9 @@ export default function Matprotokoll() {
         </button>
       </div>
 
-      {/* ---------------- ÖPPNA SPARAT PROTOKOLL ---------------- */}
-      {showOpenPanel && (
-        <div className="mätprotokoll-openpanel">
+      {/* ---------------- REGISTRERADE MÄTPROTOKOLL ---------------- */}
+      <section className="mätprotokoll-openpanel">
+        <h3>Registrerade mätprotokoll</h3>
 			<div className="mätprotokoll-openpanel-filter">
 			  <input
 				type="text"
@@ -1595,8 +1583,7 @@ export default function Matprotokoll() {
               </tbody>
             </table>
           )}
-        </div>
-      )}
+      </section>
 
       {pendingPdfUrl && (
         <div role="dialog" aria-modal="true" aria-label="Granska mätprotokoll PDF" style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.72)", display: "flex", flexDirection: "column", padding: "2vh 2vw" }}>
