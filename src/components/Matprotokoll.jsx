@@ -1616,7 +1616,16 @@ export default function Matprotokoll() {
                 <td style={{ padding: 6 }}>{record.reportDate || "—"}</td>
                 <td style={{ padding: 6 }}>{record.templateDocumentNumber} rev. {record.templateRevision}</td>
                 <td style={{ padding: 6 }}>{record.createdBy || "—"}</td>
-                <td style={{ padding: 6 }}><button type="button" className="btn-secondary" onClick={() => downloadQualityRecord(record)}>{lang === "sv" ? "Ladda ner PDF" : "Download PDF"}</button></td>
+                <td style={{ padding: 6 }}>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button type="button" className="btn-primary" onClick={() => openSaved(record.matprotokollId)} disabled={!record.matprotokollId}>
+                      {lang === "sv" ? "Visa mätvärden" : "View measurements"}
+                    </button>
+                    <button type="button" className="btn-secondary" onClick={() => downloadQualityRecord(record)}>
+                      {lang === "sv" ? "Ladda ner PDF" : "Download PDF"}
+                    </button>
+                  </div>
+                </td>
               </tr>)}</tbody>
             </table>
           </div>
