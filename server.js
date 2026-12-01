@@ -2962,6 +2962,7 @@ app.get("/quality-records", requireAuth, (req, res) => {
     const visible = ["admin", "suAdmin"].includes(req.user.role) ? records : records.filter((r) => r.createdById === req.user.id);
     res.json(visible.map((record) => ({
       qualityRecordId: record.qualityRecordId,
+      matprotokollId: record.matprotokollId,
       protocolNumber: record.protocolNumber,
       orderNumber: record.orderNumber,
       articleNumber: record.articleNumber,
@@ -3074,10 +3075,19 @@ app.get("/matprotokoll/:matprotokollId", requireAuth, (req, res) => {
     const isAdmin = ["admin", "suAdmin"].includes(req.user.role);
     const isOwnDraft =
       doc.form?.upprattadAv === req.user.name && doc.pdfSaved === false;
-    if (!isAdmin && !isOwnDraft) {
-      return res.status(404).json({ error: "Mätprotokoll saknas" });
-    }
-    res.json(doc);
+    if (isAdmin || isOwnDraft) return res.json(doc);
+
+    // En användare får även öppna sina egna arkiverade mätvärden via
+    // kvalitetsregistreringen som är kopplad till samma protokoll.
+    documentControlDB.findOne(
+      { recordType: "quality-record", matprotokollId, createdById: req.user.id },
+      (qualityErr, qualityRecord) => {
+        if (qualityErr) return res.status(500).json({ error: "DB-fel" });
+        if (!qualityRecord) return res.status(404).json({ error: "Mätprotokoll saknas" });
+        return res.json(doc);
+      }
+    );
+    return;
   });
 });
 
