@@ -1508,6 +1508,7 @@ export default function Matprotokoll() {
               <thead>
                 <tr>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colOrderArt}</th>
+                  <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>Protokollnummer</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colBenamning}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colKund}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colSenast}</th>
@@ -1522,6 +1523,7 @@ export default function Matprotokoll() {
                     <td style={{ padding: "6px" }}>
                       {doc.form?.ordernr} / {doc.form?.artikelnummer}
                     </td>
+                    <td style={{ padding: "6px", whiteSpace: "nowrap" }}>{doc.form?.protokollnummer || "-"}</td>
                     <td style={{ padding: "6px" }}>{doc.form?.benamning || "-"}</td>
                     <td style={{ padding: "6px" }}>{doc.form?.kund || "-"}</td>
                     <td style={{ padding: "6px", whiteSpace: "nowrap" }}>
