@@ -82,10 +82,10 @@ export default function MachineChecklist({ currentUser }) {
   const surroundingWeeks = useMemo(() => getSurroundingWeeks(52, 0), []);
 
   useEffect(() => {
-    apiFetch("/document-control/templates/MAL-013/published")
+    apiFetch("/document-control/templates/MAL-018/published")
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || "Ingen godkänd MAL-013 är publicerad i dokumentstyrningen.");
+        if (!res.ok) throw new Error(data.error || "Ingen godkänd MAL-018 är publicerad i dokumentstyrningen.");
         setPublishedChecklistTemplate(data);
         setTemplateError("");
       })
@@ -265,7 +265,7 @@ export default function MachineChecklist({ currentUser }) {
   const previewCustomPDF = () => {
     if (!currentMachine) return;
     if (!publishedChecklistTemplate) {
-      setSaveError(templateError || "Ingen godkänd MAL-013 är publicerad i dokumentstyrningen. Registrera och publicera Maskinchecklista innan PDF skapas.");
+      setSaveError(templateError || "Ingen godkänd MAL-018 är publicerad i dokumentstyrningen. Registrera och publicera Maskinchecklista innan PDF skapas.");
       return;
     }
 
