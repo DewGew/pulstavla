@@ -561,7 +561,7 @@ export default function DocumentControl() {
                       {doc.publishedRevision ? "Publicerad Rev. " + doc.publishedRevision : "Ursprungsfil (ännu ingen publicerad revision)"}
                     </small>
                   </td>
-                  <td><span className="document-control-status">{({ "needs-review": "Ej granskad", "in-review": "Under granskning", "awaiting-approval": "Väntar på godkännande", published: "Godkänd / publicerad" })[doc.status] || doc.status || "Ej granskad"}</span></td>
+                  <td><span className="document-control-status">{({ "needs-review": "Ej granskad", "in-review": "Under granskning", "awaiting-approval": "Väntar på godkännande", published: "Godkänd / publicerad", archived: "Arkiverad" })[doc.status] || doc.status || "Ej granskad"}</span></td>
                   <td><button type="button" className="btn-secondary" onClick={() => loadRevisions(doc.documentId)}>
                     {expandedDocumentId === doc.documentId ? "Dölj" : "Revisioner"}
                   </button></td>
@@ -663,7 +663,7 @@ export default function DocumentControl() {
                             <details><summary>Händelselogg</summary><ul>{workflowData[doc.documentId].events.map((event) => <li key={event.eventId}>{new Date(event.createdAt).toLocaleString("sv-SE")} · {event.actorName} · {event.eventType}{event.details?.comment ? " – " + event.details.comment : ""}</li>)}</ul></details>
                           )}
                         </div>
-                        {canRegister && (
+                        {canRegister && doc.status !== "archived" && (
                           <form className="document-control-revision-form" onSubmit={(event) => uploadRevision(event, doc)}>
                             <h4>Lägg till ny revision</h4>
                             <label>Revisionsbeteckning
