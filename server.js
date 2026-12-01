@@ -2483,36 +2483,32 @@ app.post("/document-control/documents/upload", requireAuth, requireAdmin, (req, 
 });
 
 // Download a file only when it is referenced by a registered controlled document or revision.
-// Direct file downloads are restricted to the currently published revision only.
+// Non-admin users may download only the latest published revision; admins may access revision history.
+// Archived and deleted documents are blocked for everyone.
 app.get("/document-control/files/:fileName", requireAuth, (req, res) => {
   const fileName = req.params.fileName;
-  if (!fileName || path.basename(fileName) !== fileName || !documentControlAllowedExtensions.has(path.extname(fileName).toLowerCase())) {
-    return res.sendStatus(404);
-  }
+  if (!fileName || path.basename(fileName) !== fileName || !documentControlAllowedExtensions.has(path.extname(fileName).toLowerCase())) return res.sendStatus(404);
+  const isAdmin = ["admin", "suAdmin"].includes(req.user?.role);
   documentControlDB.findOne({ recordType: "revision", fileName }, (revisionErr, revision) => {
     if (revisionErr) return res.status(500).json({ error: "Kunde inte läsa revisionsfilen." });
-    const sendPublishedFile = (doc, fileRecord) => {
-      if (!doc || doc.status !== "published" || doc.publishedFileName !== fileName) {
-        return res.status(403).json({ error: "Endast den senaste publicerade revisionen kan laddas ner. Arkiverade dokument är spärrade." });
-      }
-      const storageType = fileRecord?.fileStorage || doc.publishedFileStorage;
+    const checkAndSend = (doc, fileRecord) => {
+      if (!doc || ["archived", "deleted"].includes(doc.status)) return res.status(403).json({ error: "Arkiverade dokument är spärrade för nedladdning." });
+      if (!isAdmin && (doc.status !== "published" || doc.publishedFileName !== fileName)) return res.status(403).json({ error: "Endast senaste publicerade revisionen kan laddas ner." });
+      const storageType = fileRecord?.fileStorage || (doc.publishedFileName === fileName ? doc.publishedFileStorage : doc.fileStorage);
       const filePath = path.join(storageType === "document-control" ? documentControlDir : docsDir, fileName);
       if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Filen saknas på servern." });
       res.download(filePath, path.basename(fileRecord?.originalFileName || doc.originalFileName || fileName));
     };
-    if (revision) {
-      return documentControlDB.findOne({ documentId: revision.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, doc) => {
-        if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
-        sendPublishedFile(doc, revision);
-      });
-    }
-    documentControlDB.findOne({ recordType: { $nin: ["revision", "counter", "event"] }, publishedFileName: fileName }, (docErr, doc) => {
+    if (revision) return documentControlDB.findOne({ documentId: revision.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, doc) => {
       if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
-      sendPublishedFile(doc, null);
+      checkAndSend(doc, revision);
+    });
+    documentControlDB.findOne({ recordType: { $nin: ["revision", "counter", "event"] }, $or: [{ fileName }, { initialFileName: fileName }, { currentFileName: fileName }, { publishedFileName: fileName }] }, (docErr, doc) => {
+      if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+      checkAndSend(doc, null);
     });
   });
 });
-
 // Register metadata for an existing file. This does not move, copy, or modify the file.
 const DOCUMENT_NUMBER_PREFIXES = {
   POL: "POL", // Policy och mål
