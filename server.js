@@ -2975,6 +2975,43 @@ app.get("/quality-records", requireAuth, (req, res) => {
     })));
   });
 });
+// Skapa en kortlivad engångslänk så webbläsaren kan ladda ner PDF:en direkt
+// utan att klienten först behöver läsa in hela filen som en Blob.
+app.post("/quality-records/:recordId/download-ticket", requireAuth, (req, res) => {
+  documentControlDB.findOne({ recordType: "quality-record", qualityRecordId: req.params.recordId }, (err, record) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa kvalitetsregistreringen." });
+    if (!record || (!["admin", "suAdmin"].includes(req.user.role) && record.createdById !== req.user.id)) return res.sendStatus(404);
+    const ticket = jwt.sign(
+      { purpose: "quality-record-download", recordId: record.qualityRecordId, userId: req.user.id, tokenVersion: req.user.tokenVersion || 0 },
+      JWT_SECRET,
+      { expiresIn: "60s" }
+    );
+    res.json({ downloadUrl: `/quality-records/${encodeURIComponent(record.qualityRecordId)}/file-download/${encodeURIComponent(ticket)}` });
+  });
+});
+
+app.get("/quality-records/:recordId/file-download/:ticket", (req, res) => {
+  let ticket;
+  try {
+    ticket = jwt.verify(req.params.ticket, JWT_SECRET);
+  } catch {
+    return res.status(401).json({ error: "Nedladdningslänken har gått ut. Försök igen." });
+  }
+  if (ticket.purpose !== "quality-record-download" || ticket.recordId !== req.params.recordId) return res.sendStatus(403);
+  usersDB.findOne({ _id: ticket.userId }, (userErr, user) => {
+    if (userErr) return res.status(500).json({ error: "Kunde inte verifiera användaren." });
+    if (!user || (user.tokenVersion || 0) !== (ticket.tokenVersion || 0)) return res.sendStatus(401);
+    documentControlDB.findOne({ recordType: "quality-record", qualityRecordId: req.params.recordId }, (err, record) => {
+      if (err) return res.status(500).json({ error: "Kunde inte läsa kvalitetsregistreringen." });
+      if (!record || (!["admin", "suAdmin"].includes(user.role) && record.createdById !== user._id)) return res.sendStatus(404);
+      const filePath = path.join(qualityRecordDir, record.fileName);
+      if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Den arkiverade PDF-filen saknas." });
+      res.download(filePath, path.basename(record.originalFileName || record.fileName));
+    });
+  });
+});
+
+// Behåll den autentiserade endpointen för befintliga klienter.
 app.get("/quality-records/:recordId/file", requireAuth, (req, res) => {
   documentControlDB.findOne({ recordType: "quality-record", qualityRecordId: req.params.recordId }, (err, record) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa kvalitetsregistreringen." });
