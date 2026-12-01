@@ -529,16 +529,8 @@ export default function Matprotokoll() {
       if (!res.ok) throw new Error();
       const data = await res.json();
 
-      // Admin/suAdmin ser alla sparade protokoll — övriga ser bara sina
-      // egna (baserat på vem som står som "Upprättad av").
-      const visible = canEdit
-        ? data
-        : data.filter(
-            (doc) =>
-              doc.form?.upprattadAv === currentUser?.name &&
-              doc.pdfSaved === false
-          );
-      setSavedList(visible);
+      // Behörigheten filtreras på servern utifrån vem som sparat protokollet.
+      setSavedList(data);
     } catch {
       setMsg({ type: "error", text: t.listError });
     } finally {
@@ -1532,7 +1524,7 @@ export default function Matprotokoll() {
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colKund}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colSenast}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colUpprattad}</th>
-                  <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colPdf}</th>
+                  <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{lang === "sv" ? "Status" : "Status"}</th>
                   <th style={{ padding: "6px" }}></th>
                 </tr>
               </thead>
@@ -1557,7 +1549,7 @@ export default function Matprotokoll() {
                       {doc.updatedBy ? ` (${doc.updatedBy})` : ""}
                     </td>
                     <td style={{ padding: "6px" }}>{doc.form?.upprattadAv || "-"}</td>
-                    <td style={{ padding: "6px" }}>{doc.pdfSaved ? t.yes.toUpperCase() : t.no.toUpperCase()}</td>
+                    <td style={{ padding: "6px" }}>{doc.qualityRecordId ? (lang === "sv" ? "Arkiverat" : "Archived") : (lang === "sv" ? "Utkast" : "Draft")}</td>
                     <td style={{ padding: "6px" }}>
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                         <button className="btn-primary" onClick={() => openSaved(doc.matprotokollId)}>
@@ -1573,7 +1565,7 @@ export default function Matprotokoll() {
                           </button>
                         )}
 
-                        {currentUser.role !== "view" &&
+                        {!doc.qualityRecordId && currentUser.role !== "view" &&
                           (confirmDeleteId === doc.matprotokollId ? (
                             <>
                               <span style={{ fontSize: "0.85rem", alignSelf: "center" }}>{t.sure}</span>
@@ -1605,41 +1597,6 @@ export default function Matprotokoll() {
           )}
         </div>
       )}
-
-      <section className="mätprotokoll-openpanel" style={{ marginTop: 18 }}>
-        <h3>{lang === "sv" ? "Arkiverade kvalitetsregistreringar" : "Archived quality records"}</h3>
-        {qualityRecordsLoading ? <p>{lang === "sv" ? "Laddar registreringar…" : "Loading records…"}</p> : qualityRecords.length === 0 ? <p>{lang === "sv" ? "Inga arkiverade mätprotokoll." : "No archived measurement reports."}</p> : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead><tr>
-                <th style={{ textAlign: "left", padding: 6 }}>Protokollnummer</th>
-                <th style={{ textAlign: "left", padding: 6 }}>Order / Artikel</th>
-                <th style={{ textAlign: "left", padding: 6 }}>Datum</th>
-                <th style={{ textAlign: "left", padding: 6 }}>Mallrevision</th>
-                <th style={{ textAlign: "left", padding: 6 }}>Registrerad av</th>
-                <th style={{ padding: 6 }}></th>
-              </tr></thead>
-              <tbody>{qualityRecords.map((record) => <tr key={record.qualityRecordId}>
-                <td style={{ padding: 6 }}>{record.protocolNumber || "—"}</td>
-                <td style={{ padding: 6 }}>{record.orderNumber || "—"} / {record.articleNumber || "—"}</td>
-                <td style={{ padding: 6 }}>{record.reportDate || "—"}</td>
-                <td style={{ padding: 6 }}>{record.templateDocumentNumber} rev. {record.templateRevision}</td>
-                <td style={{ padding: 6 }}>{record.createdBy || "—"}</td>
-                <td style={{ padding: 6 }}>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    <button type="button" className="btn-primary" onClick={() => openSaved(record.matprotokollId)} disabled={!record.matprotokollId}>
-                      {lang === "sv" ? "Visa mätvärden" : "View measurements"}
-                    </button>
-                    <button type="button" className="btn-secondary" onClick={() => downloadQualityRecord(record)}>
-                      {lang === "sv" ? "Ladda ner PDF" : "Download PDF"}
-                    </button>
-                  </div>
-                </td>
-              </tr>)}</tbody>
-            </table>
-          </div>
-        )}
-      </section>
 
       {pendingPdfUrl && (
         <div role="dialog" aria-modal="true" aria-label="Granska mätprotokoll PDF" style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.72)", display: "flex", flexDirection: "column", padding: "2vh 2vw" }}>
