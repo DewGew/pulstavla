@@ -72,6 +72,32 @@ export default function DocumentControl() {
   const canRegister = ["admin", "suAdmin"].includes(currentUser.role);
   const currentUserId = currentUser._id || currentUser.id;
 
+  const manageDocument = async (doc, action) => {
+    const isArchive = action === "archive";
+    const prompt = isArchive
+      ? `Arkivera ${doc.documentNumber} – ${doc.title}? Dokumentet och dess historik behålls.`
+      : `Ta bort ${doc.documentNumber} – ${doc.title}? Dokumentet döljs från registret, men filer och historik behålls.`;
+    if (!window.confirm(prompt)) return;
+    setError("");
+    setMessage("");
+    try {
+      const response = await apiFetch("/document-control/documents/" + encodeURIComponent(doc.documentId) + "/" + action, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + (localStorage.getItem("token") || "") },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || (isArchive ? "Kunde inte arkivera dokumentet." : "Kunde inte ta bort dokumentet."));
+      setMessage(isArchive
+        ? doc.documentNumber + " har arkiverats. Dokument och revisionshistorik har bevarats."
+        : doc.documentNumber + " har tagits bort från det aktiva registret. Filer och historik har bevarats.");
+      if (expandedDocumentId === doc.documentId) setExpandedDocumentId("");
+      await loadRegister();
+    } catch (err) {
+      setError(err.message || "Åtgärden kunde inte genomföras.");
+    }
+  };
+
+
   const loadRegister = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -350,14 +376,19 @@ export default function DocumentControl() {
       .some((value) => String(value || "").toLowerCase().includes(filter.toLowerCase()))
   );
 
+  const activeDocuments = visibleDocuments.filter((doc) => doc.status !== "archived");
+  const archivedDocuments = visibleDocuments
+    .filter((doc) => doc.status === "archived")
+    .sort((a, b) => String(a.documentNumber || "").localeCompare(String(b.documentNumber || ""), "sv", { numeric: true }));
+
   const documentGroups = DOCUMENT_GROUPS.map((group) => ({
     ...group,
-    documents: visibleDocuments
+    documents: activeDocuments
       .filter((doc) => group.codes.includes(categoryCode(doc.category)))
       .sort((a, b) => String(a.documentNumber || "").localeCompare(String(b.documentNumber || ""), "sv", { numeric: true })),
   })).filter((group) => group.documents.length > 0);
 
-  const uncategorizedDocuments = visibleDocuments.filter(
+  const uncategorizedDocuments = activeDocuments.filter(
     (doc) => !DOCUMENT_GROUPS.some((group) => group.codes.includes(categoryCode(doc.category)))
   );
   if (uncategorizedDocuments.length) {
@@ -365,6 +396,9 @@ export default function DocumentControl() {
       title: "Övriga dokument",
       documents: uncategorizedDocuments.sort((a, b) => String(a.documentNumber || "").localeCompare(String(b.documentNumber || ""), "sv", { numeric: true })),
     });
+  }
+  if (archivedDocuments.length) {
+    documentGroups.push({ title: "Arkiverade dokument", documents: archivedDocuments });
   }
 
   return (
@@ -502,13 +536,14 @@ export default function DocumentControl() {
                 <th>Senaste godkända revision</th>
                 <th>Status</th>
                 <th>Historik</th>
+                {canRegister && <th>Åtgärd</th>}
               </tr>
             </thead>
             <tbody>
               {documentGroups.map((group) => (
                 <Fragment key={group.title}>
                 <tr className="document-control-group-row">
-                  <th colSpan="8">{group.title} <span>({group.documents.length})</span></th>
+                  <th colSpan={canRegister ? 9 : 8}>{group.title} <span>({group.documents.length})</span></th>
                 </tr>
                 {group.documents.map((doc) => (
                 <Fragment key={doc.documentId}>
@@ -530,10 +565,19 @@ export default function DocumentControl() {
                   <td><button type="button" className="btn-secondary" onClick={() => loadRevisions(doc.documentId)}>
                     {expandedDocumentId === doc.documentId ? "Dölj" : "Revisioner"}
                   </button></td>
+                  {canRegister && (
+                    <td>
+                      {doc.status === "published" ? (
+                        <button type="button" className="btn-secondary" onClick={() => manageDocument(doc, "archive")}>Arkivera</button>
+                      ) : doc.status !== "archived" ? (
+                        <button type="button" className="btn-secondary" onClick={() => manageDocument(doc, "delete")}>Ta bort</button>
+                      ) : <span>—</span>}
+                    </td>
+                  )}
                 </tr>
                 {expandedDocumentId === doc.documentId && (
                   <tr key={doc.documentId + "-history"}>
-                    <td colSpan="8">
+                    <td colSpan={canRegister ? 9 : 8}>
                       <div className="document-control-revisions">
                         <h4>Revisionshistorik – {doc.title}</h4>
                         {!revisionData[doc.documentId] ? <p>Hämtar historik...</p> : (
@@ -645,7 +689,7 @@ export default function DocumentControl() {
                 </Fragment>
               ))}
               {visibleDocuments.length === 0 && (
-                <tr><td colSpan="8" className="document-control-empty">Inga registrerade dokument hittades.</td></tr>
+                <tr><td colSpan={canRegister ? 9 : 8} className="document-control-empty">Inga registrerade dokument hittades.</td></tr>
               )}
             </tbody>
           </table>
@@ -654,6 +698,7 @@ export default function DocumentControl() {
 
       <p className="document-control-footnote">
         {availableFiles.length} filer i den befintliga dokumentmappen väntar på eventuell registrering.
+        Arkiverade dokument visas separat. Borttagna utkast döljs från registret, men filer och historik bevaras för spårbarhet.
         Inga filer importeras automatiskt eller ändras av registret.
       </p>
     </section>
