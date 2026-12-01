@@ -250,6 +250,7 @@ export default function DocumentControl() {
       setForm({ documentNumber: "", title: "", category: "INS", owner: "", description: "", fileName: "" });
       setNewDocumentFile(null);
       formElement.reset();
+      setDocumentModal("");
       await loadRegister();
     } catch (err) {
       setError(err.message || "Uppladdningen misslyckades.");
@@ -283,6 +284,7 @@ export default function DocumentControl() {
         description: "",
         fileName: "",
       });
+      setDocumentModal("");
       await loadRegister();
     } catch (err) {
       setError(err.message || "Registreringen misslyckades.");
@@ -456,6 +458,7 @@ export default function DocumentControl() {
                 ×
               </button>
             </header>
+            {error && <p className="document-control-error document-control-modal-error" role="alert">{error}</p>}
 
             <form className="document-control-form document-control-modal-form" onSubmit={documentModal === "upload" ? uploadNewDocument : registerDocument}>
               {documentModal === "upload" ? (
