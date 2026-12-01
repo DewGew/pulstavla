@@ -272,7 +272,7 @@ export default function MachineChecklist({ currentUser }) {
     const grey = [105, 112, 120];
     const tableBase = {
       theme: "grid",
-      margin: { left: margin, right: margin, top: 17, bottom: 20 },
+      margin: { left: margin, right: margin, top: 22, bottom: 27 },
       styles: {
         font: "helvetica",
         fontSize: 8,
@@ -336,11 +336,6 @@ export default function MachineChecklist({ currentUser }) {
         ["Period / Period", selectedWeek || "[Vecka, månad eller år / Week, month or year]"],
         ["Ansvarig / Responsible", "[Namn, roll]"],
       ],
-      styles: { ...tableBase.styles, fontSize: 8, cellPadding: 2.3 },
-      columnStyles: {
-        0: { cellWidth: 65, fontStyle: "bold", fillColor: blue, textColor: darkBlue },
-        1: { cellWidth: "auto" },
-      },
     });
     y = doc.lastAutoTable.finalY + 8;
 
@@ -388,7 +383,7 @@ export default function MachineChecklist({ currentUser }) {
     if (comment.trim()) {
       if (y > pageHeight - 38) {
         doc.addPage();
-        y = 24;
+        y = 29;
       }
       doc.setFont("helvetica", "bold");
       doc.setFontSize(11);
