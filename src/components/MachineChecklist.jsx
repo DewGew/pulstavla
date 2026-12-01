@@ -66,6 +66,13 @@ export default function MachineChecklist({ currentUser }) {
   const [saveError, setSaveError] = useState(null);
   const [publishedChecklistTemplate, setPublishedChecklistTemplate] = useState(null);
   const [templateError, setTemplateError] = useState("");
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewFileName, setPreviewFileName] = useState("");
+
+  useEffect(() => {
+    if (!previewUrl) return undefined;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   const authHeaders = useMemo(() => ({
     "Content-Type": "application/json",
@@ -255,7 +262,7 @@ export default function MachineChecklist({ currentUser }) {
   /* ---------------- PDF EXPORT ---------------- */
   /* ---------------- PDF EXPORT ---------------- */
 
-  const saveCustomPDF = () => {
+  const previewCustomPDF = () => {
     if (!currentMachine) return;
     if (!publishedChecklistTemplate) {
       setSaveError(templateError || "Ingen godkänd MAL-013 är publicerad i dokumentstyrningen. Registrera och publicera Maskinchecklista innan PDF skapas.");
@@ -414,7 +421,9 @@ export default function MachineChecklist({ currentUser }) {
       );
     }
 
-    doc.save(`checklista_${selectedWeek}_${currentMachine}.pdf`);
+    setPreviewFileName(`checklista_${selectedWeek}_${currentMachine}.pdf`);
+    setPreviewUrl(URL.createObjectURL(doc.output("blob")));
+    setSaveError(null);
   };
 
   /* ---------------- EARLY RETURN ---------------- */
@@ -444,13 +453,72 @@ export default function MachineChecklist({ currentUser }) {
 
           <div className="checklist-actions">
             <button
-              onClick={saveCustomPDF}
+              onClick={previewCustomPDF}
               disabled={!currentMachine}
               className="btn-primary"
             >
-              Spara som PDF
+              Förhandsgranska PDF
             </button>
           </div>
+
+          {previewUrl && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Förhandsgranska checklista PDF"
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 10000,
+                background: "rgba(0, 0, 0, 0.72)",
+                display: "flex",
+                flexDirection: "column",
+                padding: "2vh 2vw",
+              }}
+            >
+              <div style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                padding: "10px 14px",
+                background: "var(--panel)",
+                color: "var(--header-text)",
+                borderRadius: "8px 8px 0 0",
+              }}>
+                <strong>Förhandsgranska checklista</strong>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                  <a
+                    href={previewUrl}
+                    download={previewFileName}
+                    className="btn-primary"
+                    style={{ textDecoration: "none" }}
+                  >
+                    Ladda ner PDF
+                  </a>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setPreviewUrl("")}
+                  >
+                    Stäng
+                  </button>
+                </div>
+              </div>
+              <iframe
+                title="PDF-förhandsgranskning"
+                src={previewUrl}
+                style={{
+                  flex: 1,
+                  width: "100%",
+                  minHeight: 0,
+                  border: 0,
+                  background: "#fff",
+                  borderRadius: "0 0 8px 8px",
+                }}
+              />
+            </div>
+          )}
 
           {(saveError || templateError) && (
             <div
