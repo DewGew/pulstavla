@@ -2393,7 +2393,7 @@ const documentControlAllowedExtensions = new Set([
 
 // List registered records and existing files that have not yet been registered.
 app.get("/document-control/documents", requireAuth, (req, res) => {
-  documentControlDB.find({ recordType: { $nin: ["revision", "counter", "event"] } }).sort({ updatedAt: -1 }).exec((dbErr, documents) => {
+  documentControlDB.find({ recordType: { $nin: ["revision", "counter", "event"] }, status: { $ne: "deleted" } }).sort({ updatedAt: -1 }).exec((dbErr, documents) => {
     if (dbErr) return res.status(500).json({ error: "Kunde inte läsa dokumentregistret." });
 
     fs.readdir(docsDir, { withFileTypes: true }, (fileErr, entries) => {
@@ -2500,7 +2500,7 @@ app.get("/document-control/files/:fileName", requireAuth, (req, res) => {
       { fileName }, { initialFileName: fileName }, { currentFileName: fileName }, { publishedFileName: fileName }
     ] }, (docErr, doc) => {
       if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
-      if (!doc) return res.sendStatus(404);
+      if (!doc || doc.status === "deleted") return res.sendStatus(404);
       const inControlledStore = (doc.currentFileName === fileName && doc.currentFileStorage === "document-control") ||
         (doc.publishedFileName === fileName && doc.publishedFileStorage === "document-control") ||
         (doc.initialFileName === fileName && doc.fileStorage === "document-control");
@@ -2619,7 +2619,7 @@ app.post("/document-control/documents", requireAuth, requireAdmin, (req, res) =>
 app.get("/document-control/documents/:documentId/latest-download", requireAuth, (req, res) => {
   documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, documentRecord) => {
     if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
-    if (!documentRecord) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    if (!documentRecord || documentRecord.status === "deleted") return res.status(404).json({ error: "Dokumentet hittades inte." });
 
     const fileName = documentRecord.publishedFileName || documentRecord.initialFileName || documentRecord.fileName;
     if (!fileName || path.basename(fileName) !== fileName || !documentControlAllowedExtensions.has(path.extname(fileName).toLowerCase())) {
@@ -2741,6 +2741,54 @@ function documentControlEvent(documentId, eventType, details, req, callback) {
     createdAt: new Date().toISOString()
   }, callback || (() => {}));
 }
+
+// Archive a published document without deleting its revisions or files.
+app.post("/document-control/documents/:documentId/archive", requireAuth, requireAdmin, (req, res) => {
+  documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (findErr, doc) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    if (doc.status !== "published" || !doc.publishedAt) {
+      return res.status(409).json({ error: "Endast publicerade dokument kan arkiveras." });
+    }
+    const now = new Date().toISOString();
+    documentControlDB.update({ _id: doc._id, status: "published" }, {
+      $set: { status: "archived", archivedAt: now, archivedBy: req.user.name || req.user.username, updatedAt: now, updatedBy: req.user.name || req.user.username }
+    }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte arkivera dokumentet." });
+      if (!changed) return res.status(409).json({ error: "Dokumentets status har ändrats. Uppdatera sidan." });
+      documentControlEvent(doc.documentId, "document-archived", { documentNumber: doc.documentNumber, title: doc.title }, req, (eventErr) => {
+        if (eventErr) return res.status(500).json({ error: "Dokumentet arkiverades, men händelsen kunde inte loggas." });
+        res.json({ success: true, status: "archived" });
+      });
+    });
+  });
+});
+
+// Soft-delete an unpublished document. Metadata, audit events, revisions and files are retained.
+app.post("/document-control/documents/:documentId/delete", requireAuth, requireAdmin, (req, res) => {
+  documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (findErr, doc) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    if (doc.status === "published" || doc.publishedAt) {
+      return res.status(409).json({ error: "Publicerade dokument kan inte tas bort. Arkivera dokumentet i stället." });
+    }
+    if (doc.status === "archived" || doc.status === "deleted") {
+      return res.status(409).json({ error: "Dokumentet är redan avslutat." });
+    }
+    const now = new Date().toISOString();
+    documentControlDB.update({ _id: doc._id, status: doc.status }, {
+      $set: { status: "deleted", deletedAt: now, deletedBy: req.user.name || req.user.username, updatedAt: now, updatedBy: req.user.name || req.user.username }
+    }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte ta bort dokumentet." });
+      if (!changed) return res.status(409).json({ error: "Dokumentets status har ändrats. Uppdatera sidan." });
+      documentControlEvent(doc.documentId, "document-deleted", { documentNumber: doc.documentNumber, title: doc.title, previousStatus: doc.status }, req, (eventErr) => {
+        if (eventErr) return res.status(500).json({ error: "Dokumentet togs bort, men händelsen kunde inte loggas." });
+        res.json({ success: true, status: "deleted" });
+      });
+    });
+  });
+});
+
 
 app.get("/document-control/users", requireAuth, requireAdmin, (req, res) => {
   usersDB.find({ role: { $in: ["admin", "suAdmin"] } }, (err, users) => {
