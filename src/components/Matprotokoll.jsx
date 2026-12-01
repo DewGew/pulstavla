@@ -466,7 +466,7 @@ export default function Matprotokoll() {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [openFilter, setOpenFilter] = useState("");
-  const [openSortBy, setOpenSortBy] = useState("ordernr"); // ordernr | artikelnummer | protokollnummer | benamning
+  const [openSortBy, setOpenSortBy] = useState("ordernr"); // ordernr | artikelnummer | protokollnummer | benamning | datum
   const [openSortDir, setOpenSortDir] = useState("asc");   // "asc" | "desc"
   const [openDateFrom, setOpenDateFrom] = useState("");    // "YYYY-MM-DD" eller ""
   const [openDateTo, setOpenDateTo] = useState("");        // "YYYY-MM-DD" eller ""
@@ -1487,6 +1487,7 @@ export default function Matprotokoll() {
 				  <option value="artikelnummer">{t.artikelnummer}</option>
 				  <option value="protokollnummer">Protokollnummer</option>
 				  <option value="benamning">{t.colBenamning}</option>
+				  <option value="datum">{t.datum}</option>
 				</select>
 			  </label>
 
