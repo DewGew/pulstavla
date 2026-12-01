@@ -333,9 +333,7 @@ export default function MachineChecklist({ currentUser }) {
       body: [
         ["Maskin / Machine", currentMachine || "[Namn och modell]"],
         ["Maskin-ID / Machine ID", currentMachineNumber || "[ID-nummer]"],
-        ["Placering / Location", "[Avdelning, hall]"],
         ["Period / Period", selectedWeek || "[Vecka, månad eller år / Week, month or year]"],
-        ["Ansvarig / Responsible", "[Namn, roll]"],
       ],
     });
     y = doc.lastAutoTable.finalY + 8;
