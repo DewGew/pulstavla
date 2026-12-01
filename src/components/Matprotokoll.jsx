@@ -1222,6 +1222,7 @@ export default function Matprotokoll() {
       {/* ---------------- REGISTRERADE MÄTPROTOKOLL ---------------- */}
       <section className="mätprotokoll-openpanel">
         <h3>{lang === "sv" ? "Registrerade mätprotokoll" : "Registered measurement reports"}
+        </h3>
 			<div className="mätprotokoll-openpanel-filter">
 			  <input
 				type="text"
