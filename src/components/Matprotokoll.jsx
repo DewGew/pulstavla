@@ -898,17 +898,18 @@ export default function Matprotokoll() {
 
   const downloadQualityRecord = async (record) => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await apiFetch(`/quality-records/${encodeURIComponent(record.qualityRecordId)}/file`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      const response = await apiFetch(`/quality-records/${encodeURIComponent(record.qualityRecordId)}/download-ticket`, {
+        method: "POST"
       });
-      if (!response.ok) throw new Error("Kunde inte hämta den arkiverade PDF-filen.");
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
+      if (!response.ok) throw new Error("Kunde inte starta nedladdningen av den arkiverade PDF-filen.");
+      const data = await response.json();
+      if (!data.downloadUrl) throw new Error("Servern returnerade ingen nedladdningsadress.");
       const link = document.createElement("a");
-      link.href = url;
+      link.href = `${API_URL}${data.downloadUrl}`;
       link.download = `Mätprotokoll-${record.protocolNumber || record.qualityRecordId}.pdf`;
-      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
     } catch (error) {
       setMsg({ type: "error", text: error.message });
     }
