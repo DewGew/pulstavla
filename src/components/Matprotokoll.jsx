@@ -972,7 +972,8 @@ export default function Matprotokoll() {
 		const matchesTerm =
 		  !term ||
 		  (doc.form?.ordernr || "").toLowerCase().includes(term) ||
-		  (doc.form?.artikelnummer || "").toLowerCase().includes(term);
+		  (doc.form?.artikelnummer || "").toLowerCase().includes(term) ||
+		  (doc.form?.protokollnummer || "").toLowerCase().includes(term);
 
 		if (!matchesTerm) return false;
 
