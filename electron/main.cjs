@@ -462,8 +462,7 @@ async function exportDatabaseBackup() {
     const checksum = sha256File(archivePath);
     fs.writeFileSync(
       checksumPath,
-      `${checksum}  ${path.basename(archivePath)}\\n`,
-      { flag: "wx" }
+      `${checksum}  ${path.basename(archivePath)}\\n`
     );
   } finally {
     if (serverStopped) {
