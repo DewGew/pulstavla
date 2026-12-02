@@ -356,8 +356,6 @@ export default function Matprotokoll() {
     currentUser.role === "admin" || currentUser.role === "suAdmin";
 
   const [form, setForm] = useState(() => emptyForm(currentUser));
-  useEffect(() => () => { if (pendingPdfUrl) URL.revokeObjectURL(pendingPdfUrl); }, [pendingPdfUrl]);
-
   const [measurements, setMeasurements] = useState([emptyMeasurement()]);
   const [activeRecordId, setActiveRecordId] = useState(null);
   const [measuringTools, setMeasuringTools] = useState([]);
@@ -439,6 +437,9 @@ export default function Matprotokoll() {
   const [pendingPdfUrl, setPendingPdfUrl] = useState("");
   const [isArchivingPdf, setIsArchivingPdf] = useState(false);
   const [protocolNumberLoading, setProtocolNumberLoading] = useState(false);
+
+  useEffect(() => () => { if (pendingPdfUrl) URL.revokeObjectURL(pendingPdfUrl); }, [pendingPdfUrl]);
+
   const [savedList, setSavedList] = useState([]);
   const [openListLoading, setOpenListLoading] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
