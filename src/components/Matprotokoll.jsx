@@ -511,14 +511,9 @@ export default function Matprotokoll() {
       if (!res.ok) throw new Error();
       const data = await res.json();
 
-      // Admin/suAdmin ser alla sparade protokoll — övriga ser bara sina
-      // egna (baserat på vem som står som "Upprättad av").
-      const visible = canEdit
-        ? data
-        : data.filter(
-            (doc) => doc.form?.upprattadAv === currentUser?.name
-          );
-      setSavedList(visible);
+      // Servern filtrerar redan listan utifrån inloggad användare och roll.
+      // Behåll därför alla poster som servern returnerar.
+      setSavedList(Array.isArray(data) ? data : []);
     } catch {
       setMsg({ type: "error", text: t.listError });
     } finally {
