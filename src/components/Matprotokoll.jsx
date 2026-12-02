@@ -363,6 +363,11 @@ export default function Matprotokoll() {
 
   const [form, setForm] = useState(() => emptyForm(currentUser));
   const [measurements, setMeasurements] = useState([emptyMeasurement()]);
+  const allMeasurementsHaveInstrument =
+    measurements.length > 0 &&
+    measurements.every((row) =>
+      String(row.matinstrumentId || row.matinstrument || "").trim()
+    );
   const [activeRecordId, setActiveRecordId] = useState(null);
   const [measuringTools, setMeasuringTools] = useState([]);
 
