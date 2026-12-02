@@ -8,6 +8,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
+import { randomUUID, createHash } from "node:crypto";
 import registerKpis from "./server/kpis.js";
 
 // PORT kan vara 0 i desktop-läge för att låta operativsystemet välja en ledig port.
@@ -39,9 +40,10 @@ const DATA_DIR = path.resolve(process.env.PULSTAVLA_DATA_DIR || process.cwd());
 const DB_DIR = path.join(DATA_DIR, "db");
 const uploadDir = path.join(DATA_DIR, "uploads");
 const docsDir = path.join(DATA_DIR, "docs");
+const qualityRecordDir = path.join(DATA_DIR, "quality-records");
 const distDir = path.join(__dirname, "dist");
 
-for (const directory of [DB_DIR, uploadDir, docsDir]) {
+for (const directory of [DB_DIR, uploadDir, docsDir, qualityRecordDir]) {
   fs.mkdirSync(directory, { recursive: true });
 }
 
@@ -1096,6 +1098,10 @@ const matprotokollDB = new Datastore({
 });
 matprotokollDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 260000);
 
+/* ---------------- QUALITY RECORDS DATABASE ---------------- */
+const qualityRecordsDB = new Datastore({ filename: path.join(DB_DIR, "qualityRecords.db"), autoload: true });
+qualityRecordsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 265000);
+
 /* ---------------- MÄTVERKTYG DATABASE ---------------- */
 const measuringToolsDB = new Datastore({ filename: path.join(DB_DIR, "measuringTools.db"), autoload: true });
 measuringToolsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 270000);
@@ -1323,6 +1329,7 @@ app.get("/public/measuring-tools", (req, res) => {
         type: tool.type,
         description: tool.description,
         manufacturer: tool.manufacturer || "",
+        comment: tool.comment || "",
         range: tool.range || "",
         location: tool.location || "",
         borrowerName: tool.activeLoan?.borrowerName || "",
@@ -2370,10 +2377,14 @@ app.get("/matprotokoll", requireAuth, (req, res) => {
     .exec((err, docs) => {
       if (err)
         return res.status(500).json({ error: "Kunde inte lista mätprotokoll" });
-      const visibleDocs = ["admin", "suAdmin"].includes(req.user.role)
+      const isAdmin = ["admin", "suAdmin"].includes(req.user.role);
+      const visibleDocs = isAdmin
         ? docs
         : docs.filter((doc) =>
-            doc.form?.upprattadAv === req.user.name && doc.pdfSaved === false
+            doc.updatedById === req.user.id ||
+            doc.createdById === req.user.id ||
+            doc.updatedBy === req.user.name ||
+            doc.form?.upprattadAv === req.user.name
           );
       res.json(visibleDocs);
     });
@@ -2387,9 +2398,12 @@ app.get("/matprotokoll/:matprotokollId", requireAuth, (req, res) => {
     if (err) return res.status(500).json({ error: "DB-fel" });
     if (!doc) return res.status(404).json({ error: "Mätprotokoll saknas" });
     const isAdmin = ["admin", "suAdmin"].includes(req.user.role);
-    const isOwnDraft =
-      doc.form?.upprattadAv === req.user.name && doc.pdfSaved === false;
-    if (!isAdmin && !isOwnDraft) {
+    const isOwnRecord =
+      doc.updatedById === req.user.id ||
+      doc.createdById === req.user.id ||
+      doc.updatedBy === req.user.name ||
+      doc.form?.upprattadAv === req.user.name;
+    if (!isAdmin && !isOwnRecord) {
       return res.status(404).json({ error: "Mätprotokoll saknas" });
     }
     res.json(doc);
@@ -2419,6 +2433,8 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
       form,
       measurements,
       updatedBy,
+      updatedById: req.user.id,
+      createdById: existing?.createdById || req.user.id,
       updatedAt: Date.now(),
       createdAt: existing?.createdAt || Date.now(),
       // Om "pdfSaved" inte skickas med (t.ex. äldre frontend) bevaras det
@@ -2442,14 +2458,162 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
 
 // Ta bort protokoll
 app.delete("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) => {
-  matprotokollDB.remove(
-    { matprotokollId: req.params.matprotokollId },
-    {},
-    (err, numRemoved) => {
-      if (err) return res.status(500).json({ error: "Kunde inte ta bort" });
-      res.json({ success: true, removed: numRemoved });
+  const isAdmin = ["admin", "suAdmin"].includes(req.user.role);
+
+  matprotokollDB.findOne({ matprotokollId: req.params.matprotokollId }, (findErr, doc) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa mätprotokollet." });
+    if (!doc) return res.status(404).json({ error: "Mätprotokoll saknas." });
+
+    // PDF-protokoll (både äldre ej arkiverade och arkiverade) får endast
+    // tas bort av admin/suAdmin. Vanliga användare kan fortfarande ta bort utkast.
+    if (doc.pdfSaved && !isAdmin) {
+      return res.status(403).json({ error: "Endast admin eller suAdmin får ta bort PDF-protokoll." });
+    }
+
+    matprotokollDB.remove(
+      { matprotokollId: req.params.matprotokollId },
+      {},
+      (err, numRemoved) => {
+        if (err) return res.status(500).json({ error: "Kunde inte ta bort" });
+        res.json({ success: true, removed: numRemoved });
+      }
+    );
+  });
+});
+
+/* ---------------- MÄTPROTOKOLL KVALITETSREGISTRERING ---------------- */
+// Årlig, atomisk nummerserie för mätprotokoll: MP-YYYY-NNN.
+app.post("/quality-records/next-measurement-number", requireAuth, requireEditor, (req, res) => {
+  const year = new Date().getFullYear();
+  const counterId = "measurement-report-" + year;
+  qualityRecordsDB.update(
+    { _id: counterId, recordType: "quality-record-counter" },
+    { $set: { recordType: "quality-record-counter", year }, $inc: { value: 1 } },
+    { upsert: true, returnUpdatedDocs: true },
+    (err, _count, updated) => {
+      if (err || !updated) return res.status(500).json({ error: "Kunde inte skapa protokollnummer." });
+      res.json({ protocolNumber: `MP-${year}-${String(updated.value).padStart(3, "0")}` });
     }
   );
+});
+
+// Arkivera PDF-kopian på servern först när användaren godkänt förhandsgranskningen.
+app.post("/quality-records/measurement-report", requireAuth, requireEditor, (req, res) => {
+  const disk = multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, qualityRecordDir),
+    filename: (_req, _file, cb) => cb(null, "pending-" + randomUUID() + ".pdf"),
+  });
+  const uploadPdf = multer({ storage: disk, limits: { fileSize: 15 * 1024 * 1024 } }).single("file");
+  uploadPdf(req, res, (uploadErr) => {
+    if (uploadErr) return res.status(uploadErr.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: uploadErr.code === "LIMIT_FILE_SIZE" ? "PDF-filen får vara högst 15 MB." : uploadErr.message });
+    if (!req.file) return res.status(400).json({ error: "PDF-filen saknas." });
+    const removePending = () => fs.unlink(req.file.path, () => {});
+    const header = Buffer.alloc(5);
+    let fd;
+    try {
+      fd = fs.openSync(req.file.path, "r");
+      fs.readSync(fd, header, 0, 5, 0);
+    } catch {
+      removePending();
+      return res.status(400).json({ error: "Kunde inte läsa PDF-filen." });
+    } finally {
+      if (fd !== undefined) fs.closeSync(fd);
+    }
+    if (header.toString("ascii") !== "%PDF-") {
+      removePending();
+      return res.status(415).json({ error: "Filen är inte en giltig PDF." });
+    }
+
+    let form, measurements;
+    try {
+      form = JSON.parse(req.body?.form || "null");
+      measurements = JSON.parse(req.body?.measurements || "null");
+    } catch {
+      removePending();
+      return res.status(400).json({ error: "Protokolldata kunde inte läsas." });
+    }
+    const matprotokollId = String(req.body?.matprotokollId || "").trim();
+    const protocolNumber = String(form?.protokollnummer || "").trim();
+    if (!matprotokollId || !/^MP-\d{4}-\d{3,}$/.test(protocolNumber) || !form || !Array.isArray(measurements) || !String(form.ordernr || "").trim() || !String(form.artikelnummer || "").trim()) {
+      removePending();
+      return res.status(400).json({ error: "Protokollnummer, ordernummer, artikelnummer och mätdata måste anges." });
+    }
+
+    qualityRecordsDB.findOne({ recordType: "quality-record", matprotokollId }, (findErr, duplicate) => {
+      if (findErr || duplicate) {
+        removePending();
+        return res.status(findErr ? 500 : 409).json({ error: findErr ? "Kunde inte kontrollera befintlig registrering." : "Detta mätprotokoll är redan arkiverat." });
+      }
+      qualityRecordsDB.findOne({ recordType: "quality-record", protocolNumber }, (numberErr, numberDuplicate) => {
+        if (numberErr || numberDuplicate) {
+          removePending();
+          return res.status(numberErr ? 500 : 409).json({ error: numberErr ? "Kunde inte kontrollera protokollnumret." : "Protokollnumret används redan. Skapa PDF-förhandsgranskningen på nytt." });
+        }
+
+        const fileName = protocolNumber + ".pdf";
+        const finalPath = path.join(qualityRecordDir, fileName);
+        if (fs.existsSync(finalPath)) {
+          removePending();
+          return res.status(409).json({ error: "PDF-filen finns redan i kvalitetsregistret." });
+        }
+        const bytes = fs.readFileSync(req.file.path);
+        const record = {
+          recordType: "quality-record",
+          qualityRecordId: randomUUID(),
+          matprotokollId,
+          protocolNumber,
+          orderNumber: String(form.ordernr).slice(0, 120),
+          articleNumber: String(form.artikelnummer).slice(0, 120),
+          drawingNumber: String(form.ritningsnummer || "").slice(0, 120),
+          reportDate: String(form.datum || "").slice(0, 40),
+          fileName,
+          originalFileName: fileName,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+          createdAt: new Date().toISOString(),
+          createdById: req.user.id,
+          createdBy: req.user.name || req.user.username,
+          form,
+          measurements,
+        };
+
+        fs.rename(req.file.path, finalPath, (renameErr) => {
+          if (renameErr) {
+            removePending();
+            return res.status(500).json({ error: "Kunde inte flytta PDF-filen till kvalitetsregistret." });
+          }
+          qualityRecordsDB.insert(record, (insertErr) => {
+            if (insertErr) {
+              fs.unlink(finalPath, () => {});
+              return res.status(500).json({ error: "Kunde inte registrera kvalitetsprotokollet." });
+            }
+            matprotokollDB.update(
+              { matprotokollId },
+              { $set: { pdfSaved: true, qualityRecordId: record.qualityRecordId, qualityRecordCreatedAt: record.createdAt, updatedAt: Date.now(), updatedBy: record.createdBy, form, measurements } },
+              { upsert: true },
+              (updateErr) => {
+                if (updateErr) {
+                  qualityRecordsDB.remove({ qualityRecordId: record.qualityRecordId }, {}, () => {});
+                  fs.unlink(finalPath, () => {});
+                  return res.status(500).json({ error: "PDF:en sparades men mätprotokollet kunde inte uppdateras." });
+                }
+                res.status(201).json({ qualityRecordId: record.qualityRecordId, protocolNumber, fileName, sha256: record.sha256 });
+              }
+            );
+          });
+        });
+      });
+    });
+  });
+});
+
+app.get("/quality-records/:recordId/file", requireAuth, (req, res) => {
+  qualityRecordsDB.findOne({ recordType: "quality-record", qualityRecordId: req.params.recordId }, (err, record) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa kvalitetsregistreringen." });
+    if (!record || (![ "admin", "suAdmin" ].includes(req.user.role) && record.createdById !== req.user.id)) return res.sendStatus(404);
+    const filePath = path.join(qualityRecordDir, record.fileName);
+    if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Den arkiverade PDF-filen saknas." });
+    res.download(filePath, path.basename(record.originalFileName || record.fileName));
+  });
 });
 
 app.post("/activities/upload", requireAuth, requireEditor, upload.single("image"), validateUploadedFile(imageFileTypes), (req, res) => {

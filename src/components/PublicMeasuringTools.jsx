@@ -142,7 +142,7 @@ export default function PublicMeasuringTools() {
     const query = search.trim().toLocaleLowerCase("sv");
     if (!query) return list;
     return list.filter((tool) =>
-      [tool.toolNumber, tool.type, tool.description, tool.manufacturer, tool.range, tool.location]
+      [tool.toolNumber, tool.type, tool.description, tool.manufacturer, tool.comment, tool.range, tool.location]
         .join(" ").toLocaleLowerCase("sv").includes(query)
     );
   }, [activeTab, availableTools, borrowedTools, search]);
@@ -256,6 +256,7 @@ export default function PublicMeasuringTools() {
                 </div>
                 <h2>{tool.description || tool.type || "Mätverktyg"}</h2>
                 {tool.type && <p className="public-loan-type">{tool.type}</p>}
+                {tool.comment && <p className="public-loan-comment"><strong>Kommentar:</strong> {tool.comment}</p>}
                 {tool.status === "Utlånad" && tool.borrowerName && (
                   <p className="public-loan-borrower">Lånad av: <strong>{tool.borrowerName}</strong></p>
                 )}

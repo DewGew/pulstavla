@@ -97,3 +97,6 @@
   .public-loan-search-row { flex-direction:column; }
   .public-loan-scan-button { min-height:46px; }
 }
+
+.public-loan-comment { margin:12px 0 0; padding:10px 12px; border-left:3px solid #176b49; border-radius:0 8px 8px 0; background:var(--bg,#f4f6f8); color:var(--text,#17202a); font-size:.88rem; line-height:1.45; overflow-wrap:anywhere; }
+.public-loan-comment strong { color:var(--muted-text,#687582); }
