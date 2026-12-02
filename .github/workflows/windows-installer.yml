@@ -32,7 +32,16 @@ jobs:
           node-version: 22
           cache: npm
 
+      # Native Node modules (for example bcrypt) must be rebuilt for Electron.
+      # Make the Visual Studio C++ toolchain available to node-gyp.
+      - name: Set up MSVC build environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Install dependencies from lockfile
+        env:
+          GYP_MSVS_VERSION: "2022"
         run: npm ci --no-audit --no-fund
 
       - name: Check Electron main-process syntax
