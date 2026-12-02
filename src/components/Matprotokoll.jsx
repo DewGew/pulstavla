@@ -947,13 +947,6 @@ export default function Matprotokoll() {
       >
         <div className="mätprotokoll-field">
           <label>
-            {t.colProtocol}
-            <input type="text" value={form.protokollnummer || ""} readOnly placeholder={lang === "sv" ? "Tilldelas vid PDF-förhandsgranskning" : "Assigned when previewing PDF"} />
-          </label>
-        </div>
-
-        <div className="mätprotokoll-field">
-          <label>
             {t.ordernr}
             <input
               type="text"
