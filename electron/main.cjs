@@ -257,50 +257,77 @@ function sha256File(filePath) {
 
 async function inspectBackupArchive(archivePath) {
   const stat = fs.statSync(archivePath);
-  if (!stat.isFile() || stat.size <= 0 || stat.size > 200 * 1024 * 1024) {
-    throw new Error("Backupfilen är tom eller större än tillåtna 200 MB.");
+  if (!stat.isFile() || stat.size <= 0 || stat.size > 2 * 1024 * 1024 * 1024) {
+    throw new Error("Backupfilen är tom eller större än tillåtna 2 GB.");
   }
 
   const checksumPath = `${archivePath}.sha256`;
   if (fs.existsSync(checksumPath)) {
     const checksumText = fs.readFileSync(checksumPath, "utf8");
-    const expected = checksumText.match(/^([a-f0-9]{64})\b/i)?.[1]?.toLowerCase();
+    const expected = checksumText.match(/^([a-f0-9]{64})\\b/i)?.[1]?.toLowerCase();
     if (!expected) throw new Error("Kontrollfilen .sha256 har fel format.");
     const actual = sha256File(archivePath);
     if (actual !== expected) throw new Error("Backupens SHA-256-kontroll misslyckades. Filen kan vara skadad.");
   }
 
-  const seen = new Set();
+  const allowedDirectories = ["db", "docs", "uploads", "quality-records"];
+  const seenDatabaseFiles = new Set();
+  const seenPaths = new Set();
   let totalSize = 0;
+  let seenDbDirectory = false;
+
   await tar.t({
     file: archivePath,
     strict: true,
     onentry(entry) {
-      const entryPath = String(entry.path || "").replace(/\\/g, "/").replace(/^\.\//, "");
-      if (entryPath === "db" || entryPath === "db/") {
-        if (entry.type !== "Directory") throw new Error("Ogiltig katalogpost i backupen.");
-        return;
+      const entryPath = String(entry.path || "").replace(/\\\\/g, "/").replace(/^\\.\\//, "");
+      const parts = entryPath.split("/");
+      if (!entryPath || entryPath.startsWith("/") || /^[a-zA-Z]:/.test(entryPath) ||
+          parts.some((part) => !part || part === "." || part === "..")) {
+        throw new Error(`Ogiltig sökväg i backupen: ${entryPath}`);
       }
-      const match = entryPath.match(/^db\/([^/]+)$/);
-      if (!match || !DATABASE_FILES.includes(match[1])) {
+
+      const root = parts[0];
+      if (!allowedDirectories.includes(root)) {
         throw new Error(`Backupen innehåller en otillåten sökväg: ${entryPath}`);
       }
-      if (entry.type !== "File" && entry.type !== "OldFile") {
+
+      const isDirectory = entry.type === "Directory";
+      if (!isDirectory && entry.type !== "File" && entry.type !== "OldFile") {
         throw new Error(`Otillåten filtyp i backupen: ${entryPath}`);
       }
-      if (seen.has(match[1])) throw new Error(`Databasfilen förekommer flera gånger: ${match[1]}`);
-      seen.add(match[1]);
-      totalSize += Number(entry.size || 0);
-      if (totalSize > 200 * 1024 * 1024) throw new Error("Backupens uppackade innehåll är större än 200 MB.");
+
+      if (root === "db") {
+        if (parts.length === 1) {
+          if (!isDirectory) throw new Error("Ogiltig katalogpost i backupen.");
+          seenDbDirectory = true;
+        } else {
+          if (parts.length !== 2 || isDirectory || !DATABASE_FILES.includes(parts[1])) {
+            throw new Error(`Otillåten databasfil i backupen: ${entryPath}`);
+          }
+          if (seenDatabaseFiles.has(parts[1])) {
+            throw new Error(`Databasfilen förekommer flera gånger: ${parts[1]}`);
+          }
+          seenDatabaseFiles.add(parts[1]);
+        }
+      }
+
+      if (seenPaths.has(entryPath)) throw new Error(`Sökvägen förekommer flera gånger i backupen: ${entryPath}`);
+      seenPaths.add(entryPath);
+      if (!isDirectory) {
+        totalSize += Number(entry.size || 0);
+        if (totalSize > 2 * 1024 * 1024 * 1024) {
+          throw new Error("Backupens uppackade innehåll är större än 2 GB.");
+        }
+      }
     },
   });
 
-  const missing = DATABASE_FILES.filter((name) => !seen.has(name));
-  if (missing.length) {
-    throw new Error(`Backupen saknar databasfiler: ${missing.join(", ")}`);
+  const missing = DATABASE_FILES.filter((name) => !seenDatabaseFiles.has(name));
+  if (!seenDbDirectory || missing.length) {
+    throw new Error(`Backupen saknar obligatoriska databasfiler: ${missing.join(", ") || "db/"}`);
   }
 }
-
 function validateDatabaseFiles(dbPath) {
   for (const name of DATABASE_FILES) {
     const filePath = path.join(dbPath, name);
@@ -354,16 +381,17 @@ async function stopLocalServer() {
   serverProcess = null;
 }
 
-async function createVerifiedDatabaseBackup(dbPath, backupDir, stamp) {
+async function createVerifiedDataBackup(backupDir, stamp) {
   fs.mkdirSync(backupDir, { recursive: true });
+  const directories = ["db", "docs", "uploads", "quality-records"]
+    .filter((name) => fs.existsSync(path.join(appDataPath, name)));
   const archivePath = path.join(backupDir, `pulstavla-before-import-${stamp}.tar.gz`);
-  await tar.c({ gzip: true, file: archivePath, cwd: appDataPath }, ["db"]);
+  await tar.c({ gzip: true, file: archivePath, cwd: appDataPath }, directories);
   await tar.t({ file: archivePath, strict: true });
   const checksum = sha256File(archivePath);
-  fs.writeFileSync(`${archivePath}.sha256`, `${checksum}  ${path.basename(archivePath)}\n`, { flag: "wx" });
+  fs.writeFileSync(`${archivePath}.sha256`, `${checksum}  ${path.basename(archivePath)}\\n`, { flag: "wx" });
   return archivePath;
 }
-
 async function importDatabaseBackup() {
   const selected = await dialog.showOpenDialog(mainWindow, {
     title: "Välj Pulstavla-backup",
@@ -379,12 +407,13 @@ async function importDatabaseBackup() {
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const stagePath = path.join(appDataPath, `.import-stage-${stamp}`);
-  const stagedDbPath = path.join(stagePath, "db");
-  const liveDbPath = path.join(appDataPath, "db");
+  const stageDirectories = ["db", "docs", "uploads", "quality-records"];
+  const livePaths = Object.fromEntries(stageDirectories.map((name) => [name, path.join(appDataPath, name)]));
   const backupDir = path.join(appDataPath, "backups");
-  const previousDbPath = path.join(backupDir, `db-before-import-${stamp}`);
+  const previousDir = path.join(backupDir, `data-before-import-${stamp}`);
+  const failedDir = path.join(backupDir, `data-import-failed-${stamp}`);
+  const previousMoved = [];
   let serverStopped = false;
-  let previousMoved = false;
 
   try {
     const inspectedArchiveHash = sha256File(archivePath);
@@ -395,22 +424,24 @@ async function importDatabaseBackup() {
       cwd: stagePath,
       strict: true,
       filter(entryPath, entry) {
-        const normalized = String(entryPath).replace(/\\/g, "/").replace(/^\.\//, "");
-        if (normalized === "db" || normalized === "db/") return entry?.type === "Directory";
-        return /^db\/[^/]+$/.test(normalized) && (entry?.type === "File" || entry?.type === "OldFile");
+        const normalized = String(entryPath).replace(/\\\\/g, "/").replace(/^\\.\\//, "");
+        const parts = normalized.split("/");
+        if (!stageDirectories.includes(parts[0]) || parts.some((part) => !part || part === "." || part === "..")) return false;
+        return entry?.type === "Directory" || entry?.type === "File" || entry?.type === "OldFile";
       },
     });
     if (sha256File(archivePath) !== inspectedArchiveHash) {
-      throw new Error("Backupfilen ändrades under importkontrollen. Ingen databas har ersatts.");
+      throw new Error("Backupfilen ändrades under importkontrollen. Ingen data har ersatts.");
     }
-    validateDatabaseFiles(stagedDbPath);
+    validateDatabaseFiles(path.join(stagePath, "db"));
 
+    const includedDirectories = stageDirectories.filter((name) => fs.existsSync(path.join(stagePath, name)));
     const confirm = await dialog.showMessageBox(mainWindow, {
       type: "warning",
-      title: "Ersätt Windows-databasen?",
-      message: "Alla befintliga databasuppgifter i den här Windows-installationen kommer att ersättas.",
-      detail: "En säkerhetskopia av nuvarande databas skapas automatiskt före bytet. Importen omfattar endast databaserna (db/), inte dokument eller uppladdade filer. Åtgärden kan inte ångras utan säkerhetskopian.",
-      buttons: ["Avbryt", "Säkerhetskopiera och ersätt"],
+      title: "Ersätt Windows-data?",
+      message: "Databaser, dokument och uppladdade filer som finns i backupen kommer att ersätta motsvarande Windows-mappar.",
+      detail: `Importen omfattar: ${includedDirectories.join(", ")}. Mappar som saknas i backupen lämnas orörda. En separat säkerhetskopia av befintliga mappar skapas automatiskt före bytet. Befintligt innehåll i mappar som importeras ersätts.`,
+      buttons: ["Avbryt", "Säkerhetskopiera och importera"],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
@@ -420,13 +451,23 @@ async function importDatabaseBackup() {
     await stopLocalServer();
     serverStopped = true;
 
-    const savedArchive = await createVerifiedDatabaseBackup(liveDbPath, backupDir, stamp);
-    fs.mkdirSync(backupDir, { recursive: true });
-    fs.renameSync(liveDbPath, previousDbPath);
-    previousMoved = true;
+    const savedArchive = await createVerifiedDataBackup(backupDir, stamp);
+    fs.mkdirSync(previousDir, { recursive: true });
 
     try {
-      fs.renameSync(stagedDbPath, liveDbPath);
+      // Flytta undan befintliga mappar som faktiskt finns med i arkivet.
+      for (const name of includedDirectories) {
+        if (fs.existsSync(livePaths[name])) {
+          fs.renameSync(livePaths[name], path.join(previousDir, name));
+          previousMoved.push(name);
+        }
+      }
+
+      // Lägg in de validerade mapparna från den temporära uppackningen.
+      for (const name of includedDirectories) {
+        fs.renameSync(path.join(stagePath, name), livePaths[name]);
+      }
+
       const { origin } = await startLocalServer();
       if (mainWindow && !mainWindow.isDestroyed()) {
         await mainWindow.loadURL(origin);
@@ -437,23 +478,32 @@ async function importDatabaseBackup() {
       await dialog.showMessageBox(mainWindow, {
         type: "info",
         title: "Backupimport klar",
-        message: "Databaserna har ersatts och Pulstavlan har startats om.",
-        detail: `Säkerhetskopia av tidigare Windows-data:\n${savedArchive}\n\nDen importerade backupen: ${path.basename(archivePath)}`,
+        message: "Backupen har importerats och Pulstavlan har startats om.",
+        detail: `Säkerhetskopia av tidigare Windows-data:\\n${savedArchive}\\n\\nImporterade mappar: ${includedDirectories.join(", ")}\\nBackupfil: ${path.basename(archivePath)}`,
         buttons: ["OK"],
         noLink: true,
       });
-    } catch (restartError) {
+    } catch (importError) {
       await stopLocalServer();
-      const failedPath = path.join(backupDir, `db-import-failed-${stamp}`);
-      if (fs.existsSync(liveDbPath)) fs.renameSync(liveDbPath, failedPath);
-      if (previousMoved && fs.existsSync(previousDbPath)) {
-        fs.renameSync(previousDbPath, liveDbPath);
-        previousMoved = false;
+      fs.mkdirSync(failedDir, { recursive: true });
+
+      // Flytta undan importerade mappar och återställ föregående version.
+      for (const name of includedDirectories) {
+        if (fs.existsSync(livePaths[name])) {
+          fs.renameSync(livePaths[name], path.join(failedDir, name));
+        }
       }
+      for (const name of previousMoved) {
+        const savedPath = path.join(previousDir, name);
+        if (fs.existsSync(savedPath)) {
+          fs.renameSync(savedPath, livePaths[name]);
+        }
+      }
+
       const { origin: restoredOrigin } = await startLocalServer();
       if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(restoredOrigin);
       serverStopped = false;
-      throw new Error(`Den importerade databasen kunde inte startas. Den tidigare databasen har återställts. Orsak: ${restartError.message}`);
+      throw new Error(`Importen misslyckades. Tidigare Windows-data har återställts. Orsak: ${importError.message}`);
     }
   } finally {
     if (serverStopped) {
@@ -464,7 +514,6 @@ async function importDatabaseBackup() {
     try { fs.rmSync(stagePath, { recursive: true, force: true }); } catch {}
   }
 }
-
 async function setServerPort(port) {
   const previous = configuredServerPort;
   try {
