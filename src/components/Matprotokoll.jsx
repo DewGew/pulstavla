@@ -445,8 +445,8 @@ export default function Matprotokoll() {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [openFilter, setOpenFilter] = useState("");
-  const [openSortBy, setOpenSortBy] = useState("ordernr"); // ordernr | artikelnummer | protokollnummer | benamning | datum
-  const [openSortDir, setOpenSortDir] = useState("asc");   // "asc" | "desc"
+  const [openSortBy, setOpenSortBy] = useState("datum"); // ordernr | artikelnummer | protokollnummer | benamning | datum
+  const [openSortDir, setOpenSortDir] = useState("desc");  // "asc" | "desc"
   const [openDateFrom, setOpenDateFrom] = useState("");    // "YYYY-MM-DD" eller ""
   const [openDateTo, setOpenDateTo] = useState("");        // "YYYY-MM-DD" eller ""
 
