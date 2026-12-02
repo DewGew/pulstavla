@@ -40,6 +40,8 @@ const DATABASE_FILES = [
   "kpiValues.db",
 ];
 
+const DATA_DIRECTORIES = ["db", "docs", "uploads", "quality-records"];
+
 function loadOrCreateSecret(dataPath) {
   const secretPath = path.join(dataPath, ".jwt-secret");
   try {
@@ -270,7 +272,7 @@ async function inspectBackupArchive(archivePath) {
     if (actual !== expected) throw new Error("Backupens SHA-256-kontroll misslyckades. Filen kan vara skadad.");
   }
 
-  const allowedDirectories = ["db", "docs", "uploads", "quality-records"];
+  const allowedDirectories = DATA_DIRECTORIES;
   const seenDatabaseFiles = new Set();
   const seenPaths = new Set();
   let totalSize = 0;
@@ -282,7 +284,7 @@ async function inspectBackupArchive(archivePath) {
     onentry(entry) {
       const entryPath = String(entry.path || "").replace(/\\\\/g, "/").replace(/^\\.\\//, "");
       const parts = entryPath.split("/");
-      if (!entryPath || entryPath.startsWith("/") || /^[a-zA-Z]:/.test(entryPath) ||
+      if (!entryPath || entryPath.includes("\\\\") || entryPath.startsWith("/") || /^[a-zA-Z]:/.test(entryPath) ||
           parts.some((part) => !part || part === "." || part === "..")) {
         throw new Error(`Ogiltig sökväg i backupen: ${entryPath}`);
       }
@@ -383,7 +385,7 @@ async function stopLocalServer() {
 
 async function createVerifiedDataBackup(backupDir, stamp) {
   fs.mkdirSync(backupDir, { recursive: true });
-  const directories = ["db", "docs", "uploads", "quality-records"]
+  const directories = DATA_DIRECTORIES
     .filter((name) => fs.existsSync(path.join(appDataPath, name)));
   const archivePath = path.join(backupDir, `pulstavla-before-import-${stamp}.tar.gz`);
   await tar.c({ gzip: true, file: archivePath, cwd: appDataPath }, directories);
@@ -407,7 +409,7 @@ async function importDatabaseBackup() {
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const stagePath = path.join(appDataPath, `.import-stage-${stamp}`);
-  const stageDirectories = ["db", "docs", "uploads", "quality-records"];
+  const stageDirectories = DATA_DIRECTORIES;
   const livePaths = Object.fromEntries(stageDirectories.map((name) => [name, path.join(appDataPath, name)]));
   const backupDir = path.join(appDataPath, "backups");
   const previousDir = path.join(backupDir, `data-before-import-${stamp}`);
