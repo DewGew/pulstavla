@@ -86,9 +86,12 @@ try {
 
     try {
         foreach ($directory in $dataDirectories) {
+            $target = Join-Path $stagePath $directory
+            New-Item -ItemType Directory -Path $target -Force | Out-Null
+
             $source = Join-Path $DataPath $directory
             if (Test-Path -LiteralPath $source -PathType Container) {
-                Copy-Item -LiteralPath $source -Destination $stagePath -Recurse
+                Get-ChildItem -LiteralPath $source -Force | Copy-Item -Destination $target -Recurse -Force
             }
         }
 
