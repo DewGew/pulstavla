@@ -20,6 +20,16 @@ let serverPort;
 let mobileCertificatePath;
 let networkAccessEnabled = false;
 let configuredServerPort = null;
+let serverStartupLogPath;
+
+function writeServerStartupLog(message) {
+  if (!serverStartupLogPath) return;
+  try {
+    fs.appendFileSync(serverStartupLogPath, `[${new Date().toISOString()}] ${message}\n`, "utf8");
+  } catch (error) {
+    console.error("Kunde inte skriva Pulstavlans serverlogg:", error);
+  }
+}
 
 const DATABASE_FILES = [
   "users.db",
@@ -162,7 +172,7 @@ function waitForServer(url, child, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     const check = () => {
       if (child.exitCode !== null) {
-        reject(new Error("Pulstavlans lokala server avslutades under uppstart."));
+        reject(new Error(`Pulstavlans lokala server avslutades under uppstart. Se serverloggen: ${serverStartupLogPath || "loggfilen kunde inte skapas"}`));
         return;
       }
       const request = https.get(url, { rejectUnauthorized: false }, (response) => {
@@ -174,7 +184,7 @@ function waitForServer(url, child, timeoutMs = 30000) {
       request.on("error", retry);
       function retry() {
         if (Date.now() - startedAt >= timeoutMs) {
-          reject(new Error("Pulstavlans server svarade inte inom 30 sekunder."));
+          reject(new Error(`Pulstavlans server svarade inte inom 30 sekunder. Se serverloggen: ${serverStartupLogPath || "loggfilen kunde inte skapas"}`));
         } else {
           setTimeout(check, 350);
         }
@@ -221,25 +231,50 @@ async function startLocalServer() {
   }
 
   const serverPath = path.join(appPath, "server.js");
+  const logDir = path.join(app.getPath("userData"), "logs");
+  fs.mkdirSync(logDir, { recursive: true });
+  serverStartupLogPath = path.join(logDir, "server-startup.log");
+  writeServerStartupLog("--- Startar lokal server ---");
+  writeServerStartupLog(`App-sökväg: ${appPath}`);
+  writeServerStartupLog(`Serverfil: ${serverPath}`);
+  writeServerStartupLog(`Serverfil finns: ${fs.existsSync(serverPath)}`);
+  writeServerStartupLog(`Arbetskatalog: ${app.getPath("userData")}`);
+  writeServerStartupLog(`Körbar fil: ${process.execPath}`);
+  writeServerStartupLog(`Paketerad app: ${app.isPackaged}`);
+  writeServerStartupLog(`Electron-version: ${process.versions.electron || "saknas"}`);
+  writeServerStartupLog(`Node-version: ${process.versions.node || "saknas"}`);
+  writeServerStartupLog(`Port: ${port}`);
   serverStopRequested = false;
   serverProcess = spawn(process.execPath, [serverPath], {
     cwd: app.getPath("userData"),
     env,
     windowsHide: true,
-    stdio: "ignore",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  serverProcess.stdout.on("data", (chunk) => {
+    writeServerStartupLog(`[stdout] ${chunk.toString().trimEnd()}`);
+  });
+  serverProcess.stderr.on("data", (chunk) => {
+    writeServerStartupLog(`[stderr] ${chunk.toString().trimEnd()}`);
   });
 
   serverProcess.once("error", (error) => {
-    dialog.showErrorBox("Pulstavlan kunde inte starta", error.message);
+    writeServerStartupLog(`Processfel: ${error.stack || error.message}`);
+    dialog.showErrorBox(
+      "Pulstavlan kunde inte starta",
+      `${error.message}\n\nServerlogg: ${serverStartupLogPath}`
+    );
     app.quit();
   });
 
-  serverProcess.once("exit", (code) => {
+  serverProcess.once("exit", (code, signal) => {
     const expectedStop = serverStopRequested;
+    writeServerStartupLog(`Serverprocess avslutades. Kod: ${code}; signal: ${signal || "ingen"}; förväntat stopp: ${expectedStop}`);
     if (!shutdownRequested && !expectedStop && code !== 0) {
       dialog.showErrorBox(
         "Pulstavlans server stängdes",
-        `Den lokala servern avslutades oväntat (kod ${code}).`
+        `Den lokala servern avslutades oväntat (kod ${code}).\n\nServerlogg: ${serverStartupLogPath}`
       );
       app.quit();
     }
