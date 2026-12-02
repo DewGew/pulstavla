@@ -551,6 +551,19 @@ async function performAutomaticBackup() {
 
   try {
     if (!backupDirectory) throw new Error("Ingen backupmapp har valts.");
+    const resolvedBackupDirectory = path.resolve(backupDirectory);
+    const insideDataDirectory = DATA_DIRECTORIES.some((name) => {
+      const dataDirectory = path.resolve(appDataPath, name);
+      const relative = path.relative(dataDirectory, resolvedBackupDirectory);
+      return relative === "" || (
+        relative !== ".." &&
+        !relative.startsWith(`..${path.sep}`) &&
+        !path.isAbsolute(relative)
+      );
+    });
+    if (insideDataDirectory) {
+      throw new Error("Välj en backupmapp utanför Pulstavlans mappar db, docs, uploads och quality-records.");
+    }
     writeAutomaticBackupLog(`Startar schemalagd backup till: ${backupDirectory}`);
 
     await stopLocalServer();
