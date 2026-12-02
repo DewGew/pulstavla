@@ -9,8 +9,8 @@
     "server": "node server.js",
     "preview": "vite preview",
     "start": "concurrently \"npm run server\" \"npm run dev\"",
-    "electron": "electron .",
-    "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never"
+    "electron": "npx --yes electron@39.2.7 .",
+    "dist:win": "npm run build && npx --yes electron-builder@26.0.12 --win nsis --x64 --publish never"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -41,9 +41,7 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
-    "vite": "npm:rolldown-vite@7.2.5",
-    "electron": "^39.2.7",
-    "electron-builder": "^26.0.12"
+    "vite": "npm:rolldown-vite@7.2.5"
   },
   "overrides": {
     "vite": "npm:rolldown-vite@7.2.5"
@@ -94,6 +92,7 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Pulstavlan"
-    }
+    },
+    "electronVersion": "39.2.7"
   }
 }
