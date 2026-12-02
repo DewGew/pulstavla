@@ -63,7 +63,7 @@ const T = {
     kundPlaceholder: "Ange kundnamn",
     operation: "Operation",
     operationPlaceholder: "Välj eller skriv operation...",
-    upprattadAv: "Upprättad av",
+    upprattadAv: "Mätning utförd av",
     valjAnvandare: "Välj användare…",
     datum: "Datum",
     mätpunkter: "Mätpunkter",
@@ -99,7 +99,7 @@ const T = {
     colBenamning: "Benämning",
     colKund: "Kund",
     colSenast: "Senast sparad",
-    colUpprattad: "Upprättad av",
+    colUpprattad: "Mätning utförd av",
     colStatus: "Status",
     draftStatus: "Utkast",
     legacyPdfStatus: "PDF finns – ej arkiverad",
@@ -141,7 +141,7 @@ const T = {
     kundPlaceholder: "Enter customer name",
     operation: "Operation",
     operationPlaceholder: "Select or type operation...",
-    upprattadAv: "Prepared by",
+    upprattadAv: "Measurement performed by",
     valjAnvandare: "Select user…",
     datum: "Date",
     mätpunkter: "Measurement points",
@@ -177,7 +177,7 @@ const T = {
     colBenamning: "Description",
     colKund: "Customer",
     colSenast: "Last saved",
-    colUpprattad: "Prepared by",
+    colUpprattad: "Measurement performed by",
     colStatus: "Status",
     draftStatus: "Draft",
     legacyPdfStatus: "PDF exists – not archived",
@@ -374,7 +374,7 @@ export default function Matprotokoll() {
       )
     );
 
-  /* ---------------- ANVÄNDARLISTA (för "Upprättad av") ---------------- */
+  /* ---------------- ANVÄNDARLISTA (för "Mätning utförd av") ---------------- */
   const [users, setUsers] = useState([]);
 
   useEffect(() => {
@@ -643,7 +643,7 @@ export default function Matprotokoll() {
         [
           "Artikelnummer", formForPdf.artikelnummer || "-",
           "Benämning", formForPdf.benamning || "-",
-          "Upprättad av", formForPdf.upprattadAv || "-",
+          "Mätning utförd av", formForPdf.upprattadAv || "-",
         ],
         [
           "Ritningsnummer", formForPdf.ritningsnummer || "-",
