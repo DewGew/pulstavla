@@ -150,7 +150,9 @@ app.use(express.json());
 
 // Den publika logotypen exponeras separat; dokumenten i docs är privata.
 app.get("/brand-logo", (req, res) => {
-  res.sendFile(path.join(__dirname, "docs", "logo.png"), (err) => {
+  // Dokument och logotyp ligger i programmets dataområde i Electron,
+  // inte i den paketerade applikationsmappen.
+  res.sendFile(path.join(DATA_DIR, "docs", "logo.png"), (err) => {
     if (err && !res.headersSent) res.sendStatus(404);
   });
 });
