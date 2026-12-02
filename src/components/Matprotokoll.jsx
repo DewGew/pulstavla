@@ -100,7 +100,9 @@ const T = {
     colKund: "Kund",
     colSenast: "Senast sparad",
     colUpprattad: "Upprättad av",
-    colPdf: "Utskriven/Sparad som PDF",
+    colStatus: "Status",
+    draftStatus: "Utkast (Ej sparad som PDF)",
+    archivedStatus: "Arkiverad (Sparad som PDF)",
     open: "Öppna",
     sure: "Säker?",
     yes: "Ja",
@@ -175,7 +177,9 @@ const T = {
     colKund: "Customer",
     colSenast: "Last saved",
     colUpprattad: "Prepared by",
-    colPdf: "Printed/Saved as PDF",
+    colStatus: "Status",
+    draftStatus: "Draft (Not saved as PDF)",
+    archivedStatus: "Archived (Saved as PDF)",
     open: "Open",
     sure: "Sure?",
     yes: "Yes",
@@ -1370,7 +1374,7 @@ export default function Matprotokoll() {
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colKund}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colSenast}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colUpprattad}</th>
-                  <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colPdf}</th>
+                  <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colStatus}</th>
                   <th style={{ padding: "6px" }}></th>
                 </tr>
               </thead>
@@ -1396,7 +1400,7 @@ export default function Matprotokoll() {
                       {doc.updatedBy ? ` (${doc.updatedBy})` : ""}
                     </td>
                     <td style={{ padding: "6px" }}>{doc.form?.upprattadAv || "-"}</td>
-                    <td style={{ padding: "6px" }}>{doc.pdfSaved ? t.yes.toUpperCase() : t.no.toUpperCase()}</td>
+                    <td style={{ padding: "6px" }}>{doc.pdfSaved && doc.qualityRecordId ? t.archivedStatus : t.draftStatus}</td>
                     <td style={{ padding: "6px" }}>
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                         <button className="btn-primary" onClick={() => openSaved(doc.matprotokollId)}>
