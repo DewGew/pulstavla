@@ -2457,14 +2457,27 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
 
 // Ta bort protokoll
 app.delete("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) => {
-  matprotokollDB.remove(
-    { matprotokollId: req.params.matprotokollId },
-    {},
-    (err, numRemoved) => {
-      if (err) return res.status(500).json({ error: "Kunde inte ta bort" });
-      res.json({ success: true, removed: numRemoved });
+  const isAdmin = ["admin", "suAdmin"].includes(req.user.role);
+
+  matprotokollDB.findOne({ matprotokollId: req.params.matprotokollId }, (findErr, doc) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa mätprotokollet." });
+    if (!doc) return res.status(404).json({ error: "Mätprotokoll saknas." });
+
+    // PDF-protokoll (både äldre ej arkiverade och arkiverade) får endast
+    // tas bort av admin/suAdmin. Vanliga användare kan fortfarande ta bort utkast.
+    if (doc.pdfSaved && !isAdmin) {
+      return res.status(403).json({ error: "Endast admin eller suAdmin får ta bort PDF-protokoll." });
     }
-  );
+
+    matprotokollDB.remove(
+      { matprotokollId: req.params.matprotokollId },
+      {},
+      (err, numRemoved) => {
+        if (err) return res.status(500).json({ error: "Kunde inte ta bort" });
+        res.json({ success: true, removed: numRemoved });
+      }
+    );
+  });
 });
 
 /* ---------------- MÄTPROTOKOLL KVALITETSREGISTRERING ---------------- */
