@@ -718,6 +718,13 @@ function installApplicationMenu() {
       label: "Arkiv",
       submenu: [
         {
+          label: "Skapa backup…",
+          click: () => exportDatabaseBackup().catch((error) => {
+            dialog.showErrorBox("Backupen misslyckades", error.message);
+          }),
+        },
+        { type: "separator" },
+        {
           label: "Importera backup…",
           click: () => importDatabaseBackup().catch((error) => {
             dialog.showErrorBox("Backupimporten misslyckades", error.message);
