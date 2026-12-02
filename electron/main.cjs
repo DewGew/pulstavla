@@ -176,7 +176,7 @@ function writeAutomaticBackupLog(message) {
     fs.mkdirSync(logDir, { recursive: true });
     fs.appendFileSync(
       path.join(logDir, "automatic-backup.log"),
-      `[${new Date().toISOString()}] ${message}\\n`,
+      `[${new Date().toISOString()}] ${message}\n`,
       "utf8"
     );
   } catch (error) {
@@ -547,6 +547,7 @@ async function performAutomaticBackup() {
   const stamp = startedAt.toISOString().replace(/[:.]/g, "-");
   const backupDirectory = backupSchedule.directory;
   let serverStopped = false;
+  let archivePath = null;
 
   try {
     if (!backupDirectory) throw new Error("Ingen backupmapp har valts.");
@@ -567,13 +568,13 @@ async function performAutomaticBackup() {
     // Skapa målmappen först när backupen körs. En frånkopplad nätverksenhet
     // ger därmed ett tydligt fel utan att påverka befintliga backupfiler.
     fs.mkdirSync(backupDirectory, { recursive: true });
-    const archivePath = path.join(backupDirectory, `pulstavla-backup-${stamp}.tar.gz`);
+    archivePath = path.join(backupDirectory, `pulstavla-backup-${stamp}.tar.gz`);
     await tar.c({ gzip: true, file: archivePath, cwd: appDataPath }, directories);
     await tar.t({ file: archivePath, strict: true });
 
     const checksumPath = `${archivePath}.sha256`;
     const checksum = sha256File(archivePath);
-    fs.writeFileSync(checksumPath, `${checksum}  ${path.basename(archivePath)}\\n`);
+    fs.writeFileSync(checksumPath, `${checksum}  ${path.basename(archivePath)}\n`);
 
     backupSchedule.lastBackupAt = new Date().toISOString();
     backupSchedule.lastBackupPath = archivePath;
@@ -581,6 +582,10 @@ async function performAutomaticBackup() {
     saveBackupScheduleSetting();
     writeAutomaticBackupLog(`Backup klar och verifierad: ${archivePath}`);
   } catch (error) {
+    if (archivePath) {
+      try { fs.rmSync(archivePath, { force: true }); } catch {}
+      try { fs.rmSync(`${archivePath}.sha256`, { force: true }); } catch {}
+    }
     backupSchedule.lastBackupError = error.message;
     saveBackupScheduleSetting();
     writeAutomaticBackupLog(`BACKUPFEL: ${error.stack || error.message}`);
@@ -598,7 +603,7 @@ async function performAutomaticBackup() {
       writeAutomaticBackupLog(`ALLVARLIGT FEL – servern kunde inte startas igen: ${restartError.stack || restartError.message}`);
       dialog.showErrorBox(
         "Pulstavlan kunde inte starta igen efter backup",
-        `${restartError.message}\\n\\nServerlogg: ${serverStartupLogPath || "saknas"}`
+        `${restartError.message}\n\nServerlogg: ${serverStartupLogPath || "saknas"}`
       );
       app.quit();
     } finally {
@@ -655,7 +660,7 @@ async function setAutomaticBackupEnabled(enabled) {
       ? "Pulstavlan skapar nu en backup varje dag kl. 03.00."
       : "Schemalagd backup är avstängd.",
     detail: enabled
-      ? `Backupmapp: ${backupSchedule.directory}\\nNästa backup: ${formatBackupDate(getNextAutomaticBackupDate())}\\n\\nMappen måste vara tillgänglig när backupen körs.`
+      ? `Backupmapp: ${backupSchedule.directory}\nNästa backup: ${formatBackupDate(getNextAutomaticBackupDate())}\n\nMappen måste vara tillgänglig när backupen körs.`
       : "Befintliga backupfiler påverkas inte.",
     buttons: ["OK"],
     noLink: true,
@@ -696,7 +701,7 @@ async function showAutomaticBackupStatus() {
     `Senaste backupfil: ${backupSchedule.lastBackupPath || "Ingen"}`,
     `Senaste fel: ${backupSchedule.lastBackupError || "Inget"}`,
     `Logg: ${path.join(app.getPath("userData"), "logs", "automatic-backup.log")}`,
-  ].join("\\n");
+  ].join("\n");
   await dialog.showMessageBox(mainWindow, {
     type: backupSchedule.lastBackupError ? "warning" : "info",
     title: "Status för automatisk backup",
@@ -794,7 +799,7 @@ async function importDatabaseBackup() {
         type: "info",
         title: "Backupimport klar",
         message: "Backupen har importerats och Pulstavlan har startats om.",
-        detail: `Säkerhetskopia av tidigare Windows-data:\\n${savedArchive}\\n\\nImporterade mappar: ${includedDirectories.join(", ")}\\nBackupfil: ${path.basename(archivePath)}`,
+        detail: `Säkerhetskopia av tidigare Windows-data:\n${savedArchive}\n\nImporterade mappar: ${includedDirectories.join(", ")}\nBackupfil: ${path.basename(archivePath)}`,
         buttons: ["OK"],
         noLink: true,
       });
