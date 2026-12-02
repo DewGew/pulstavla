@@ -1329,6 +1329,7 @@ app.get("/public/measuring-tools", (req, res) => {
         type: tool.type,
         description: tool.description,
         manufacturer: tool.manufacturer || "",
+        comment: tool.comment || "",
         range: tool.range || "",
         location: tool.location || "",
         borrowerName: tool.activeLoan?.borrowerName || "",
