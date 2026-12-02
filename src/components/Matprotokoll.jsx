@@ -510,9 +510,7 @@ export default function Matprotokoll() {
       const visible = canEdit
         ? data
         : data.filter(
-            (doc) =>
-              doc.form?.upprattadAv === currentUser?.name &&
-              doc.pdfSaved === false
+            (doc) => doc.form?.upprattadAv === currentUser?.name
           );
       setSavedList(visible);
     } catch {
