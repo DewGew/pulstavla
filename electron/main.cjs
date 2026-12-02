@@ -462,7 +462,7 @@ async function exportDatabaseBackup() {
     const checksum = sha256File(archivePath);
     fs.writeFileSync(
       checksumPath,
-      `${checksum}  ${path.basename(archivePath)}\\n`
+      `${checksum}  ${path.basename(archivePath)}\n`
     );
   } finally {
     if (serverStopped) {
@@ -477,7 +477,7 @@ async function exportDatabaseBackup() {
     type: "info",
     title: "Backup klar",
     message: "Pulstavlans backup har skapats och verifierats.",
-    detail: `Backupfil: ${archivePath}\\nKontrollsumma: ${checksumPath}`,
+    detail: `Backupfil: ${archivePath}\nKontrollsumma: ${checksumPath}`,
     buttons: ["OK"],
     noLink: true,
   });
