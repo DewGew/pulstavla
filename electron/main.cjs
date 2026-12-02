@@ -266,7 +266,7 @@ async function inspectBackupArchive(archivePath) {
   const checksumPath = `${archivePath}.sha256`;
   if (fs.existsSync(checksumPath)) {
     const checksumText = fs.readFileSync(checksumPath, "utf8");
-    const expected = checksumText.match(/^([a-f0-9]{64})\\b/i)?.[1]?.toLowerCase();
+    const expected = checksumText.trim().split(/\s+/)[0]?.toLowerCase();
     if (!expected) throw new Error("Kontrollfilen .sha256 har fel format.");
     const actual = sha256File(archivePath);
     if (actual !== expected) throw new Error("Backupens SHA-256-kontroll misslyckades. Filen kan vara skadad.");
@@ -282,9 +282,9 @@ async function inspectBackupArchive(archivePath) {
     file: archivePath,
     strict: true,
     onentry(entry) {
-      const entryPath = String(entry.path || "").replace(/\\\\/g, "/").replace(/^\\.\\//, "");
+      const entryPath = String(entry.path || "");
       const parts = entryPath.split("/");
-      if (!entryPath || entryPath.includes("\\\\") || entryPath.startsWith("/") || /^[a-zA-Z]:/.test(entryPath) ||
+      if (!entryPath || entryPath.includes("\\") || entryPath.startsWith("/") || /^[a-zA-Z]:/.test(entryPath) ||
           parts.some((part) => !part || part === "." || part === "..")) {
         throw new Error(`Ogiltig sökväg i backupen: ${entryPath}`);
       }
@@ -391,7 +391,7 @@ async function createVerifiedDataBackup(backupDir, stamp) {
   await tar.c({ gzip: true, file: archivePath, cwd: appDataPath }, directories);
   await tar.t({ file: archivePath, strict: true });
   const checksum = sha256File(archivePath);
-  fs.writeFileSync(`${archivePath}.sha256`, `${checksum}  ${path.basename(archivePath)}\\n`, { flag: "wx" });
+  fs.writeFileSync(`${archivePath}.sha256`, `${checksum}  ${path.basename(archivePath)}\n`, { flag: "wx" });
   return archivePath;
 }
 async function importDatabaseBackup() {
@@ -426,7 +426,7 @@ async function importDatabaseBackup() {
       cwd: stagePath,
       strict: true,
       filter(entryPath, entry) {
-        const normalized = String(entryPath).replace(/\\\\/g, "/").replace(/^\\.\\//, "");
+        const normalized = String(entryPath);
         const parts = normalized.split("/");
         if (!stageDirectories.includes(parts[0]) || parts.some((part) => !part || part === "." || part === "..")) return false;
         return entry?.type === "Directory" || entry?.type === "File" || entry?.type === "OldFile";
