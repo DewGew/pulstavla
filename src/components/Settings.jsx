@@ -263,7 +263,7 @@ export default function Settings() {
 					</label>
 					{imageExists && (
 						<img 
-							src="./docs/logo.png" 
+							src="/brand-logo" 
 							alt="Logotyp" 
 							onError={() => setImageExists(false)}
 							width={200}
