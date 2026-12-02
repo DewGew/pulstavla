@@ -21,7 +21,9 @@ permissions:
 
 jobs:
   build-windows:
-    runs-on: windows-latest
+    # windows-latest may move to a newer Visual Studio release before
+    # node-gyp supports detecting it. Pin the runner with VS 2022 installed.
+    runs-on: windows-2022
     env:
       GYP_MSVS_VERSION: "2022"
     steps:
@@ -35,7 +37,7 @@ jobs:
           cache: npm
 
       # Native Node modules (for example bcrypt) must be rebuilt for Electron.
-      # Make the Visual Studio C++ toolchain available to node-gyp.
+      # Make the Visual Studio 2022 C++ toolchain available to node-gyp.
       - name: Set up MSVC build environment
         uses: ilammy/msvc-dev-cmd@v1
         with:
