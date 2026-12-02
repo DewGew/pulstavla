@@ -1410,7 +1410,8 @@ export default function Matprotokoll() {
                           </button>
                         )}
 
-                        {currentUser.role !== "view" &&
+                        {(canEdit || !doc.pdfSaved) &&
+                          currentUser.role !== "view" &&
                           (confirmDeleteId === doc.matprotokollId ? (
                             <>
                               <span style={{ fontSize: "0.85rem", alignSelf: "center" }}>{t.sure}</span>
