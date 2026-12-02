@@ -200,7 +200,7 @@ function formatBackupDate(value) {
 function removeExpiredAutomaticBackups(directory, now = Date.now()) {
   const retentionMs = 60 * 24 * 60 * 60 * 1000;
   const cutoff = now - retentionMs;
-  const pattern = /^pulstavla-auto-backup-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z)\\.tar\\.gz$/;
+  const pattern = /^pulstavla-auto-backup-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)\.tar\.gz$/;
   let removed = 0;
 
   try {
@@ -209,7 +209,7 @@ function removeExpiredAutomaticBackups(directory, now = Date.now()) {
       if (!match) continue;
 
       const timestamp = new Date(match[1].replace(
-        /T(\\d{2})-(\\d{2})-(\\d{2})-(\\d{3})Z$/,
+        /T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/,
         "T$1:$2:$3.$4Z"
       )).getTime();
       if (!Number.isFinite(timestamp) || timestamp >= cutoff) continue;
@@ -219,7 +219,7 @@ function removeExpiredAutomaticBackups(directory, now = Date.now()) {
       if (!archiveStat.isFile() || archiveStat.isSymbolicLink()) continue;
 
       fs.unlinkSync(archivePath);
-      const checksumPath = `${archivePath}.sha256`;
+      const checksumPath = archivePath + ".sha256";
       try {
         const checksumStat = fs.lstatSync(checksumPath);
         if (checksumStat.isFile() && !checksumStat.isSymbolicLink()) {
@@ -230,10 +230,10 @@ function removeExpiredAutomaticBackups(directory, now = Date.now()) {
       }
 
       removed += 1;
-      writeAutomaticBackupLog(`Tog bort automatisk backup äldre än 60 dagar: ${archivePath}`);
+      writeAutomaticBackupLog("Tog bort automatisk backup äldre än 60 dagar: " + archivePath);
     }
   } catch (error) {
-    writeAutomaticBackupLog(`VARNING – kunde inte rensa utgångna automatiska backuper: ${error.stack || error.message}`);
+    writeAutomaticBackupLog("VARNING – kunde inte rensa utgångna automatiska backuper: " + (error.stack || error.message));
   }
 
   return removed;
