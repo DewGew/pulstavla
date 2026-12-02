@@ -2376,10 +2376,14 @@ app.get("/matprotokoll", requireAuth, (req, res) => {
     .exec((err, docs) => {
       if (err)
         return res.status(500).json({ error: "Kunde inte lista mätprotokoll" });
-      const visibleDocs = ["admin", "suAdmin"].includes(req.user.role)
+      const isAdmin = ["admin", "suAdmin"].includes(req.user.role);
+      const visibleDocs = isAdmin
         ? docs
         : docs.filter((doc) =>
-            doc.form?.upprattadAv === req.user.name && doc.pdfSaved === false
+            doc.updatedById === req.user.id ||
+            doc.createdById === req.user.id ||
+            doc.updatedBy === req.user.name ||
+            doc.form?.upprattadAv === req.user.name
           );
       res.json(visibleDocs);
     });
@@ -2393,9 +2397,12 @@ app.get("/matprotokoll/:matprotokollId", requireAuth, (req, res) => {
     if (err) return res.status(500).json({ error: "DB-fel" });
     if (!doc) return res.status(404).json({ error: "Mätprotokoll saknas" });
     const isAdmin = ["admin", "suAdmin"].includes(req.user.role);
-    const isOwnDraft =
-      doc.form?.upprattadAv === req.user.name && doc.pdfSaved === false;
-    if (!isAdmin && !isOwnDraft) {
+    const isOwnRecord =
+      doc.updatedById === req.user.id ||
+      doc.createdById === req.user.id ||
+      doc.updatedBy === req.user.name ||
+      doc.form?.upprattadAv === req.user.name;
+    if (!isAdmin && !isOwnRecord) {
       return res.status(404).json({ error: "Mätprotokoll saknas" });
     }
     res.json(doc);
@@ -2425,6 +2432,8 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
       form,
       measurements,
       updatedBy,
+      updatedById: req.user.id,
+      createdById: existing?.createdById || req.user.id,
       updatedAt: Date.now(),
       createdAt: existing?.createdAt || Date.now(),
       // Om "pdfSaved" inte skickas med (t.ex. äldre frontend) bevaras det
