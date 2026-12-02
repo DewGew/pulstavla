@@ -569,7 +569,20 @@ export default function Matprotokoll() {
   const generatePdfPreview = async () => {
     if (!validateRequired()) return;
 
-    let protocolNumber = formForPdf.protokollnummer || "";
+    const missingInstrumentIndex = measurements.findIndex(
+      (row) =>
+        !String(row?.matinstrumentId ?? "").trim() &&
+        !String(row?.matinstrument ?? "").trim()
+    );
+    if (missingInstrumentIndex !== -1) {
+      setMsg({
+        type: "error",
+        text: `${t.fillInstrument} (${lang === "sv" ? "Mätpunkt" : "Measurement point"} ${missingInstrumentIndex + 1})`,
+      });
+      return;
+    }
+
+    let protocolNumber = form.protokollnummer || "";
     if (!protocolNumber) {
       setProtocolNumberLoading(true);
       try {
@@ -590,19 +603,6 @@ export default function Matprotokoll() {
     }
     const formForPdf = { ...form, protokollnummer: protocolNumber };
     setForm(formForPdf);
-
-    const missingInstrumentIndex = measurements.findIndex(
-      (row) =>
-        !String(row?.matinstrumentId ?? "").trim() &&
-        !String(row?.matinstrument ?? "").trim()
-    );
-    if (missingInstrumentIndex !== -1) {
-      setMsg({
-        type: "error",
-        text: `${t.fillInstrument} (${lang === "sv" ? "Mätpunkt" : "Measurement point"} ${missingInstrumentIndex + 1})`,
-      });
-      return;
-    }
 
     const recordId = getRecordId();
     setActiveRecordId(recordId);
