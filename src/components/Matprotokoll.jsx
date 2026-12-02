@@ -365,14 +365,6 @@ export default function Matprotokoll() {
   const [measurements, setMeasurements] = useState([emptyMeasurement()]);
   const [activeRecordId, setActiveRecordId] = useState(null);
   const [measuringTools, setMeasuringTools] = useState([]);
-  const allMeasurementsHaveInstrument =
-    measurements.length > 0 &&
-    measurements.every((row) =>
-      Boolean(
-        String(row?.matinstrumentId ?? "").trim() ||
-        String(row?.matinstrument ?? "").trim()
-      )
-    );
 
   /* ---------------- ANVÄNDARLISTA (för "Mätning utförd av") ---------------- */
   const [users, setUsers] = useState([]);
@@ -570,9 +562,7 @@ export default function Matprotokoll() {
     if (!validateRequired()) return;
 
     const missingInstrumentIndex = measurements.findIndex(
-      (row) =>
-        !String(row?.matinstrumentId ?? "").trim() &&
-        !String(row?.matinstrument ?? "").trim()
+      (row) => !String(row.matinstrumentId || row.matinstrument || "").trim()
     );
     if (missingInstrumentIndex !== -1) {
       setMsg({
@@ -1288,6 +1278,10 @@ export default function Matprotokoll() {
 
         <button className="btn-primary" onClick={saveToDb} disabled={isSavingDb}>
           {isSavingDb ? t.saving : t.saveDraft}
+        </button>
+
+        <button className="btn-secondary" onClick={openPanel}>
+          {t.openSaved}
         </button>
 
         <button
