@@ -282,7 +282,7 @@ async function inspectBackupArchive(archivePath) {
     file: archivePath,
     strict: true,
     onentry(entry) {
-      const entryPath = String(entry.path || "");
+      const entryPath = String(entry.path || "").replace(/\/+$/, "");
       const parts = entryPath.split("/");
       if (!entryPath || entryPath.includes("\\") || entryPath.startsWith("/") || /^[a-zA-Z]:/.test(entryPath) ||
           parts.some((part) => !part || part === "." || part === "..")) {
@@ -426,7 +426,7 @@ async function importDatabaseBackup() {
       cwd: stagePath,
       strict: true,
       filter(entryPath, entry) {
-        const normalized = String(entryPath);
+        const normalized = String(entryPath).replace(/\/+$/, "");
         const parts = normalized.split("/");
         if (!stageDirectories.includes(parts[0]) || parts.some((part) => !part || part === "." || part === "..")) return false;
         return entry?.type === "Directory" || entry?.type === "File" || entry?.type === "OldFile";
