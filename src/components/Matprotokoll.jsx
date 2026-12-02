@@ -85,7 +85,7 @@ const T = {
     saveDraft: "💾 Spara utkast",
     saving: "Sparar…",
     openSaved: "📂 Öppna sparat protokoll",
-    savePdf: "📄 Spara som PDF",
+    savePdf: "👁 Förhandsgranska PDF",
     filterPlaceholder: "🔍 Filtrera på ordernr, artikelnr, protokollnummer eller benämning…",
     sortBy: "Sortera på:",
     sortAsc: "↑ Stigande",
@@ -95,6 +95,7 @@ const T = {
     noneSavedUser: "Du har inga sparade mätprotokoll ännu.",
     noMatch: "Inga protokoll matchar filtret.",
     colOrderArt: "Order / Artikel",
+    colProtocol: "Protokollnummer",
     colBenamning: "Benämning",
     colKund: "Kund",
     colSenast: "Senast sparad",
@@ -159,7 +160,7 @@ const T = {
     saveDraft: "💾 Save draft",
     saving: "Saving…",
     openSaved: "📂 Open saved report",
-    savePdf: "📄 Save as PDF",
+    savePdf: "👁 Preview PDF",
     filterPlaceholder: "🔍 Filter by order no, article no, protocol number or description…",
     sortBy: "Sort by:",
     sortAsc: "↑ Ascending",
@@ -169,6 +170,7 @@ const T = {
     noneSavedUser: "You have no saved measurement reports yet.",
     noMatch: "No reports match the filter.",
     colOrderArt: "Order / Article",
+    colProtocol: "Protocol number",
     colBenamning: "Description",
     colKund: "Customer",
     colSenast: "Last saved",
@@ -196,6 +198,7 @@ const T = {
 };
 
 const emptyForm = (currentUser) => ({
+  protokollnummer: "",
   dokumentnr: "Mätprotokoll",
   revision: "5",
   artikelnummer: "",
@@ -353,6 +356,8 @@ export default function Matprotokoll() {
     currentUser.role === "admin" || currentUser.role === "suAdmin";
 
   const [form, setForm] = useState(() => emptyForm(currentUser));
+  useEffect(() => () => { if (pendingPdfUrl) URL.revokeObjectURL(pendingPdfUrl); }, [pendingPdfUrl]);
+
   const [measurements, setMeasurements] = useState([emptyMeasurement()]);
   const [activeRecordId, setActiveRecordId] = useState(null);
   const [measuringTools, setMeasuringTools] = useState([]);
@@ -430,6 +435,10 @@ export default function Matprotokoll() {
   const getRecordId = () => activeRecordId || (globalThis.crypto?.randomUUID?.() || `mp-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
 
   const [isSavingDb, setIsSavingDb] = useState(false);
+  const [pendingPdfBlob, setPendingPdfBlob] = useState(null);
+  const [pendingPdfUrl, setPendingPdfUrl] = useState("");
+  const [isArchivingPdf, setIsArchivingPdf] = useState(false);
+  const [protocolNumberLoading, setProtocolNumberLoading] = useState(false);
   const [savedList, setSavedList] = useState([]);
   const [openListLoading, setOpenListLoading] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -557,8 +566,30 @@ export default function Matprotokoll() {
     }
   };
 
-  const savePDF = async () => {
+  const generatePdfPreview = async () => {
     if (!validateRequired()) return;
+
+    let protocolNumber = formForPdf.protokollnummer || "";
+    if (!protocolNumber) {
+      setProtocolNumberLoading(true);
+      try {
+        const token = localStorage.getItem("token");
+        const response = await apiFetch("/quality-records/next-measurement-number", {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.protocolNumber) throw new Error(data.error || "Kunde inte skapa protokollnummer.");
+        protocolNumber = data.protocolNumber;
+      } catch (error) {
+        setMsg({ type: "error", text: error.message || "Kunde inte skapa protokollnummer." });
+        setProtocolNumberLoading(false);
+        return;
+      }
+      setProtocolNumberLoading(false);
+    }
+    const formForPdf = { ...form, protokollnummer: protocolNumber };
+    setForm(formForPdf);
 
     const missingInstrumentIndex = measurements.findIndex(
       (row) =>
@@ -587,8 +618,9 @@ export default function Matprotokoll() {
     addPDFHeader(doc, "Mätprotokoll", settings);
 
     doc.setFontSize(8);
+    doc.text(`Protokollnummer: ${formForPdf.protokollnummer}`, 15, 22);
     doc.text(`Dokument: Mätprotokoll`, pageWidth - 15, 22, { align: "right" });
-    doc.text(`Rev: ${form.revision || "5"}`, pageWidth - 15, 27, { align: "right" });
+    doc.text(`Rev: ${formForPdf.revision || "5"}`, pageWidth - 15, 27, { align: "right" });
 
     /* ---------------- INFORMATION ---------------- */
     autoTable(doc, {
@@ -604,19 +636,19 @@ export default function Matprotokoll() {
       },
       body: [
         [
-          "Ordernummer", form.ordernr || "-",
-          "Kund", form.kund || "-",
-          "Datum", form.datum || "-",
+          "Ordernummer", formForPdf.ordernr || "-",
+          "Kund", formForPdf.kund || "-",
+          "Datum", formForPdf.datum || "-",
         ],
         [
-          "Artikelnummer", form.artikelnummer || "-",
-          "Benämning", form.benamning || "-",
-          "Upprättad av", form.upprattadAv || "-",
+          "Artikelnummer", formForPdf.artikelnummer || "-",
+          "Benämning", formForPdf.benamning || "-",
+          "Upprättad av", formForPdf.upprattadAv || "-",
         ],
         [
-          "Ritningsnummer", form.ritningsnummer || "-",
+          "Ritningsnummer", formForPdf.ritningsnummer || "-",
           "", "",
-          "Operation", form.operation || "-",
+          "Operation", formForPdf.operation || "-",
         ],
       ],
     });
@@ -686,34 +718,62 @@ export default function Matprotokoll() {
       align: "right",
     });
 
-    /* ---------------- SAVE ---------------- */
-    const fileName =
-      `${form.ordernr}_${form.artikelnummer}_${form.operation}_${recordId.slice(-8)}` ||
-      form.dokumentnr ||
-      "mätprotokoll";
+    const blob = doc.output("blob");
+    setPendingPdfBlob(blob);
+    setPendingPdfUrl(URL.createObjectURL(blob));
+    setMsg({ type: "success", text: lang === "sv" ? "Granska PDF:en. Den sparas i kvalitetsregistret när du väljer Ladda ner och arkivera." : "Review the PDF. It is archived when you choose Download and archive." });
+  };
 
-    doc.save(`${fileName}_mätprotokoll.pdf`);
+  const archiveAndDownloadPdf = async () => {
+    if (!pendingPdfBlob || !form.protokollnummer) return;
+    setIsArchivingPdf(true);
+    try {
+      const recordId = getRecordId();
+      const body = new FormData();
+      body.append("file", pendingPdfBlob, `${form.protokollnummer}.pdf`);
+      body.append("matprotokollId", recordId);
+      body.append("form", JSON.stringify(form));
+      body.append("measurements", JSON.stringify(measurements));
+      const token = localStorage.getItem("token");
+      const response = await apiFetch("/quality-records/measurement-report", {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body,
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Kunde inte arkivera PDF:en.");
 
-    const saved = await saveToDb({ silent: true, pdfSaved: true, matprotokollId: recordId });
-    if (saved) {
-      setMsg({ type: "success", text: t.pdfSaved });
+      setActiveRecordId(recordId);
+      const downloadUrl = URL.createObjectURL(pendingPdfBlob);
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = `${form.protokollnummer}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
 
-      setSavedList((prev) => {
-        const id = recordId;
+      setSavedList((previous) => {
         const updated = {
-          matprotokollId: id,
+          matprotokollId: recordId,
           form,
           measurements,
           pdfSaved: true,
+          qualityRecordId: result.qualityRecordId,
           updatedAt: new Date().toISOString(),
           updatedBy: currentUser?.name || "",
         };
-
-        const exists = prev.some((d) => d.matprotokollId === id);
-        return exists
-          ? prev.map((d) => (d.matprotokollId === id ? { ...d, ...updated } : d))
-          : [...prev, updated];
+        return previous.some((item) => item.matprotokollId === recordId)
+          ? previous.map((item) => item.matprotokollId === recordId ? { ...item, ...updated } : item)
+          : [updated, ...previous];
       });
+      setPendingPdfUrl("");
+      setPendingPdfBlob(null);
+      setMsg({ type: "success", text: lang === "sv" ? `Protokoll ${result.protocolNumber} har arkiverats och laddats ner.` : `Report ${result.protocolNumber} has been archived and downloaded.` });
+    } catch (error) {
+      setMsg({ type: "error", text: error.message || "Kunde inte arkivera PDF:en." });
+    } finally {
+      setIsArchivingPdf(false);
     }
   };
 
@@ -861,6 +921,13 @@ export default function Matprotokoll() {
           marginBottom: "25px",
         }}
       >
+        <div className="mätprotokoll-field">
+          <label>
+            {t.colProtocol}
+            <input type="text" value={form.protokollnummer || ""} readOnly placeholder={lang === "sv" ? "Tilldelas vid PDF-förhandsgranskning" : "Assigned when previewing PDF"} />
+          </label>
+        </div>
+
         <div className="mätprotokoll-field">
           <label>
             {t.ordernr}
@@ -1207,8 +1274,8 @@ export default function Matprotokoll() {
 
         <button
           className="btn-primary"
-          onClick={savePDF}
-          disabled={!allMeasurementsHaveInstrument}
+          onClick={generatePdfPreview}
+          disabled={!allMeasurementsHaveInstrument || protocolNumberLoading}
           title={!allMeasurementsHaveInstrument ? t.fillInstrument : ""}
         >
           {t.savePdf}
@@ -1281,6 +1348,7 @@ export default function Matprotokoll() {
               <thead>
                 <tr>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colOrderArt}</th>
+                  <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colProtocol}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colBenamning}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colKund}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colSenast}</th>
@@ -1295,6 +1363,7 @@ export default function Matprotokoll() {
                     <td style={{ padding: "6px" }}>
                       {doc.form?.ordernr} / {doc.form?.artikelnummer}
                     </td>
+                    <td style={{ padding: "6px", whiteSpace: "nowrap" }}>{doc.form?.protokollnummer || "-"}</td>
                     <td style={{ padding: "6px" }}>{doc.form?.benamning || "-"}</td>
                     <td style={{ padding: "6px" }}>{doc.form?.kund || "-"}</td>
                     <td style={{ padding: "6px", whiteSpace: "nowrap" }}>
@@ -1348,6 +1417,22 @@ export default function Matprotokoll() {
             </table>
           )}
       </section>
+
+      {pendingPdfUrl && (
+        <div role="dialog" aria-modal="true" aria-label={lang === "sv" ? "Granska mätprotokoll PDF" : "Review measurement report PDF"} style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.72)", display: "flex", flexDirection: "column", padding: "2vh 2vw" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, color: "#fff", marginBottom: 10 }}>
+            <strong>{lang === "sv" ? `Granska mätprotokoll – ${form.protokollnummer}` : `Review measurement report – ${form.protokollnummer}`}</strong>
+            <button type="button" className="btn-secondary" onClick={() => { setPendingPdfUrl(""); setPendingPdfBlob(null); }}>{lang === "sv" ? "Stäng" : "Close"}</button>
+          </div>
+          <iframe title={lang === "sv" ? "Förhandsgranskning av mätprotokoll" : "Measurement report preview"} src={pendingPdfUrl} style={{ flex: 1, width: "100%", minHeight: 0, border: 0, background: "#fff" }} />
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, paddingTop: 10 }}>
+            <button type="button" className="btn-secondary" onClick={() => { setPendingPdfUrl(""); setPendingPdfBlob(null); }} disabled={isArchivingPdf}>{lang === "sv" ? "Avbryt" : "Cancel"}</button>
+            <button type="button" className="btn-primary" onClick={archiveAndDownloadPdf} disabled={isArchivingPdf}>
+              {isArchivingPdf ? (lang === "sv" ? "Arkiverar…" : "Archiving…") : (lang === "sv" ? "Ladda ner och arkivera" : "Download and archive")}
+            </button>
+          </div>
+        </div>
+      )}
 
       <br />
       <div className="mätprotokoll-info-text">
