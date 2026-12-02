@@ -725,6 +725,31 @@ export default function Matprotokoll() {
     setMsg({ type: "success", text: lang === "sv" ? "Granska PDF:en. Den sparas i kvalitetsregistret när du väljer Ladda ner och arkivera." : "Review the PDF. It is archived when you choose Download and archive." });
   };
 
+  const downloadArchivedPdf = async (doc) => {
+    if (!doc?.qualityRecordId) return;
+    try {
+      const token = localStorage.getItem("token");
+      const response = await apiFetch(`/quality-records/${encodeURIComponent(doc.qualityRecordId)}/file`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || (lang === "sv" ? "Kunde inte ladda ner PDF:en." : "Could not download the PDF."));
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${doc.form?.protokollnummer || "matprotokoll"}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setMsg({ type: "error", text: error.message || (lang === "sv" ? "Kunde inte ladda ner PDF:en." : "Could not download the PDF.") });
+    }
+  };
+
   const archiveAndDownloadPdf = async () => {
     if (!pendingPdfBlob || !form.protokollnummer) return;
     setIsArchivingPdf(true);
@@ -1386,6 +1411,12 @@ export default function Matprotokoll() {
                         <button className="btn-primary" onClick={() => openSaved(doc.matprotokollId)}>
                           {t.open}
                         </button>
+
+                        {doc.pdfSaved && doc.qualityRecordId && (
+                          <button className="btn-secondary" onClick={() => downloadArchivedPdf(doc)}>
+                            {lang === "sv" ? "Ladda ner" : "Download"}
+                          </button>
+                        )}
 
                         {currentUser.role !== "view" &&
                           (confirmDeleteId === doc.matprotokollId ? (
