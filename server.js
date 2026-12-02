@@ -2511,7 +2511,7 @@ app.post("/quality-records/measurement-report", requireAuth, requireEditor, (req
     }
     const matprotokollId = String(req.body?.matprotokollId || "").trim();
     const protocolNumber = String(form?.protokollnummer || "").trim();
-    if (!matprotokollId || !/^MP-\\d{4}-\\d{3,}$/.test(protocolNumber) || !form || !Array.isArray(measurements) || !String(form.ordernr || "").trim() || !String(form.artikelnummer || "").trim()) {
+    if (!matprotokollId || !/^MP-\d{4}-\d{3,}$/.test(protocolNumber) || !form || !Array.isArray(measurements) || !String(form.ordernr || "").trim() || !String(form.artikelnummer || "").trim()) {
       removePending();
       return res.status(400).json({ error: "Protokollnummer, ordernummer, artikelnummer och mätdata måste anges." });
     }
