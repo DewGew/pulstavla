@@ -517,6 +517,16 @@ export default function Matprotokoll() {
     loadSavedList();
   }, []);
 
+  // Sparade protokoll visas redan i listan under formuläret.
+  // Knappen uppdaterar listan och flyttar fokus till den.
+  const openPanel = () => {
+    loadSavedList();
+    document.querySelector(".mätprotokoll-openpanel")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
   const openSaved = async (matprotokollId) => {
     try {
       const res = await apiFetch(`/matprotokoll/${encodeURIComponent(matprotokollId)}`, {
