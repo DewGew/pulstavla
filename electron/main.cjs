@@ -429,6 +429,61 @@ async function createVerifiedDataBackup(backupDir, stamp) {
   fs.writeFileSync(`${archivePath}.sha256`, `${checksum}  ${path.basename(archivePath)}\n`, { flag: "wx" });
   return archivePath;
 }
+async function exportDatabaseBackup() {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const defaultName = `pulstavla-backup-${stamp}.tar.gz`;
+  const selected = await dialog.showSaveDialog(mainWindow, {
+    title: "Spara Pulstavla-backup",
+    defaultPath: path.join(app.getPath("documents"), defaultName),
+    buttonLabel: "Skapa backup",
+    filters: [{ name: "Pulstavla backup", extensions: ["tar.gz"] }],
+  });
+  if (selected.canceled || !selected.filePath) return;
+
+  let archivePath = selected.filePath;
+  if (!archivePath.toLowerCase().endsWith(".tar.gz")) archivePath += ".tar.gz";
+  const checksumPath = `${archivePath}.sha256`;
+  let serverStopped = false;
+
+  try {
+    await stopLocalServer();
+    serverStopped = true;
+
+    validateDatabaseFiles(path.join(appDataPath, "db"));
+    const directories = DATA_DIRECTORIES
+      .filter((name) => fs.existsSync(path.join(appDataPath, name)));
+    if (!directories.includes("db")) {
+      throw new Error("Databasmappen saknas. Ingen backup har skapats.");
+    }
+
+    await tar.c({ gzip: true, file: archivePath, cwd: appDataPath }, directories);
+    await tar.t({ file: archivePath, strict: true });
+
+    const checksum = sha256File(archivePath);
+    fs.writeFileSync(
+      checksumPath,
+      `${checksum}  ${path.basename(archivePath)}\\n`,
+      { flag: "wx" }
+    );
+  } finally {
+    if (serverStopped) {
+      const { origin } = await startLocalServer();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        await mainWindow.loadURL(origin);
+      }
+    }
+  }
+
+  await dialog.showMessageBox(mainWindow, {
+    type: "info",
+    title: "Backup klar",
+    message: "Pulstavlans backup har skapats och verifierats.",
+    detail: `Backupfil: ${archivePath}\\nKontrollsumma: ${checksumPath}`,
+    buttons: ["OK"],
+    noLink: true,
+  });
+}
+
 async function importDatabaseBackup() {
   const selected = await dialog.showOpenDialog(mainWindow, {
     title: "Välj Pulstavla-backup",
