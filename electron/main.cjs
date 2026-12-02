@@ -21,6 +21,15 @@ let mobileCertificatePath;
 let networkAccessEnabled = false;
 let configuredServerPort = null;
 let serverStartupLogPath;
+let backupSchedule = {
+  enabled: false,
+  directory: "",
+  lastBackupAt: null,
+  lastBackupPath: null,
+  lastBackupError: null,
+};
+let backupScheduleTimer = null;
+let automaticBackupRunning = false;
 
 function writeServerStartupLog(message) {
   if (!serverStartupLogPath) return;
@@ -138,6 +147,54 @@ function saveNetworkAccessSetting(enabled) {
   const settingPath = path.join(app.getPath("userData"), "network-access.json");
   fs.writeFileSync(settingPath, JSON.stringify({ enabled }), { mode: 0o600 });
   networkAccessEnabled = enabled;
+}
+
+function loadBackupScheduleSetting() {
+  const settingPath = path.join(app.getPath("userData"), "backup-schedule.json");
+  try {
+    const parsed = JSON.parse(fs.readFileSync(settingPath, "utf8"));
+    backupSchedule = {
+      enabled: parsed.enabled === true,
+      directory: typeof parsed.directory === "string" ? parsed.directory.trim() : "",
+      lastBackupAt: typeof parsed.lastBackupAt === "string" ? parsed.lastBackupAt : null,
+      lastBackupPath: typeof parsed.lastBackupPath === "string" ? parsed.lastBackupPath : null,
+      lastBackupError: typeof parsed.lastBackupError === "string" ? parsed.lastBackupError : null,
+    };
+  } catch (error) {
+    if (error.code !== "ENOENT") console.error("Kunde inte läsa backupinställningen:", error);
+  }
+}
+
+function saveBackupScheduleSetting() {
+  const settingPath = path.join(app.getPath("userData"), "backup-schedule.json");
+  fs.writeFileSync(settingPath, JSON.stringify(backupSchedule, null, 2), { mode: 0o600 });
+}
+
+function writeAutomaticBackupLog(message) {
+  try {
+    const logDir = path.join(app.getPath("userData"), "logs");
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.appendFileSync(
+      path.join(logDir, "automatic-backup.log"),
+      `[${new Date().toISOString()}] ${message}\\n`,
+      "utf8"
+    );
+  } catch (error) {
+    console.error("Kunde inte skriva backup-loggen:", error);
+  }
+}
+
+function getNextAutomaticBackupDate(from = new Date()) {
+  const next = new Date(from);
+  next.setHours(3, 0, 0, 0);
+  if (next <= from) next.setDate(next.getDate() + 1);
+  return next;
+}
+
+function formatBackupDate(value) {
+  if (!value) return "Aldrig";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Okänt" : date.toLocaleString("sv-SE");
 }
 
 function ensureTlsCertificates(addresses) {
@@ -483,6 +540,173 @@ async function exportDatabaseBackup() {
   });
 }
 
+async function performAutomaticBackup() {
+  if (automaticBackupRunning) return;
+  automaticBackupRunning = true;
+  const startedAt = new Date();
+  const stamp = startedAt.toISOString().replace(/[:.]/g, "-");
+  const backupDirectory = backupSchedule.directory;
+  let serverStopped = false;
+
+  try {
+    if (!backupDirectory) throw new Error("Ingen backupmapp har valts.");
+    writeAutomaticBackupLog(`Startar schemalagd backup till: ${backupDirectory}`);
+
+    await stopLocalServer();
+    serverStopped = true;
+
+    const dbPath = path.join(appDataPath, "db");
+    validateDatabaseFiles(dbPath);
+    const directories = DATA_DIRECTORIES.filter((name) =>
+      fs.existsSync(path.join(appDataPath, name))
+    );
+    if (!directories.includes("db")) {
+      throw new Error("Databasmappen saknas. Ingen backup har skapats.");
+    }
+
+    // Skapa målmappen först när backupen körs. En frånkopplad nätverksenhet
+    // ger därmed ett tydligt fel utan att påverka befintliga backupfiler.
+    fs.mkdirSync(backupDirectory, { recursive: true });
+    const archivePath = path.join(backupDirectory, `pulstavla-backup-${stamp}.tar.gz`);
+    await tar.c({ gzip: true, file: archivePath, cwd: appDataPath }, directories);
+    await tar.t({ file: archivePath, strict: true });
+
+    const checksumPath = `${archivePath}.sha256`;
+    const checksum = sha256File(archivePath);
+    fs.writeFileSync(checksumPath, `${checksum}  ${path.basename(archivePath)}\\n`);
+
+    backupSchedule.lastBackupAt = new Date().toISOString();
+    backupSchedule.lastBackupPath = archivePath;
+    backupSchedule.lastBackupError = null;
+    saveBackupScheduleSetting();
+    writeAutomaticBackupLog(`Backup klar och verifierad: ${archivePath}`);
+  } catch (error) {
+    backupSchedule.lastBackupError = error.message;
+    saveBackupScheduleSetting();
+    writeAutomaticBackupLog(`BACKUPFEL: ${error.stack || error.message}`);
+    throw error;
+  } finally {
+    try {
+      if (serverStopped) {
+        const { origin } = await startLocalServer();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          await mainWindow.loadURL(origin);
+        }
+        writeAutomaticBackupLog("Pulstavlans lokala server har startats igen.");
+      }
+    } catch (restartError) {
+      writeAutomaticBackupLog(`ALLVARLIGT FEL – servern kunde inte startas igen: ${restartError.stack || restartError.message}`);
+      dialog.showErrorBox(
+        "Pulstavlan kunde inte starta igen efter backup",
+        `${restartError.message}\\n\\nServerlogg: ${serverStartupLogPath || "saknas"}`
+      );
+      app.quit();
+    } finally {
+      automaticBackupRunning = false;
+    }
+  }
+}
+
+function scheduleNextAutomaticBackup() {
+  if (backupScheduleTimer) {
+    clearTimeout(backupScheduleTimer);
+    backupScheduleTimer = null;
+  }
+  if (!backupSchedule.enabled || !backupSchedule.directory || shutdownRequested) return;
+
+  const nextRun = getNextAutomaticBackupDate();
+  const delay = Math.max(1000, nextRun.getTime() - Date.now());
+  backupScheduleTimer = setTimeout(async () => {
+    backupScheduleTimer = null;
+    try {
+      await performAutomaticBackup();
+    } catch {
+      // Felet sparas i status och logg. Nästa försök sker nästa dag kl. 03.00.
+    } finally {
+      scheduleNextAutomaticBackup();
+    }
+  }, delay);
+}
+
+async function setAutomaticBackupEnabled(enabled) {
+  if (enabled && !backupSchedule.directory) {
+    const selected = await dialog.showOpenDialog(mainWindow, {
+      title: "Välj mapp för automatiska säkerhetskopior",
+      properties: ["openDirectory", "createDirectory"],
+    });
+    if (selected.canceled || !selected.filePaths.length) {
+      backupSchedule.enabled = false;
+      installApplicationMenu();
+      return;
+    }
+    backupSchedule.directory = selected.filePaths[0];
+  }
+
+  backupSchedule.enabled = enabled;
+  backupSchedule.lastBackupError = null;
+  saveBackupScheduleSetting();
+  scheduleNextAutomaticBackup();
+  installApplicationMenu();
+
+  await dialog.showMessageBox(mainWindow, {
+    type: "info",
+    title: enabled ? "Automatisk backup aktiverad" : "Automatisk backup inaktiverad",
+    message: enabled
+      ? "Pulstavlan skapar nu en backup varje dag kl. 03.00."
+      : "Schemalagd backup är avstängd.",
+    detail: enabled
+      ? `Backupmapp: ${backupSchedule.directory}\\nNästa backup: ${formatBackupDate(getNextAutomaticBackupDate())}\\n\\nMappen måste vara tillgänglig när backupen körs.`
+      : "Befintliga backupfiler påverkas inte.",
+    buttons: ["OK"],
+    noLink: true,
+  });
+}
+
+async function chooseAutomaticBackupDirectory() {
+  const selected = await dialog.showOpenDialog(mainWindow, {
+    title: "Välj mapp för automatiska säkerhetskopior",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (selected.canceled || !selected.filePaths.length) return;
+
+  backupSchedule.directory = selected.filePaths[0];
+  saveBackupScheduleSetting();
+  scheduleNextAutomaticBackup();
+  installApplicationMenu();
+  await dialog.showMessageBox(mainWindow, {
+    type: "info",
+    title: "Backupmapp sparad",
+    message: "Mappen för automatiska säkerhetskopior har uppdaterats.",
+    detail: backupSchedule.directory,
+    buttons: ["OK"],
+    noLink: true,
+  });
+}
+
+async function showAutomaticBackupStatus() {
+  const nextRun = backupSchedule.enabled && backupSchedule.directory
+    ? formatBackupDate(getNextAutomaticBackupDate())
+    : "Inte schemalagd";
+  const detail = [
+    `Status: ${backupSchedule.enabled ? "Aktiverad" : "Inaktiverad"}`,
+    `Tidpunkt: Varje dag kl. 03.00 (Windows lokal tid)`,
+    `Backupmapp: ${backupSchedule.directory || "Inte vald"}`,
+    `Nästa backup: ${nextRun}`,
+    `Senaste lyckade backup: ${formatBackupDate(backupSchedule.lastBackupAt)}`,
+    `Senaste backupfil: ${backupSchedule.lastBackupPath || "Ingen"}`,
+    `Senaste fel: ${backupSchedule.lastBackupError || "Inget"}`,
+    `Logg: ${path.join(app.getPath("userData"), "logs", "automatic-backup.log")}`,
+  ].join("\\n");
+  await dialog.showMessageBox(mainWindow, {
+    type: backupSchedule.lastBackupError ? "warning" : "info",
+    title: "Status för automatisk backup",
+    message: backupSchedule.enabled ? "Daglig backup är aktiverad." : "Daglig backup är inaktiverad.",
+    detail,
+    buttons: ["OK"],
+    noLink: true,
+  });
+}
+
 async function importDatabaseBackup() {
   const selected = await dialog.showOpenDialog(mainWindow, {
     title: "Välj Pulstavla-backup",
@@ -722,6 +946,26 @@ function installApplicationMenu() {
             dialog.showErrorBox("Backupen misslyckades", error.message);
           }),
         },
+        {
+          label: "Automatisk backup kl. 03.00",
+          type: "checkbox",
+          checked: backupSchedule.enabled,
+          click: (item) => setAutomaticBackupEnabled(item.checked).catch((error) => {
+            dialog.showErrorBox("Kunde inte ändra backupschemat", error.message);
+          }),
+        },
+        {
+          label: "Välj backupmapp…",
+          click: () => chooseAutomaticBackupDirectory().catch((error) => {
+            dialog.showErrorBox("Kunde inte välja backupmapp", error.message);
+          }),
+        },
+        {
+          label: "Visa backupstatus",
+          click: () => showAutomaticBackupStatus().catch((error) => {
+            dialog.showErrorBox("Kunde inte visa backupstatus", error.message);
+          }),
+        },
         { type: "separator" },
         {
           label: "Importera backup…",
@@ -836,10 +1080,12 @@ app.on("certificate-error", (event, webContents, url, error, certificate, callba
 app.whenReady().then(async () => {
   loadNetworkAccessSetting();
   loadServerPortSetting();
+  loadBackupScheduleSetting();
   installApplicationMenu();
   try {
     const { origin, firstRun, initialPassword } = await startLocalServer();
     createWindow(origin);
+    scheduleNextAutomaticBackup();
 
     if (firstRun) {
       const result = await dialog.showMessageBox({
@@ -877,6 +1123,10 @@ app.whenReady().then(async () => {
 
 app.on("before-quit", () => {
   shutdownRequested = true;
+  if (backupScheduleTimer) {
+    clearTimeout(backupScheduleTimer);
+    backupScheduleTimer = null;
+  }
   if (serverProcess && serverProcess.exitCode === null) {
     serverProcess.kill();
   }
