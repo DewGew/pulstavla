@@ -619,7 +619,7 @@ export default function Matprotokoll() {
     addPDFHeader(doc, "Mätprotokoll", settings);
 
     doc.setFontSize(8);
-    doc.text(`Protokollnummer: ${formForPdf.protokollnummer}`, 15, 22);
+    doc.text(`Protokollnummer: ${formForPdf.protokollnummer}`, 15, 27);
     doc.text(`Dokument: Mätprotokoll`, pageWidth - 15, 22, { align: "right" });
     doc.text(`Rev: ${formForPdf.revision || "5"}`, pageWidth - 15, 27, { align: "right" });
 
