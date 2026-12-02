@@ -101,8 +101,9 @@ const T = {
     colSenast: "Senast sparad",
     colUpprattad: "Upprättad av",
     colStatus: "Status",
-    draftStatus: "Utkast (Ej sparad som PDF)",
-    archivedStatus: "Arkiverad (Sparad som PDF)",
+    draftStatus: "Utkast",
+    legacyPdfStatus: "PDF finns – ej arkiverad",
+    archivedStatus: "Arkiverad",
     open: "Öppna",
     sure: "Säker?",
     yes: "Ja",
@@ -178,8 +179,9 @@ const T = {
     colSenast: "Last saved",
     colUpprattad: "Prepared by",
     colStatus: "Status",
-    draftStatus: "Draft (Not saved as PDF)",
-    archivedStatus: "Archived (Saved as PDF)",
+    draftStatus: "Draft",
+    legacyPdfStatus: "PDF exists – not archived",
+    archivedStatus: "Archived",
     open: "Open",
     sure: "Sure?",
     yes: "Yes",
@@ -1400,7 +1402,7 @@ export default function Matprotokoll() {
                       {doc.updatedBy ? ` (${doc.updatedBy})` : ""}
                     </td>
                     <td style={{ padding: "6px" }}>{doc.form?.upprattadAv || "-"}</td>
-                    <td style={{ padding: "6px" }}>{doc.pdfSaved && doc.qualityRecordId ? t.archivedStatus : t.draftStatus}</td>
+                    <td style={{ padding: "6px" }}>{doc.pdfSaved && doc.qualityRecordId ? t.archivedStatus : doc.pdfSaved ? t.legacyPdfStatus : t.draftStatus}</td>
                     <td style={{ padding: "6px" }}>
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                         <button className="btn-primary" onClick={() => openSaved(doc.matprotokollId)}>
