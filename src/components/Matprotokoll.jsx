@@ -63,7 +63,7 @@ const T = {
     kundPlaceholder: "Ange kundnamn",
     operation: "Operation",
     operationPlaceholder: "Välj eller skriv operation...",
-    upprattadAv: "Upprättat av",
+    upprattadAv: "Mätning utförd av",
     mattAv: "Mätning utförd av",
     valjAnvandare: "Välj användare…",
     datum: "Datum",
@@ -85,7 +85,7 @@ const T = {
     newReport: "🆕 Nytt protokoll",
     saveDraft: "💾 Spara utkast",
     saving: "Sparar…",
-    savePdf: "📄 Spara som PDF",
+    savePdf: "👁 Förhandsgranska PDF",
     filterPlaceholder: "🔍 Filtrera på ordernr, artikelnr, protokollnummer eller benämning…",
     sortBy: "Sortera på:",
     sortAsc: "↑ Stigande",
@@ -98,8 +98,12 @@ const T = {
     colBenamning: "Benämning",
     colKund: "Kund",
     colSenast: "Senast sparad",
-    colUpprattad: "Upprättad av",
-    colPdf: "Utskriven/Sparad som PDF",
+    colUpprattad: "Mätning utförd av",
+    colProtocol: "Protokollnummer",
+    colStatus: "Status",
+    draftStatus: "Utkast",
+    legacyPdfStatus: "PDF finns – ej arkiverad",
+    archivedStatus: "Arkiverad",
     open: "Öppna",
     sure: "Säker?",
     yes: "Ja",
@@ -137,7 +141,7 @@ const T = {
     kundPlaceholder: "Enter customer name",
     operation: "Operation",
     operationPlaceholder: "Select or type operation...",
-    upprattadAv: "Prepared by",
+    upprattadAv: "Measurement performed by",
     mattAv: "Measurement performed by",
     valjAnvandare: "Select user…",
     datum: "Date",
@@ -159,7 +163,7 @@ const T = {
     newReport: "🆕 New report",
     saveDraft: "💾 Save draft",
     saving: "Saving…",
-    savePdf: "📄 Save as PDF",
+    savePdf: "👁 Preview PDF",
     filterPlaceholder: "🔍 Filter by order no., article no., protocol no. or description…",
     sortBy: "Sort by:",
     sortAsc: "↑ Ascending",
@@ -172,8 +176,12 @@ const T = {
     colBenamning: "Description",
     colKund: "Customer",
     colSenast: "Last saved",
-    colUpprattad: "Prepared by",
-    colPdf: "Printed/Saved as PDF",
+    colUpprattad: "Measurement performed by",
+    colProtocol: "Protocol number",
+    colStatus: "Status",
+    draftStatus: "Draft",
+    legacyPdfStatus: "PDF exists – not archived",
+    archivedStatus: "Archived",
     open: "Open",
     sure: "Sure?",
     yes: "Yes",
@@ -466,8 +474,8 @@ export default function Matprotokoll() {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [openFilter, setOpenFilter] = useState("");
-  const [openSortBy, setOpenSortBy] = useState("ordernr"); // ordernr | artikelnummer | protokollnummer | benamning | datum
-  const [openSortDir, setOpenSortDir] = useState("asc");   // "asc" | "desc"
+  const [openSortBy, setOpenSortBy] = useState("datum"); // ordernr | artikelnummer | protokollnummer | benamning | datum
+  const [openSortDir, setOpenSortDir] = useState("desc");  // "asc" | "desc"
   const [openDateFrom, setOpenDateFrom] = useState("");    // "YYYY-MM-DD" eller ""
   const [openDateTo, setOpenDateTo] = useState("");        // "YYYY-MM-DD" eller ""
 
@@ -1512,7 +1520,7 @@ export default function Matprotokoll() {
               <thead>
                 <tr>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colOrderArt}</th>
-                  <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>Protokollnummer</th>
+                  <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colProtocol}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colBenamning}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colKund}</th>
                   <th style={{ color: "var(--header-text)", textAlign: "left", padding: "6px" }}>{t.colSenast}</th>
@@ -1543,7 +1551,7 @@ export default function Matprotokoll() {
                       {doc.updatedBy ? ` (${doc.updatedBy})` : ""}
                     </td>
                     <td style={{ padding: "6px" }}>{doc.form?.upprattadAv || "-"}</td>
-                    <td style={{ padding: "6px" }}>{doc.qualityRecordId ? (lang === "sv" ? "Arkiverat" : "Archived") : (lang === "sv" ? "Utkast" : "Draft")}</td>
+                    <td style={{ padding: "6px" }}>{doc.pdfSaved && doc.qualityRecordId ? t.archivedStatus : doc.pdfSaved ? t.legacyPdfStatus : t.draftStatus}</td>
                     <td style={{ padding: "6px" }}>
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                         <button className="btn-primary" onClick={() => openSaved(doc.matprotokollId)}>
