@@ -22,6 +22,8 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    env:
+      GYP_MSVS_VERSION: "2022"
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -40,8 +42,6 @@ jobs:
           arch: x64
 
       - name: Install dependencies from lockfile
-        env:
-          GYP_MSVS_VERSION: "2022"
         run: npm ci --no-audit --no-fund
 
       - name: Check Electron main-process syntax
