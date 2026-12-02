@@ -197,6 +197,48 @@ function formatBackupDate(value) {
   return Number.isNaN(date.getTime()) ? "Okänt" : date.toLocaleString("sv-SE");
 }
 
+function removeExpiredAutomaticBackups(directory, now = Date.now()) {
+  const retentionMs = 60 * 24 * 60 * 60 * 1000;
+  const cutoff = now - retentionMs;
+  const pattern = /^pulstavla-auto-backup-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z)\\.tar\\.gz$/;
+  let removed = 0;
+
+  try {
+    for (const name of fs.readdirSync(directory)) {
+      const match = name.match(pattern);
+      if (!match) continue;
+
+      const timestamp = new Date(match[1].replace(
+        /T(\\d{2})-(\\d{2})-(\\d{2})-(\\d{3})Z$/,
+        "T$1:$2:$3.$4Z"
+      )).getTime();
+      if (!Number.isFinite(timestamp) || timestamp >= cutoff) continue;
+
+      const archivePath = path.join(directory, name);
+      const archiveStat = fs.lstatSync(archivePath);
+      if (!archiveStat.isFile() || archiveStat.isSymbolicLink()) continue;
+
+      fs.unlinkSync(archivePath);
+      const checksumPath = `${archivePath}.sha256`;
+      try {
+        const checksumStat = fs.lstatSync(checksumPath);
+        if (checksumStat.isFile() && !checksumStat.isSymbolicLink()) {
+          fs.unlinkSync(checksumPath);
+        }
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+
+      removed += 1;
+      writeAutomaticBackupLog(`Tog bort automatisk backup äldre än 60 dagar: ${archivePath}`);
+    }
+  } catch (error) {
+    writeAutomaticBackupLog(`VARNING – kunde inte rensa utgångna automatiska backuper: ${error.stack || error.message}`);
+  }
+
+  return removed;
+}
+
 function ensureTlsCertificates(addresses) {
   const dir = path.join(app.getPath("userData"), "certificates");
   fs.mkdirSync(dir, { recursive: true });
@@ -581,7 +623,7 @@ async function performAutomaticBackup() {
     // Skapa målmappen först när backupen körs. En frånkopplad nätverksenhet
     // ger därmed ett tydligt fel utan att påverka befintliga backupfiler.
     fs.mkdirSync(backupDirectory, { recursive: true });
-    archivePath = path.join(backupDirectory, `pulstavla-backup-${stamp}.tar.gz`);
+    archivePath = path.join(backupDirectory, `pulstavla-auto-backup-${stamp}.tar.gz`);
     await tar.c({ gzip: true, file: archivePath, cwd: appDataPath }, directories);
     await tar.t({ file: archivePath, strict: true });
 
@@ -593,7 +635,8 @@ async function performAutomaticBackup() {
     backupSchedule.lastBackupPath = archivePath;
     backupSchedule.lastBackupError = null;
     saveBackupScheduleSetting();
-    writeAutomaticBackupLog(`Backup klar och verifierad: ${archivePath}`);
+    const removedBackups = removeExpiredAutomaticBackups(backupDirectory);
+    writeAutomaticBackupLog(`Backup klar och verifierad: ${archivePath}. Rensade ${removedBackups} automatiska backup(er) äldre än 60 dagar.`);
   } catch (error) {
     if (archivePath) {
       try { fs.rmSync(archivePath, { force: true }); } catch {}
@@ -708,6 +751,7 @@ async function showAutomaticBackupStatus() {
   const detail = [
     `Status: ${backupSchedule.enabled ? "Aktiverad" : "Inaktiverad"}`,
     `Tidpunkt: Varje dag kl. 03.00 (Windows lokal tid)`,
+    "Lagringstid: 60 dagar (äldre automatiska backuper rensas efter en lyckad backup)",
     `Backupmapp: ${backupSchedule.directory || "Inte vald"}`,
     `Nästa backup: ${nextRun}`,
     `Senaste lyckade backup: ${formatBackupDate(backupSchedule.lastBackupAt)}`,
