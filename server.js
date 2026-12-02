@@ -152,7 +152,9 @@ app.use(express.json());
 
 // Den publika logotypen exponeras separat; dokumenten i docs är privata.
 app.get("/brand-logo", (req, res) => {
-  res.sendFile(path.join(__dirname, "docs", "logo.png"), (err) => {
+  // Dokument och logotyp ligger i programmets dataområde i Electron,
+  // inte i den paketerade applikationsmappen.
+  res.sendFile(path.join(DATA_DIR, "docs", "logo.png"), (err) => {
     if (err && !res.headersSent) res.sendStatus(404);
   });
 });
@@ -809,7 +811,7 @@ async function refreshLunchCache() {
     const src = $(el).attr("src") || $(el).attr("data-src");
     // Extension is intentionally flexible — Smakrikt doesn't always upload
     // the menu as .webp, some weeks it's .jpg/.jpeg/.png instead.
-    if (src && /Smakrikt-lunch-v\d+-\d+\.(webp|jpg|jpeg|png)/i.test(src)) {
+    if (src && /Smakrikt-lunch-v\d+(?:_\d+)?-\d{4}\.(webp|jpg|jpeg|png)/i.test(src)) {
       imageUrl = src;
     }
   });
@@ -3097,6 +3099,9 @@ app.get("/matprotokoll", requireAuth, (req, res) => {
         ? docs
         : docs.filter((doc) =>
             doc.updatedById === req.user.id ||
+            doc.createdById === req.user.id ||
+            doc.updatedBy === req.user.name ||
+            doc.form?.upprattadAv === req.user.name ||
             (!doc.updatedById && doc.updatedBy === (req.user.name || req.user.username))
           );
       res.json(visibleDocs);
@@ -3114,6 +3119,9 @@ app.get("/matprotokoll/:matprotokollId", requireAuth, (req, res) => {
     const isOwnDraft =
       doc.pdfSaved === false &&
       (doc.updatedById === req.user.id ||
+        doc.createdById === req.user.id ||
+        doc.updatedBy === req.user.name ||
+        doc.form?.upprattadAv === req.user.name ||
         (!doc.updatedById && doc.updatedBy === (req.user.name || req.user.username)));
     if (isAdmin || isOwnDraft) return res.json(doc);
 
@@ -3156,6 +3164,7 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
       measurements,
       updatedBy,
       updatedById: req.user.id,
+      createdById: existing?.createdById || req.user.id,
       updatedAt: Date.now(),
       createdAt: existing?.createdAt || Date.now(),
       // Om "pdfSaved" inte skickas med (t.ex. äldre frontend) bevaras det
