@@ -544,10 +544,18 @@ app.get("/mcp/access", requireAuth, requireAdmin, (req, res) => {
       if (usersErr) return res.status(500).json({ error: "Kunde inte läsa användare." });
       const allowedIds = Array.isArray(setting?.value) ? setting.value : [];
       res.set("Cache-Control", "no-store");
-      res.json({
-        userIds: allowedIds,
-        users: users.map(({ _id, username, name, role }) => ({ _id, username, name, role })),
-      });
+      mcpOAuth.getConnectionStatus(users.map((user) => user._id))
+        .then((connectionStatus) => {
+          res.json({
+            userIds: allowedIds,
+            connectionStatus,
+            users: users.map(({ _id, username, name, role }) => ({ _id, username, name, role })),
+          });
+        })
+        .catch((statusErr) => {
+          console.error("Kunde inte läsa MCP-anslutningsstatus:", statusErr);
+          res.status(500).json({ error: "Kunde inte läsa MCP-anslutningsstatus." });
+        });
     });
   });
 });
