@@ -119,6 +119,42 @@ export function registerMcpServer(app, { oauth, docsDir, matprotokollDB, measuri
       );
 
       server.registerTool(
+        "list_activities",
+        {
+          description: "Lista aktiviteter i Pulstavlan, sorterade med fästa aktiviteter först och därefter nyaste först.",
+          inputSchema: z.object({}),
+        },
+        async () => {
+          const activities = await new Promise((resolve, reject) => {
+            activitiesDB.find({})
+              .sort({ sticky: -1, createdAt: -1 })
+              .exec((err, docs) => {
+                if (err) reject(err);
+                else resolve(docs || []);
+              });
+          });
+          return textResult(activities);
+        },
+      );
+
+      server.registerTool(
+        "get_activities",
+        {
+          description: "Hämta en enskild aktivitet från Pulstavlan via aktivitetens ID.",
+          inputSchema: z.object({
+            activityId: z.string().trim().min(1).max(200),
+          }),
+        },
+        async ({ activityId }) => {
+          const activity = await findOne(activitiesDB, { _id: activityId });
+          if (!activity) {
+            return { content: [{ type: "text", text: "Aktiviteten hittades inte." }], isError: true };
+          }
+          return textResult(activity);
+        },
+      );
+
+      server.registerTool(
         "list_measuring_tools",
         {
           description: "Lista mätverktyg i Pulstavlan med aktuell status och kontrollinformation. Historik över lån och kontroller inkluderas inte.",
