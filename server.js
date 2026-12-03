@@ -2077,7 +2077,7 @@ app.post("/login", loginRateLimit, (req, res) => {
   });
 });
 
-// MCP använder ett separat OAuth-tokenlager och Pulstavlans befintliga användar- och behörighetsdata.\nconst mcpOAuth = registerMcpOAuth(app, { usersDB, settingsDB, dbDir: DB_DIR, bcrypt });\n\napp.post("/logout", requireAuth, (req, res) => {
+// MCP använder ett separat OAuth-tokenlager och Pulstavlans befintliga användar- och behörighetsdata.\nregisterMcpOAuth(app, { usersDB, settingsDB, dbDir: DB_DIR, bcrypt });\n\napp.post("/logout", requireAuth, (req, res) => {
   const username = req.user.username;
 
   // Öka tokenVersion: alla JWT för användaren blir ogiltiga omedelbart.
