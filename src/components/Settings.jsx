@@ -38,6 +38,7 @@ export default function Settings() {
 	const [selectedGroup, setSelectedGroup] = useState("");
 	const [mcpUsers, setMcpUsers] = useState([]);
 	const [mcpAllowedUsers, setMcpAllowedUsers] = useState([]);
+	const [mcpConnectionStatus, setMcpConnectionStatus] = useState({});
 	const [mcpLoading, setMcpLoading] = useState(false);
 	const [mcpSaving, setMcpSaving] = useState(false);
 
@@ -103,6 +104,7 @@ export default function Settings() {
       .then((data) => {
         setMcpUsers(Array.isArray(data.users) ? data.users : []);
         setMcpAllowedUsers(Array.isArray(data.userIds) ? data.userIds : []);
+        setMcpConnectionStatus(data.connectionStatus || {});
       })
       .catch((err) => {
         console.error("Kunde inte hämta MCP-behörigheter:", err);
@@ -783,6 +785,9 @@ export default function Settings() {
 										<strong>{user.name || user.username}</strong>
 										<small style={{ display: "block", opacity: 0.7 }}>
 											{user.username} · {user.role}
+											<span style={{ marginLeft: 8, color: mcpConnectionStatus[user._id] ? "#15803d" : "#64748b", fontWeight: 600 }}>
+												{mcpConnectionStatus[user._id] ? "● Aktiv koppling" : "○ Ingen aktiv koppling"}
+											</span>
 										</small>
 									</span>
 								</label>
