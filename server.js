@@ -1201,6 +1201,10 @@ const structuredWidgetsDB = new Datastore({
 });
 structuredWidgetsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 240000);
 
+/* ---------------- CHECKLIST DATABASE ---------------- */
+const checklistDB = new Datastore({ filename: path.join(DB_DIR, "checklist.db"), autoload: true });
+checklistDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 270000);
+
 /* ---------------- MÄTPROTOKOLL DATABASE ---------------- */
 // Sparade mätprotokoll (Matprotokoll.jsx). Nya protokoll får unika ID:n
 // så flera protokoll kan finnas för samma order och artikel. Äldre poster
@@ -2764,9 +2768,7 @@ app.post("/activities/upload", requireAuth, requireEditor, upload.single("image"
   });
 });
 
-/* ---------------- CHECKLIST DATABASE ---------------- */
-const checklistDB = new Datastore({ filename: path.join(DB_DIR, "checklist.db"), autoload: true });
-checklistDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 270000);
+
 
 /* ---------------- CHECKLIST ENDPOINTS ---------------- */
 // Hämta topp-lista med maskiner som checkat för en viss vecka
