@@ -172,6 +172,7 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
   });
 
   app.get("/oauth/authorize", async (req, res) => {
+    console.info("[MCP OAuth] authorize:start");
     try {
       const clientId = String(req.query.client_id || "");
       const redirectUri = String(req.query.redirect_uri || "");
@@ -210,6 +211,7 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
         userId: null,
       };
       await new Promise((resolve, reject) => authDb.insert(transaction, (err) => err ? reject(err) : resolve()));
+      console.info("[MCP OAuth] authorize:transaction-created", { expiresInSeconds: 600 });
       authDb.remove({ kind: "authorization_request", expiresAt: { $lte: Date.now() } }, { multi: true }, () => {});
 
       const body = `<p>Logga in med ditt personliga Pulstavla-konto för att fortsätta till <strong>${escapeHtml(transaction.clientName)}</strong>.</p>
@@ -228,11 +230,13 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
   });
 
   app.post("/oauth/login", express.urlencoded({ extended: false, limit: "8kb" }), async (req, res) => {
+    console.info("[MCP OAuth] login:start", { hasTransactionId: Boolean(req.body?.transactionId) });
     try {
       const transactionId = String(req.body?.transactionId || "");
       const transaction = await findOne(authDb, {
         kind: "authorization_request", transactionId, expiresAt: { $gt: Date.now() },
       });
+      console.info("[MCP OAuth] login:transaction-lookup", { found: Boolean(transaction), alreadyAuthenticated: Boolean(transaction?.userId) });
       if (!transaction || transaction.userId) {
         return sendPage(res, "Inloggningen har gått ut", "<p>Starta anslutningen igen från ChatGPT.</p>", 400);
       }
@@ -268,10 +272,11 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
         return sendPage(res, "Åtkomst nekad", "<p>Det här Pulstavla-kontot har inte fått behörighet att ansluta till ChatGPT. Kontakta en administratör.</p>", 403);
       }
 
-      await updateOne(authDb,
+      const linkedCount = await updateOne(authDb,
         { _id: transaction._id, kind: "authorization_request", userId: null, expiresAt: { $gt: Date.now() } },
         { $set: { userId: user._id, userTokenVersion: user.tokenVersion || 0, authenticatedAt: Date.now() } }
       );
+      console.info("[MCP OAuth] login:transaction-linked", { updated: linkedCount === 1 });
 
       const body = `<p><strong>${escapeHtml(user.name || user.username)}</strong>, du är inloggad i Pulstavlan.</p>
 <p><strong>${escapeHtml(transaction.clientName)}</strong> begär åtkomst till dina Pulstavla-uppgifter med behörigheten:</p>
@@ -290,12 +295,14 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
   });
 
   app.post("/oauth/consent", express.urlencoded({ extended: false, limit: "4kb" }), async (req, res) => {
+    console.info("[MCP OAuth] consent:start", { hasTransactionId: Boolean(req.body?.transactionId), decision: req.body?.decision === "approve" ? "approve" : req.body?.decision === "deny" ? "deny" : "other" });
     try {
       const transactionId = String(req.body?.transactionId || "");
       const decision = String(req.body?.decision || "");
       const transaction = await findOne(authDb, {
         kind: "authorization_request", transactionId, completedAt: null, expiresAt: { $gt: Date.now() },
       });
+      console.info("[MCP OAuth] consent:transaction-lookup", { found: Boolean(transaction), hasUser: Boolean(transaction?.userId) });
       if (!transaction || !transaction.userId) {
         return sendPage(res, "Begäran har gått ut", "<p>Starta anslutningen igen från ChatGPT.</p>", 400);
       }
@@ -311,6 +318,7 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
       const claimedTransaction = await updateOne(authDb, {
         _id: transaction._id, completedAt: null, expiresAt: { $gt: Date.now() },
       }, { $set: { completedAt: Date.now() } });
+      console.info("[MCP OAuth] consent:transaction-claimed", { updated: claimedTransaction === 1 });
       if (!claimedTransaction) {
         return sendPage(res, "Begäran har redan hanterats", "<p>Starta anslutningen igen från ChatGPT.</p>", 409);
       }
@@ -331,6 +339,7 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
         usedAt: null,
       }, (err) => err ? reject(err) : resolve()));
 
+      console.info("[MCP OAuth] consent:authorization-code-created");
       const target = new URL(transaction.redirectUri);
       target.searchParams.set("code", code);
       target.searchParams.set("state", transaction.state);
@@ -343,6 +352,7 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
   });
 
   app.post("/oauth/token", express.urlencoded({ extended: false, limit: "8kb" }), async (req, res) => {
+    console.info("[MCP OAuth] token:start", { grantType: String(req.body?.grant_type || "missing") });
     res.set({ "Cache-Control": "no-store", Pragma: "no-cache" });
     try {
       const grantType = String(req.body?.grant_type || "");
