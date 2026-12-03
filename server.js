@@ -2105,7 +2105,7 @@ app.post("/login", loginRateLimit, (req, res) => {
 
 // MCP använder ett separat OAuth-tokenlager och Pulstavlans befintliga användar- och behörighetsdata.
 const mcpOAuth = registerMcpOAuth(app, { usersDB, settingsDB, dbDir: DB_DIR, bcrypt });
-registerMcpServer(app, { oauth: mcpOAuth, docsDir, matprotokollDB });
+registerMcpServer(app, { oauth: mcpOAuth, docsDir, matprotokollDB, measuringToolsDB, isMeasuringToolControlOverdue });
 
 app.post("/logout", requireAuth, (req, res) => {
   const username = req.user.username;
