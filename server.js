@@ -145,21 +145,23 @@ const chatGptOrigins = new Set([
   "https://chat.openai.com",
 ]);
 
-app.use(cors({
-  origin(origin, callback) {
-    const isMcpRoute = req.path === "/mcp" || req.path.startsWith("/oauth/");
-    if (
-      !origin ||
-      allowedOrigins.includes(origin) ||
-      (isMcpRoute && chatGptOrigins.has(origin))
-    ) {
-      return callback(null, true);
-    }
-    return callback(new Error("Origin tillåts inte av CORS"));
-  },
-  credentials: true,
-  allowedHeaders: ["Content-Type", "Authorization"],
-}));
+app.use((req, res, next) => {
+  const isMcpRoute = req.path === "/mcp" || req.path.startsWith("/oauth/");
+  cors({
+    origin(origin, callback) {
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        (isMcpRoute && chatGptOrigins.has(origin))
+      ) {
+        return callback(null, true);
+      }
+      return callback(new Error("Origin tillåts inte av CORS"));
+    },
+    credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })(req, res, next);
+});
 app.use(express.json());
 
 // Den publika logotypen exponeras separat; dokumenten i docs är privata.
