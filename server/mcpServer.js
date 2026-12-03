@@ -15,6 +15,13 @@ const findMany = (db, query, projection = {}) => new Promise((resolve, reject) =
   });
 });
 
+const findManySorted = (db, query, sort, projection = {}) => new Promise((resolve, reject) => {
+  db.find(query, projection).sort(sort).exec((err, docs) => {
+    if (err) reject(err);
+    else resolve(docs || []);
+  });
+});
+
 const textResult = (value) => ({
   content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
 });
@@ -38,7 +45,7 @@ const protocolSummary = (doc) => ({
   pdfSaved: Boolean(doc.pdfSaved),
 });
 
-export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, isMeasuringToolControlOverdue }) {
+export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, presenceDB, usersDB, ordersDB, productionOrdersDB, isMeasuringToolControlOverdue }) {
   if (!oauth?.verifyAccessToken || !oauth?.issuer) {
     throw new Error("MCP-servern kräver en giltig OAuth-konfiguration.");
   }
@@ -84,6 +91,92 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
           role: user.role,
         }),
       );
+
+      server.registerTool(
+        "list_resources",
+        {
+          description: "Lista synliga resurser/maskiner från Pulstavlans inställningar med aktuell status och operatör.",
+          inputSchema: z.object({}),
+        },
+        async () => {
+          const [machineSetting, presenceRows] = await Promise.all([
+            findOne(settingsDB, { key: "machines" }),
+            findMany(presenceDB, {}),
+          ]);
+          const presenceByName = new Map(presenceRows.map((entry) => [entry.username, entry]));
+          const machines = Array.isArray(machineSetting?.value?.list) ? machineSetting.value.list : [];
+          return textResult(machines
+            .filter((machine) => machine.visible !== false)
+            .map((machine) => {
+              const state = presenceByName.get(machine.name);
+              return {
+                name: machine.name,
+                number: machine.number || "",
+                group: machine.group || "",
+                status: state?.status || "green",
+                operator: state?.operator || "",
+              };
+            }));
+        },
+      );
+
+      server.registerTool(
+        "list_presence",
+        {
+          description: "Lista användarnas närvaro (närvarande/frånvarande) och inloggningsstatus. Lösenord och andra autentiseringsuppgifter returneras aldrig.",
+          inputSchema: z.object({}),
+        },
+        async () => {
+          const [users, presenceRows] = await Promise.all([
+            findMany(usersDB, {}, { password: 0 }),
+            findMany(presenceDB, {}),
+          ]);
+          const presenceByName = new Map(presenceRows.map((entry) => [entry.username, entry]));
+          return textResult(users.map((entry) => {
+            const state = presenceByName.get(entry.username);
+            return {
+              username: entry.username,
+              name: entry.name || "",
+              role: entry.role || "",
+              present: Boolean(state?.present),
+              online: Boolean(state?.online),
+            };
+          }));
+        },
+      );
+
+      server.registerTool(
+        "list_customer_orders",
+        {
+          description: "Lista kundorder som visas i Pulstavlans ordervy, sorterade efter leveransdatum stigande.",
+          inputSchema: z.object({}),
+        },
+        async () => {
+          const orders = await findManySorted(
+            ordersDB,
+            { Leveransdatum: { $ne: null } },
+            { Leveransdatum: 1 },
+          );
+          return textResult(orders);
+        },
+      );
+
+      server.registerTool(
+        "list_production_orders",
+        {
+          description: "Lista tillverkningsorder som visas i Pulstavlans produktionsvy, sorterade efter leveransdatum stigande. Innehåller bland annat planerad tid per resurs.",
+          inputSchema: z.object({}),
+        },
+        async () => {
+          const orders = await findManySorted(
+            productionOrdersDB,
+            { Leveransdatum: { $ne: null } },
+            { Leveransdatum: 1 },
+          );
+          return textResult(orders);
+        },
+      );
+
 
       server.registerTool(
         "list_documents",
