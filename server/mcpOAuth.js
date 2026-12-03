@@ -209,6 +209,7 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
         createdAt: Date.now(),
         expiresAt: Date.now() + 10 * 60 * 1000,
         userId: null,
+        completedAt: null,
       };
       await new Promise((resolve, reject) => authDb.insert(transaction, (err) => err ? reject(err) : resolve()));
       console.info("[MCP OAuth] authorize:transaction-created", { expiresInSeconds: 600 });
