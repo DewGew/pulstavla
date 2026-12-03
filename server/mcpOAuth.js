@@ -43,8 +43,8 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
   const baseUrl = configuredBase.replace(/\/+$/, "");
   let parsedBase;
   try { parsedBase = new URL(baseUrl); } catch { throw new Error("MCP_PUBLIC_BASE_URL är inte en giltig URL."); }
-  if (parsedBase.protocol !== "https:" || parsedBase.username || parsedBase.password || parsedBase.search || parsedBase.hash) {
-    throw new Error("MCP_PUBLIC_BASE_URL måste vara en ren HTTPS-adress utan användaruppgifter, query eller fragment.");
+  if (parsedBase.protocol !== "https:" || parsedBase.pathname !== "/" || parsedBase.username || parsedBase.password || parsedBase.search || parsedBase.hash) {
+    throw new Error("MCP_PUBLIC_BASE_URL måste vara en HTTPS-origin utan sökväg, användaruppgifter, query eller fragment.");
   }
 
   const issuer = baseUrl;
