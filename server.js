@@ -463,7 +463,7 @@ app.get("/settings", requireAuth, (req, res) => {
     // returnera som objekt istället för array
     const settings = {};
     docs.forEach(s => {
-      if (s.key !== "autoLogin") settings[s.key] = s.value;
+      if (s.key !== "autoLogin" && s.key !== "mcpAllowedUsers") settings[s.key] = s.value;
     });
 
     res.json(settings);
@@ -505,6 +505,49 @@ app.put("/settings/:key", requireAuth, requireAdmin, (req, res) => {
       res.json({ success: true, key, value });
     }
   );
+});
+
+/* ---------------- CHATGPT / MCP ACCESS CONTROL ---------------- */
+
+// Endast administratörer får hantera vilka Pulstavla-konton som får ansluta till MCP.
+// Listan är privat och exponeras inte via den generella /settings-endpointen.
+app.get("/mcp/access", requireAuth, requireAdmin, (req, res) => {
+  settingsDB.findOne({ key: "mcpAllowedUsers" }, (settingsErr, setting) => {
+    if (settingsErr) return res.status(500).json({ error: "Kunde inte läsa MCP-behörigheter." });
+    usersDB.find({}, (usersErr, users) => {
+      if (usersErr) return res.status(500).json({ error: "Kunde inte läsa användare." });
+      const allowedIds = Array.isArray(setting?.value) ? setting.value : [];
+      res.set("Cache-Control", "no-store");
+      res.json({
+        userIds: allowedIds,
+        users: users.map(({ _id, username, name, role }) => ({ _id, username, name, role })),
+      });
+    });
+  });
+});
+
+app.put("/mcp/access", requireAuth, requireAdmin, (req, res) => {
+  const userIds = req.body?.userIds;
+  if (!Array.isArray(userIds) || userIds.some((id) => typeof id !== "string" || !id.trim())) {
+    return res.status(400).json({ error: "userIds måste vara en lista med användar-ID:n." });
+  }
+  const uniqueIds = [...new Set(userIds)];
+  usersDB.find({ _id: { $in: uniqueIds } }, (usersErr, users) => {
+    if (usersErr) return res.status(500).json({ error: "Kunde inte verifiera valda användare." });
+    if (users.length !== uniqueIds.length) {
+      return res.status(400).json({ error: "En eller flera valda användare finns inte längre." });
+    }
+    settingsDB.update(
+      { key: "mcpAllowedUsers" },
+      { $set: { key: "mcpAllowedUsers", value: uniqueIds, updatedAt: Date.now(), updatedBy: req.user.id } },
+      { upsert: true },
+      (updateErr) => {
+        if (updateErr) return res.status(500).json({ error: "Kunde inte spara MCP-behörigheter." });
+        io.emit("settingsUpdated", { key: "mcpAllowedUsers", value: uniqueIds });
+        res.json({ success: true, userIds: uniqueIds });
+      }
+    );
+  });
 });
 
 /* ---------------- GENERELLA MEDDELANDEN / AVISERINGAR ---------------- */
