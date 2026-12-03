@@ -30,7 +30,10 @@
     "xlsx": "^0.18.5",
     "tar": "^7.5.23",
     "html5-qrcode": "^2.3.8",
-    "dunder-proto": "^1.0.1"
+    "dunder-proto": "^1.0.1",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/node": "^2.4.0",
+    "zod": "^4.1.13"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
