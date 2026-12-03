@@ -535,12 +535,11 @@ app.put("/settings/:key", requireAuth, requireAdmin, (req, res) => {
 
 /* ---------------- CHATGPT / MCP SERVER SETTINGS ---------------- */
 
-// MCP är aktivt som standard om inställningen saknas, så befintliga installationer
-// fortsätter fungera efter uppdateringen.
+// MCP är inaktivt som standard om inställningen saknas.
 function getMcpServerEnabled(callback) {
   settingsDB.findOne({ key: "mcpServerEnabled" }, (err, setting) => {
     if (err) return callback(err);
-    callback(null, setting ? setting.value !== false : true);
+    callback(null, setting ? setting.value === true : false);
   });
 }
 
