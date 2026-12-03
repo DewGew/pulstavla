@@ -160,6 +160,12 @@ app.use((req, res, next) => {
       ) {
         return callback(null, true);
       }
+      console.warn("CORS nekad:", {
+        origin,
+        method: req.method,
+        path: req.originalUrl,
+        isMcpRoute,
+      });
       return callback(new Error("Origin tillåts inte av CORS"));
     },
     credentials: true,
