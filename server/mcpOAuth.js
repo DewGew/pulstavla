@@ -513,5 +513,26 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
     };
   }
 
-  return { issuer, resource, verifyAccessToken };
+  async function getConnectionStatus(userIds) {
+    const ids = Array.isArray(userIds) ? userIds : [];
+    const records = await new Promise((resolve, reject) => {
+      authDb.find({
+        kind: "refresh_token",
+        userId: { $in: ids },
+        revokedAt: null,
+        expiresAt: { $gt: Date.now() },
+      }, (err, docs) => err ? reject(err) : resolve(docs || []));
+    });
+    const connectedIds = new Set();
+    for (const record of records) {
+      const user = await findOne(usersDB, { _id: record.userId });
+      if (user && (user.tokenVersion || 0) === (record.userTokenVersion || 0) &&
+          await isAllowed(record.userId)) {
+        connectedIds.add(record.userId);
+      }
+    }
+    return Object.fromEntries(ids.map((id) => [id, connectedIds.has(id)]));
+  }
+
+  return { issuer, resource, verifyAccessToken, getConnectionStatus };
 }
