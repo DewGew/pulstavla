@@ -44,6 +44,7 @@ export default function Settings() {
 	const token = localStorage.getItem("token");
 	const currentUser = JSON.parse(localStorage.getItem("user"));
 	const canEdit = currentUser?.role === "suAdmin";
+	const canManageMcp = ["admin", "suAdmin"].includes(currentUser?.role);
 	const [imageExists, setImageExists] = useState(true);
 	
 	const FRAS_DEFAULT_CHECKLIST = {
@@ -90,7 +91,7 @@ export default function Settings() {
 
 
   useEffect(() => {
-    if (!canEdit) return;
+    if (!canManageMcp) return;
     setMcpLoading(true);
     apiFetch("/mcp/access", {
       headers: { Authorization: `Bearer ${token}` },
@@ -108,7 +109,7 @@ export default function Settings() {
         setMessage("Kunde inte hämta MCP-behörigheter");
       })
       .finally(() => setMcpLoading(false));
-  }, [canEdit, token]);
+  }, [canManageMcp, token]);
 
   async function saveMcpAccess() {
     setMcpSaving(true);
@@ -283,7 +284,7 @@ export default function Settings() {
 					Checklistor
 				</button>
 				
-				{canEdit && (
+				{canManageMcp && (
 					<button
 						className={activeTab === "mcp" ? "active" : ""}
 						onClick={() => setActiveTab("mcp")}
