@@ -244,7 +244,10 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
 
       const ip = req.ip || req.socket.remoteAddress || "unknown";
       const attemptKey = `${ip}:${username.toLowerCase()}`;
-      for (const [key, value] of loginAttempts) { if (value.resetAt <= Date.now()) loginAttempts.delete(key); }\n      const attempts = loginAttempts.get(attemptKey);
+      for (const [key, value] of loginAttempts) {
+        if (value.resetAt <= Date.now()) loginAttempts.delete(key);
+      }
+      const attempts = loginAttempts.get(attemptKey);
       if (attempts && attempts.resetAt > Date.now() && attempts.count >= 8) {
         return sendPage(res, "För många försök", "<p>Vänta 15 minuter och försök igen.</p>", 429);
       }
