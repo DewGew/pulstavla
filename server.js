@@ -146,7 +146,11 @@ const chatGptOrigins = new Set([
 ]);
 
 app.use((req, res, next) => {
-  const isMcpRoute = req.path === "/mcp" || req.path.startsWith("/oauth/");
+  const isMcpRoute =
+    req.path === "/mcp" ||
+    req.path.startsWith("/oauth/") ||
+    req.path === "/.well-known/oauth-protected-resource" ||
+    req.path === "/.well-known/oauth-authorization-server";
   cors({
     origin(origin, callback) {
       if (
