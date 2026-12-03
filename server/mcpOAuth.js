@@ -345,6 +345,28 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
       target.searchParams.set("code", code);
       target.searchParams.set("state", transaction.state);
       target.searchParams.set("iss", issuer);
+
+      // Logga redirectens destination utan att exponera authorization code eller state.
+      const safeRedirectTarget = `${target.origin}${target.pathname}`;
+      console.info("[MCP OAuth] consent:redirect-prepared", {
+        status: 302,
+        destination: safeRedirectTarget,
+        queryParameters: [...target.searchParams.keys()],
+      });
+      res.once("finish", () => {
+        console.info("[MCP OAuth] consent:redirect-finished", {
+          status: res.statusCode,
+          destination: safeRedirectTarget,
+        });
+      });
+      res.once("close", () => {
+        if (!res.writableEnded) {
+          console.warn("[MCP OAuth] consent:redirect-connection-closed", {
+            status: res.statusCode,
+            headersSent: res.headersSent,
+          });
+        }
+      });
       return res.redirect(302, target.href);
     } catch (error) {
       console.error("MCP OAuth consent:", error);
