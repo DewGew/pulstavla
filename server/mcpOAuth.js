@@ -282,7 +282,7 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
       const transactionId = String(req.body?.transactionId || "");
       const decision = String(req.body?.decision || "");
       const transaction = await findOne(authDb, {
-        kind: "authorization_request", transactionId, expiresAt: { $gt: Date.now() },
+        kind: "authorization_request", transactionId, completedAt: null, expiresAt: { $gt: Date.now() },
       });
       if (!transaction || !transaction.userId) {
         return sendPage(res, "Begäran har gått ut", "<p>Starta anslutningen igen från ChatGPT.</p>", 400);
@@ -294,6 +294,13 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
       if (!user || (user.tokenVersion || 0) !== (transaction.userTokenVersion || 0) ||
           !(await isAllowed(transaction.userId))) {
         return sendPage(res, "Åtkomst nekad", "<p>Kontots behörighet har ändrats. Starta om anslutningen.</p>", 403);
+      }
+
+      const claimedTransaction = await updateOne(authDb, {
+        _id: transaction._id, completedAt: null, expiresAt: { $gt: Date.now() },
+      }, { $set: { completedAt: Date.now() } });
+      if (!claimedTransaction) {
+        return sendPage(res, "Begäran har redan hanterats", "<p>Starta anslutningen igen från ChatGPT.</p>", 409);
       }
 
       const code = randomToken();
@@ -312,7 +319,6 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
         usedAt: null,
       }, (err) => err ? reject(err) : resolve()));
 
-      await updateOne(authDb, { _id: transaction._id }, { $set: { completedAt: Date.now() } });
       const target = new URL(transaction.redirectUri);
       target.searchParams.set("code", code);
       target.searchParams.set("state", transaction.state);
@@ -423,9 +429,11 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
   app.post("/oauth/revoke", express.urlencoded({ extended: false, limit: "4kb" }), async (req, res) => {
     try {
       const token = String(req.body?.token || "");
-      if (token) {
+      const clientId = String(req.body?.client_id || "");
+      if (token && clientId) {
+        await getClient(clientId);
         const tokenHash = sha256(token);
-        const record = await findOne(authDb, { tokenHash, kind: { $in: ["access_token", "refresh_token"] } });
+        const record = await findOne(authDb, { tokenHash, clientId, kind: { $in: ["access_token", "refresh_token"] } });
         if (record && !record.revokedAt) {
           await updateOne(authDb, { familyId: record.familyId, kind: { $in: ["access_token", "refresh_token"] } }, { $set: { revokedAt: Date.now() } });
         }
