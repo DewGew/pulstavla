@@ -38,7 +38,7 @@ const protocolSummary = (doc) => ({
   pdfSaved: Boolean(doc.pdfSaved),
 });
 
-export function registerMcpServer(app, { oauth, docsDir, matprotokollDB }) {
+export function registerMcpServer(app, { oauth, docsDir, matprotokollDB, measuringToolsDB, isMeasuringToolControlOverdue }) {
   if (!oauth?.verifyAccessToken || !oauth?.issuer) {
     throw new Error("MCP-servern kräver en giltig OAuth-konfiguration.");
   }
@@ -115,6 +115,35 @@ export function registerMcpServer(app, { oauth, docsDir, matprotokollDB }) {
         async () => {
           const docs = await findMany(matprotokollDB, {}, { measurements: 0 });
           return textResult(docs.filter((doc) => isProtocolVisibleTo(doc, user)).map(protocolSummary));
+        },
+      );
+
+      server.registerTool(
+        "list_measuring_tools",
+        {
+          description: "Lista mätverktyg i Pulstavlan med aktuell status och kontrollinformation. Historik över lån och kontroller inkluderas inte.",
+          inputSchema: z.object({}),
+        },
+        async () => {
+          const tools = await new Promise((resolve, reject) => {
+            measuringToolsDB.find({}).sort({ toolNumber: 1 }).exec((err, docs) => {
+              if (err) reject(err);
+              else resolve(docs || []);
+            });
+          });
+          return textResult(tools.map((tool) => {
+            const {
+              loanHistory,
+              controlHistory,
+              ...safeTool
+            } = tool;
+            const overdue = Boolean(isMeasuringToolControlOverdue?.(tool));
+            return {
+              ...safeTool,
+              controlBlocked: Boolean(tool.controlBlocked || overdue),
+              controlBlockReason: overdue ? "Förfallen kontroll" : (tool.controlBlocked ? "Underkänd kontroll" : ""),
+            };
+          }));
         },
       );
 
