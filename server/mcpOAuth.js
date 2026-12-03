@@ -51,6 +51,14 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
   const resource = `${baseUrl}/mcp`;
   const authDb = new Datastore({ filename: path.join(dbDir, "mcpOAuth.db"), autoload: true });
   authDb.persistence.setAutocompactionInterval(5 * 60 * 1000 + 310000);
+  const removeExpiredOAuthRecords = () => {
+    authDb.remove({ expiresAt: { $lte: Date.now() } }, { multi: true }, (err) => {
+      if (err) console.error("Kunde inte rensa utgångna MCP OAuth-poster:", err);
+    });
+  };
+  removeExpiredOAuthRecords();
+  const oauthCleanupTimer = setInterval(removeExpiredOAuthRecords, 60 * 60 * 1000);
+  oauthCleanupTimer.unref?.();
   const cimdCache = new Map();
   const loginAttempts = new Map();
 
