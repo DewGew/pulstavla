@@ -38,7 +38,7 @@ const protocolSummary = (doc) => ({
   pdfSaved: Boolean(doc.pdfSaved),
 });
 
-export function registerMcpServer(app, { oauth, docsDir, activitiesDB, matprotokollDB, measuringToolsDB, isMeasuringToolControlOverdue }) {
+export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, isMeasuringToolControlOverdue }) {
   if (!oauth?.verifyAccessToken || !oauth?.issuer) {
     throw new Error("MCP-servern kräver en giltig OAuth-konfiguration.");
   }
@@ -151,6 +151,89 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, matprotok
             return { content: [{ type: "text", text: "Aktiviteten hittades inte." }], isError: true };
           }
           return textResult(activity);
+        },
+      );
+
+      server.registerTool(
+        "list_information_widgets",
+        {
+          description: "Lista innehållet i Pulstavlans Information-widgetar, inklusive rubriker och sektioner.",
+          inputSchema: z.object({}),
+        },
+        async () => {
+          const widgets = await findMany(structuredWidgetsDB, {});
+          return textResult(widgets);
+        },
+      );
+
+      server.registerTool(
+        "get_information_widget",
+        {
+          description: "Hämta en Information-widget med allt innehåll via dess widgetId.",
+          inputSchema: z.object({
+            widgetId: z.string().trim().min(1).max(200),
+          }),
+        },
+        async ({ widgetId }) => {
+          const widget = await findOne(structuredWidgetsDB, { widgetId });
+          if (!widget) {
+            return { content: [{ type: "text", text: "Information-widgeten hittades inte." }], isError: true };
+          }
+          return textResult(widget);
+        },
+      );
+
+      server.registerTool(
+        "list_checklists",
+        {
+          description: "Hämta checklistornas mallar och maskinlista från Pulstavlans inställningar. Innehåller kontrolltyper och uppgifter per maskin-/maskingrupp.",
+          inputSchema: z.object({}),
+        },
+        async () => {
+          const settings = await findMany(settingsDB, {});
+          const values = Object.fromEntries(settings.map((setting) => [setting.key, setting.value]));
+          return textResult({
+            machines: values.machines || {},
+            checklists: values.checklists || {},
+          });
+        },
+      );
+
+      server.registerTool(
+        "list_checklist_records",
+        {
+          description: "Lista sparade checklistor med utförda kontroller och kommentarer. Filtrering kan göras på maskin och/eller vecka.",
+          inputSchema: z.object({
+            machine: z.string().trim().min(1).max(200).optional(),
+            week: z.string().trim().min(1).max(40).optional(),
+          }),
+        },
+        async ({ machine, week }) => {
+          const query = {};
+          if (machine) query.machine = machine;
+          if (week) query.week = week;
+          const records = await new Promise((resolve, reject) => {
+            checklistDB.find(query).sort({ updatedAt: -1 }).exec((err, docs) => {
+              if (err) reject(err);
+              else resolve(docs || []);
+            });
+          });
+          return textResult(records);
+        },
+      );
+
+      server.registerTool(
+        "get_checklist",
+        {
+          description: "Hämta en sparad checklista för en viss maskin och vecka, inklusive avklarade uppgifter och kommentar.",
+          inputSchema: z.object({
+            machine: z.string().trim().min(1).max(200),
+            week: z.string().trim().min(1).max(40),
+          }),
+        },
+        async ({ machine, week }) => {
+          const checklist = await findOne(checklistDB, { machine, week });
+          return textResult(checklist || { machine, week, items: {}, comment: "" });
         },
       );
 
