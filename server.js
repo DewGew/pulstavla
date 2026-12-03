@@ -11,6 +11,7 @@ import { fileURLToPath } from "url";
 import { randomUUID, createHash } from "node:crypto";
 import registerKpis from "./server/kpis.js";
 import { registerMcpOAuth } from "./server/mcpOAuth.js";
+import { registerMcpServer } from "./server/mcpServer.js";
 
 // PORT kan vara 0 i desktop-läge för att låta operativsystemet välja en ledig port.
 let PORT;
@@ -2079,7 +2080,8 @@ app.post("/login", loginRateLimit, (req, res) => {
 });
 
 // MCP använder ett separat OAuth-tokenlager och Pulstavlans befintliga användar- och behörighetsdata.
-registerMcpOAuth(app, { usersDB, settingsDB, dbDir: DB_DIR, bcrypt });
+const mcpOAuth = registerMcpOAuth(app, { usersDB, settingsDB, dbDir: DB_DIR, bcrypt });
+registerMcpServer(app, { oauth: mcpOAuth, docsDir, matprotokollDB });
 
 app.post("/logout", requireAuth, (req, res) => {
   const username = req.user.username;
