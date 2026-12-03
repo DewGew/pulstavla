@@ -156,7 +156,7 @@ app.use((req, res, next) => {
       if (
         !origin ||
         allowedOrigins.includes(origin) ||
-        (isMcpRoute && chatGptOrigins.has(origin))
+        (isMcpRoute && (origin === "null" || chatGptOrigins.has(origin)))
       ) {
         return callback(null, true);
       }
