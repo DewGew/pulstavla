@@ -9,7 +9,8 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { randomUUID, createHash } from "node:crypto";
-import registerKpis from "./server/kpis.js";\nimport { registerMcpOAuth } from "./server/mcpOAuth.js";
+import registerKpis from "./server/kpis.js";
+import { registerMcpOAuth } from "./server/mcpOAuth.js";
 
 // PORT kan vara 0 i desktop-läge för att låta operativsystemet välja en ledig port.
 let PORT;
