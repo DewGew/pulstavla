@@ -533,6 +533,41 @@ app.put("/settings/:key", requireAuth, requireAdmin, (req, res) => {
   );
 });
 
+/* ---------------- CHATGPT / MCP SERVER SETTINGS ---------------- */
+
+// MCP är aktivt som standard om inställningen saknas, så befintliga installationer
+// fortsätter fungera efter uppdateringen.
+function getMcpServerEnabled(callback) {
+  settingsDB.findOne({ key: "mcpServerEnabled" }, (err, setting) => {
+    if (err) return callback(err);
+    callback(null, setting ? setting.value !== false : true);
+  });
+}
+
+app.get("/mcp/config", requireAuth, requireAdmin, (req, res) => {
+  getMcpServerEnabled((err, enabled) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa MCP-inställningen." });
+    res.set("Cache-Control", "no-store");
+    res.json({ enabled });
+  });
+});
+
+app.put("/mcp/config", requireAuth, requireAdmin, (req, res) => {
+  if (typeof req.body?.enabled !== "boolean") {
+    return res.status(400).json({ error: "enabled måste vara true eller false." });
+  }
+  const enabled = req.body.enabled;
+  settingsDB.update(
+    { key: "mcpServerEnabled" },
+    { $set: { key: "mcpServerEnabled", value: enabled, updatedAt: Date.now(), updatedBy: req.user.id } },
+    { upsert: true },
+    (err) => {
+      if (err) return res.status(500).json({ error: "Kunde inte spara MCP-inställningen." });
+      io.emit("settingsUpdated", { key: "mcpServerEnabled", value: enabled });
+      res.json({ success: true, enabled });
+    }
+  );
+});
 /* ---------------- CHATGPT / MCP ACCESS CONTROL ---------------- */
 
 // Endast administratörer får hantera vilka Pulstavla-konton som får ansluta till MCP.
@@ -2111,6 +2146,25 @@ app.post("/login", loginRateLimit, (req, res) => {
   });
 });
 
+// Stoppa MCP- och OAuth-trafik när MCP-servern är avstängd.
+// Token och behörighetslistor lämnas orörda, så anslutningar kan återupptas när servern aktiveras igen.
+app.use((req, res, next) => {
+  const isMcpPublicRoute =
+    req.path === "/mcp" ||
+    req.path.startsWith("/oauth/") ||
+    req.path === "/.well-known/oauth-protected-resource" ||
+    req.path === "/.well-known/oauth-authorization-server";
+  if (!isMcpPublicRoute) return next();
+
+  getMcpServerEnabled((err, enabled) => {
+    if (err) {
+      console.error("Kunde inte kontrollera om MCP-servern är aktiv:", err);
+      return res.status(500).json({ error: "Kunde inte kontrollera MCP-serverns status." });
+    }
+    if (!enabled) return res.status(503).json({ error: "MCP-servern är inaktiverad i Pulstavlans inställningar." });
+    next();
+  });
+});
 // MCP använder ett separat OAuth-tokenlager och Pulstavlans befintliga användar- och behörighetsdata.
 const mcpOAuth = registerMcpOAuth(app, { usersDB, settingsDB, dbDir: DB_DIR, bcrypt });
 registerMcpServer(app, { oauth: mcpOAuth, docsDir, matprotokollDB, measuringToolsDB, isMeasuringToolControlOverdue });
