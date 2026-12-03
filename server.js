@@ -140,9 +140,21 @@ const allowedOrigins = (process.env.CORS_ORIGINS || "")
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+const chatGptOrigins = new Set([
+  "https://chatgpt.com",
+  "https://chat.openai.com",
+]);
+
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    const isMcpRoute = req.path === "/mcp" || req.path.startsWith("/oauth/");
+    if (
+      !origin ||
+      allowedOrigins.includes(origin) ||
+      (isMcpRoute && chatGptOrigins.has(origin))
+    ) {
+      return callback(null, true);
+    }
     return callback(new Error("Origin tillåts inte av CORS"));
   },
   credentials: true,
