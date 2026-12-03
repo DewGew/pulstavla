@@ -39,6 +39,8 @@ export default function Settings() {
 	const [mcpUsers, setMcpUsers] = useState([]);
 	const [mcpAllowedUsers, setMcpAllowedUsers] = useState([]);
 	const [mcpConnectionStatus, setMcpConnectionStatus] = useState({});
+	const [mcpEnabled, setMcpEnabled] = useState(true);
+	const [mcpToggleSaving, setMcpToggleSaving] = useState(false);
 	const [mcpLoading, setMcpLoading] = useState(false);
 	const [mcpSaving, setMcpSaving] = useState(false);
 
@@ -93,6 +95,19 @@ export default function Settings() {
 
   useEffect(() => {
     if (!canManageMcp) return;
+    apiFetch("/mcp/config", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then((data) => setMcpEnabled(data.enabled !== false))
+      .catch((err) => {
+        console.error("Kunde inte hämta MCP-serverns status:", err);
+        setMessage("Kunde inte hämta MCP-serverns status");
+      });
+
     setMcpLoading(true);
     apiFetch("/mcp/access", {
       headers: { Authorization: `Bearer ${token}` },
@@ -112,6 +127,30 @@ export default function Settings() {
       })
       .finally(() => setMcpLoading(false));
   }, [canManageMcp, token]);
+
+  async function saveMcpEnabled(enabled) {
+    setMcpToggleSaving(true);
+    setMessage("");
+    try {
+      const res = await apiFetch("/mcp/config", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ enabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+      setMcpEnabled(data.enabled);
+      setMessage(data.enabled ? "MCP-servern är aktiverad" : "MCP-servern är inaktiverad");
+    } catch (err) {
+      console.error("Kunde inte ändra MCP-serverns status:", err);
+      setMessage(err.message || "Kunde inte ändra MCP-serverns status");
+    } finally {
+      setMcpToggleSaving(false);
+    }
+  }
 
   async function saveMcpAccess() {
     setMcpSaving(true);
@@ -760,8 +799,19 @@ export default function Settings() {
 					</button>
 				</section>
 			)}
-			{canEdit && activeTab === "mcp" && (
+			{canManageMcp && activeTab === "mcp" && (
 				<section className="settings-section">
+					<h3>ChatGPT / MCP</h3>
+					<label style={{ display: "flex", gap: 10, alignItems: "center", margin: "12px 0" }}>
+						<input
+							type="checkbox"
+							checked={mcpEnabled}
+							disabled={mcpToggleSaving}
+							onChange={(e) => saveMcpEnabled(e.target.checked)}
+						/>
+						<strong>Aktivera MCP-server</strong>
+					</label>
+					{mcpEnabled && <>
 					<h3>Åtkomst till ChatGPT / MCP</h3>
 					<p>Välj vilka Pulstavla-konton som får ansluta till ChatGPT med sina egna inloggningsuppgifter. Avmarkerade användare nekas åtkomst.</p>
 					{mcpLoading ? (
@@ -798,6 +848,7 @@ export default function Settings() {
 					<button className="btn-primary" onClick={saveMcpAccess} disabled={mcpLoading || mcpSaving}>
 						{mcpSaving ? "Sparar..." : "Spara ChatGPT-behörigheter"}
 					</button>
+					</>}
 				</section>
 			)}
 			{activeTab === "users" && (
