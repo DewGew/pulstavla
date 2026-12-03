@@ -40,7 +40,10 @@ const updateOne = (db, query, update) => new Promise((resolve, reject) => {
 });
 
 export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
-  const configuredBase = process.env.MCP_PUBLIC_BASE_URL || "https://test.kapima.myds.me";
+  const configuredBase = process.env.MCP_PUBLIC_BASE_URL;
+  if (!configuredBase) {
+    throw new Error("MCP_PUBLIC_BASE_URL måste anges som miljövariabel.");
+  }
   const baseUrl = configuredBase.replace(/\/+$/, "");
   let parsedBase;
   try { parsedBase = new URL(baseUrl); } catch { throw new Error("MCP_PUBLIC_BASE_URL är inte en giltig URL."); }
