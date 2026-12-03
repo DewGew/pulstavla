@@ -36,6 +36,10 @@ export default function Settings() {
 	const [message, setMessage] = useState("");
 	const [activeTab, setActiveTab] = useState("general");
 	const [selectedGroup, setSelectedGroup] = useState("");
+	const [mcpUsers, setMcpUsers] = useState([]);
+	const [mcpAllowedUsers, setMcpAllowedUsers] = useState([]);
+	const [mcpLoading, setMcpLoading] = useState(false);
+	const [mcpSaving, setMcpSaving] = useState(false);
 
 	const token = localStorage.getItem("token");
 	const currentUser = JSON.parse(localStorage.getItem("user"));
@@ -84,6 +88,51 @@ export default function Settings() {
 			},
 		};
 
+
+  useEffect(() => {
+    if (!canEdit) return;
+    setMcpLoading(true);
+    apiFetch("/mcp/access", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then((data) => {
+        setMcpUsers(Array.isArray(data.users) ? data.users : []);
+        setMcpAllowedUsers(Array.isArray(data.userIds) ? data.userIds : []);
+      })
+      .catch((err) => {
+        console.error("Kunde inte hämta MCP-behörigheter:", err);
+        setMessage("Kunde inte hämta MCP-behörigheter");
+      })
+      .finally(() => setMcpLoading(false));
+  }, [canEdit, token]);
+
+  async function saveMcpAccess() {
+    setMcpSaving(true);
+    setMessage("");
+    try {
+      const res = await apiFetch("/mcp/access", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ userIds: mcpAllowedUsers }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+      setMcpAllowedUsers(data.userIds || []);
+      setMessage("ChatGPT-behörigheter sparade");
+    } catch (err) {
+      console.error("Kunde inte spara MCP-behörigheter:", err);
+      setMessage(err.message || "Kunde inte spara MCP-behörigheter");
+    } finally {
+      setMcpSaving(false);
+    }
+  }
 
   useEffect(() => {
     apiFetch(`/settings`, {
@@ -234,6 +283,14 @@ export default function Settings() {
 					Checklistor
 				</button>
 				
+				{canEdit && (
+					<button
+						className={activeTab === "mcp" ? "active" : ""}
+						onClick={() => setActiveTab("mcp")}
+					>
+						ChatGPT / MCP
+					</button>
+				)}
 				<button
 					className={activeTab === "users" ? "active" : ""}
 					onClick={() => setActiveTab("users")}
@@ -697,6 +754,43 @@ export default function Settings() {
                           }}
 					>
 						Spara checklistor
+					</button>
+				</section>
+			)}
+			{canEdit && activeTab === "mcp" && (
+				<section className="settings-section">
+					<h3>Åtkomst till ChatGPT / MCP</h3>
+					<p>Välj vilka Pulstavla-konton som får ansluta till ChatGPT med sina egna inloggningsuppgifter. Avmarkerade användare nekas åtkomst.</p>
+					{mcpLoading ? (
+						<p>Laddar användare...</p>
+					) : mcpUsers.length === 0 ? (
+						<p>Inga användarkonton hittades.</p>
+					) : (
+						<div style={{ display: "grid", gap: 8, margin: "12px 0" }}>
+							{mcpUsers.map((user) => (
+								<label key={user._id} style={{ display: "flex", gap: 10, alignItems: "center" }}>
+									<input
+										type="checkbox"
+										checked={mcpAllowedUsers.includes(user._id)}
+										onChange={(e) => setMcpAllowedUsers((prev) =>
+											e.target.checked
+											? [...new Set([...prev, user._id])]
+											: prev.filter((id) => id !== user._id)
+										)}
+									/>
+									<span>
+										<strong>{user.name || user.username}</strong>
+										<small style={{ display: "block", opacity: 0.7 }}>
+											{user.username} · {user.role}
+										</small>
+									</span>
+								</label>
+							))}
+						</div>
+					)}
+					<p><small>Åtkomstlistan gäller på serversidan. Den ersätter inte användarens vanliga roll- och dokumentbehörigheter.</small></p>
+					<button className="btn-primary" onClick={saveMcpAccess} disabled={mcpLoading || mcpSaving}>
+						{mcpSaving ? "Sparar..." : "Spara ChatGPT-behörigheter"}
 					</button>
 				</section>
 			)}
