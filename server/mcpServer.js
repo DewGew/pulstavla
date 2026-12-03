@@ -1,0 +1,155 @@
+import { McpServer } from "@modelcontextprotocol/server";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import * as z from "zod/v4";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+const findOne = (db, query) => new Promise((resolve, reject) => {
+  db.findOne(query, (err, doc) => err ? reject(err) : resolve(doc || null));
+});
+
+const findMany = (db, query, projection = {}) => new Promise((resolve, reject) => {
+  db.find(query, projection).sort({ updatedAt: -1 }).exec((err, docs) => {
+    if (err) reject(err);
+    else resolve(docs || []);
+  });
+});
+
+const textResult = (value) => ({
+  content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
+});
+
+const isProtocolVisibleTo = (doc, user) =>
+  ["admin", "suAdmin"].includes(user.role) ||
+  doc.updatedById === user.id ||
+  doc.createdById === user.id ||
+  doc.updatedBy === user.name ||
+  doc.form?.upprattadAv === user.name;
+
+const protocolSummary = (doc) => ({
+  matprotokollId: doc.matprotokollId,
+  ordernr: doc.form?.ordernr || "",
+  artikelnummer: doc.form?.artikelnummer || "",
+  ritningsnummer: doc.form?.ritningsnummer || "",
+  upprattadAv: doc.form?.upprattadAv || "",
+  createdAt: doc.createdAt || null,
+  updatedAt: doc.updatedAt || null,
+  updatedBy: doc.updatedBy || "",
+  pdfSaved: Boolean(doc.pdfSaved),
+});
+
+export function registerMcpServer(app, { oauth, docsDir, matprotokollDB }) {
+  if (!oauth?.verifyAccessToken || !oauth?.issuer) {
+    throw new Error("MCP-servern kräver en giltig OAuth-konfiguration.");
+  }
+
+  const metadataUrl = `${oauth.issuer}/.well-known/oauth-protected-resource`;
+
+  app.post("/mcp", async (req, res) => {
+    try {
+      const match = /^Bearer\s+(.+)$/i.exec(req.get("authorization") || "");
+      if (!match) {
+        res.set("WWW-Authenticate", `Bearer resource_metadata="${metadataUrl}"`);
+        return res.status(401).json({ error: "Bearer token krävs." });
+      }
+
+      const user = await oauth.verifyAccessToken(match[1]);
+      if (!user) {
+        res.set("WWW-Authenticate", `Bearer resource_metadata="${metadataUrl}", error="invalid_token"`);
+        return res.status(401).json({ error: "Åtkomsttoken är ogiltig eller har återkallats." });
+      }
+
+      const scopes = String(user.scope || "").split(/\s+/).filter(Boolean);
+      if (!scopes.includes("pulstavla:read")) {
+        res.set("WWW-Authenticate", `Bearer resource_metadata="${metadataUrl}", error="insufficient_scope", scope="pulstavla:read"`);
+        return res.status(403).json({ error: "Token saknar behörigheten pulstavla:read." });
+      }
+
+      const server = new McpServer({
+        name: "pulstavla",
+        version: "1.0.0",
+        instructions: "Du är ansluten till Pulstavlan som den autentiserade användaren. Använd endast data som verktygen returnerar. Respektera användarens befintliga behörigheter.",
+      });
+
+      server.registerTool(
+        "get_my_profile",
+        {
+          description: "Hämta profilen för det Pulstavla-konto som är inloggat och har godkänt anslutningen.",
+          inputSchema: z.object({}),
+        },
+        async () => textResult({
+          id: user.id,
+          username: user.username,
+          name: user.name,
+          role: user.role,
+        }),
+      );
+
+      server.registerTool(
+        "list_documents",
+        {
+          description: "Lista dokument som finns i Pulstavlans dokumentbibliotek. Returnerar namn och filtyp, inte filinnehållet.",
+          inputSchema: z.object({}),
+        },
+        async () => {
+          const entries = await fs.readdir(docsDir, { withFileTypes: true });
+          const allowed = new Set(["pdf", "doc", "docx", "xls", "xlsx", "png", "jpg", "jpeg"]);
+          const documents = entries
+            .filter((entry) => entry.isFile())
+            .map((entry) => {
+              const extension = path.extname(entry.name).slice(1).toLowerCase();
+              return allowed.has(extension) ? { name: entry.name, fileType: extension } : null;
+            })
+            .filter(Boolean)
+            .sort((a, b) => a.name.localeCompare(b.name, "sv"));
+          return textResult(documents);
+        },
+      );
+
+      server.registerTool(
+        "list_measuring_protocols",
+        {
+          description: "Lista mätprotokoll som den inloggade användaren har rätt att se. Administratörer kan se samtliga protokoll; övriga ser endast sina egna enligt Pulstavlans regler.",
+          inputSchema: z.object({}),
+        },
+        async () => {
+          const docs = await findMany(matprotokollDB, {}, { measurements: 0 });
+          return textResult(docs.filter((doc) => isProtocolVisibleTo(doc, user)).map(protocolSummary));
+        },
+      );
+
+      server.registerTool(
+        "get_measuring_protocol",
+        {
+          description: "Hämta ett mätprotokoll inklusive mätpunkter. Samma ägar- och rollkontroll som i Pulstavlans vanliga gränssnitt används.",
+          inputSchema: z.object({
+            matprotokollId: z.string().trim().min(1).max(200),
+          }),
+        },
+        async ({ matprotokollId }) => {
+          const doc = await findOne(matprotokollDB, { matprotokollId });
+          if (!doc || !isProtocolVisibleTo(doc, user)) {
+            return { content: [{ type: "text", text: "Mätprotokollet saknas eller användaren saknar behörighet." }], isError: true };
+          }
+          return textResult({
+            matprotokollId: doc.matprotokollId,
+            form: doc.form || {},
+            measurements: Array.isArray(doc.measurements) ? doc.measurements : [],
+            createdAt: doc.createdAt || null,
+            updatedAt: doc.updatedAt || null,
+            updatedBy: doc.updatedBy || "",
+            pdfSaved: Boolean(doc.pdfSaved),
+            qualityRecordId: doc.qualityRecordId || null,
+          });
+        },
+      );
+
+      const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    } catch (error) {
+      console.error("MCP request failed:", error);
+      if (!res.headersSent) res.status(500).json({ error: "MCP-förfrågan kunde inte behandlas." });
+    }
+  });
+}
