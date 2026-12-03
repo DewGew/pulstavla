@@ -811,6 +811,9 @@ export default function Settings() {
 						/>
 						<strong>Aktivera MCP-server</strong>
 					</label>
+					<p style={{ margin: "4px 0 12px 28px", fontSize: "0.9em", opacity: 0.8 }}>
+						För att ChatGPT ska kunna ansluta måste servern vara åtkomlig från internet. Se till att brandvägg, router och eventuell proxy tillåter inkommande trafik till Pulstavla samt att anslutningen använder HTTPS med ett giltigt SSL/TLS-certifikat. MCP-servern behöver vara aktiverad för att anslutningar ska fungera.
+					</p>
 					{mcpEnabled && <>
 					<h3>Åtkomst till ChatGPT / MCP</h3>
 					<p>Välj vilka Pulstavla-konton som får ansluta till ChatGPT med sina egna inloggningsuppgifter. Avmarkerade användare nekas åtkomst.</p>
