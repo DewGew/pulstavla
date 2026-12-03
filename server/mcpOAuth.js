@@ -38,7 +38,7 @@ const updateOne = (db, query, update) => new Promise((resolve, reject) => {
   db.update(query, update, {}, (err, count) => err ? reject(err) : resolve(count));
 });
 
-export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir }) {
+export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
   const configuredBase = process.env.MCP_PUBLIC_BASE_URL || "https://test.kapima.myds.me";
   const baseUrl = configuredBase.replace(/\/+$/, "");
   let parsedBase;
@@ -236,13 +236,13 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir }) {
 
       const ip = req.ip || req.socket.remoteAddress || "unknown";
       const attemptKey = `${ip}:${username.toLowerCase()}`;
-      const attempts = loginAttempts.get(attemptKey);
+      for (const [key, value] of loginAttempts) { if (value.resetAt <= Date.now()) loginAttempts.delete(key); }\n      const attempts = loginAttempts.get(attemptKey);
       if (attempts && attempts.resetAt > Date.now() && attempts.count >= 8) {
         return sendPage(res, "För många försök", "<p>Vänta 15 minuter och försök igen.</p>", 429);
       }
 
       const user = await findOne(usersDB, { username });
-      const passwordOk = user?.password ? await (await import("bcrypt")).default.compare(password, user.password) : false;
+      const passwordOk = user?.password ? await bcrypt.compare(password, user.password) : false;
       if (!user || !passwordOk) {
         const entry = attempts && attempts.resetAt > Date.now()
           ? attempts : { count: 0, resetAt: Date.now() + 15 * 60 * 1000 };
