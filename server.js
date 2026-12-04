@@ -582,6 +582,7 @@ app.get("/mcp/my-access", requireAuth, (req, res) => {
           res.json({
             canConnect: true,
             connected: connectionStatus[String(req.user.id)] === true,
+            mcpUrl: `${process.env.MCP_PUBLIC_BASE_URL.replace(/\/+$/, "")}/mcp`,
           });
         })
         .catch((statusErr) => {
