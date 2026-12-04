@@ -209,14 +209,25 @@
   grid-column: 1 / -1;
 }
 
+/* Inmatningsfälten placeras till vänster och etiketterna till höger. */
 .profile-info > strong {
-  align-self: end;
+  grid-column: 2;
+  align-self: center;
 }
 
+.profile-info > strong:nth-of-type(1) { grid-row: 4; }
+.profile-info > strong:nth-of-type(2) { grid-row: 5; }
+.profile-info > strong:nth-of-type(3) { grid-row: 6; }
+
 .profile-info .profile-input {
+  grid-column: 1;
   min-width: 0;
   margin-bottom: 0.35rem;
 }
+
+.profile-info > input:nth-of-type(1) { grid-row: 4; }
+.profile-info > input:nth-of-type(2) { grid-row: 5; }
+.profile-info > input:nth-of-type(3) { grid-row: 6; }
 
 .profile-info > .btn-primary {
   grid-column: 1 / -1;
@@ -268,6 +279,12 @@
   .profile-info > p,
   .profile-info > .btn-primary {
     grid-column: 1;
+  }
+
+  .profile-info > strong,
+  .profile-info > input {
+    grid-column: 1;
+    grid-row: auto;
   }
 
   .profile-info > strong {
