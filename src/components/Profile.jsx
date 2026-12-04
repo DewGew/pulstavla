@@ -18,6 +18,7 @@ const T = {
     name: "Namn:",
     email: "E-post:",
     employeeNumber: "Anställningsnummer:",
+    aiAccess: "Du har behörighet att koppla Pulstavla till en AI-assistent, till exempel ChatGPT.",
     password: "Lösenord:",
     passwordPlaceholder: "Nytt lösenord (valfritt)",
     updateButton: "Uppdatera profil",
@@ -74,6 +75,7 @@ const T = {
     name: "Name:",
     email: "Email:",
     employeeNumber: "Employee number:",
+    aiAccess: "You are authorized to connect Pulstavla to an AI assistant, such as ChatGPT.",
     password: "Password:",
     passwordPlaceholder: "New password (optional)",
     updateButton: "Update profile",
@@ -129,6 +131,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
   const [employeeNumber, setEmployeeNumber] = useState(user.employeeNumber || "");
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [canConnectToAi, setCanConnectToAi] = useState(false);
 
   // 🔥 Mina aktiviteter
   const [myTasks, setMyTasks] = useState([]);
@@ -136,6 +139,26 @@ export default function Profile({ user, setUser, setActiveTab }) {
   const [showDone, setShowDone] = useState(false);
   const [myBorrowedTools, setMyBorrowedTools] = useState([]);
   const [myReservedTools, setMyReservedTools] = useState([]);
+  /* ---------------- HÄMTA AI-BEHÖRIGHET ---------------- */
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch("/mcp/my-access", {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (!cancelled) setCanConnectToAi(data.canConnect === true);
+      })
+      .catch((err) => {
+        console.error("Kunde inte hämta AI-behörighet:", err);
+        if (!cancelled) setCanConnectToAi(false);
+      });
+    return () => { cancelled = true; };
+  }, [user._id]);
+
   /* ---------------- HÄMTA MINA AKTIVITETER ---------------- */
   useEffect(() => {
     const loadTasks = async () => {
@@ -353,6 +376,12 @@ export default function Profile({ user, setUser, setActiveTab }) {
           {loading ? t.updating : t.updateButton}
         </button>
       </div>
+
+      {canConnectToAi && (
+        <p className="profile-ai-access" style={{ margin: "10px 0", color: "var(--success-color, #15803d)" }}>
+          {t.aiAccess}
+        </p>
+      )}
 
       {/* MINA AKTIVITETER */}
       <div className="profile-section">
