@@ -279,7 +279,7 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
           }
 
           const activity = {
-            title: title.trim(),
+            title: `${title.trim()} [AI]`,
             category: category || "Övrigt",
             deadline: deadline || "",
             responsible: isAdmin ? (responsible || "") : "",
