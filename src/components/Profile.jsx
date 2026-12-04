@@ -19,6 +19,7 @@ const T = {
     email: "E-post:",
     employeeNumber: "Anställningsnummer:",
     aiAccess: "Du har behörighet att koppla Pulstavla till en AI-assistent, till exempel ChatGPT.",
+    aiConnectInstructions: "Så kopplar du: Öppna ChatGPT och gå till Inställningar → Appar → Skapa app. Ange Pulstavlans MCP-adress (https://din-domän/mcp) och välj Anslut. Logga sedan in med ditt Pulstavla-konto och godkänn åtkomsten.",
     aiConnected: "Anslutningsstatus: Aktiv",
     aiNotConnected: "Anslutningsstatus: Inte ansluten",
     password: "Lösenord:",
@@ -79,6 +80,7 @@ const T = {
     email: "Email:",
     employeeNumber: "Employee number:",
     aiAccess: "You are authorized to connect Pulstavla to an AI assistant, such as ChatGPT.",
+    aiConnectInstructions: "To connect: Open ChatGPT and go to Settings → Apps → Create app. Enter your Pulstavla MCP address (https://your-domain/mcp) and select Connect. Then sign in with your Pulstavla account and approve access.",
     aiConnected: "Connection status: Active",
     aiNotConnected: "Connection status: Not connected",
     password: "Password:",
@@ -398,6 +400,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
         {canConnectToAi && (
           <div className="profile-ai-access">
             <p>{t.aiAccess}</p>
+            <p className="profile-ai-instructions">{t.aiConnectInstructions}</p>
             <p className={aiConnected ? "connected" : "not-connected"}>
               {aiConnected ? t.aiConnected : t.aiNotConnected}
             </p>
