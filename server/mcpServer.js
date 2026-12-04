@@ -250,7 +250,7 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
       server.registerTool(
         "create_activity",
         {
-          description: "Skapa en ny aktivitet i Pulstavlan. Kräver OAuth-behörigheten pulstavla:write. Titel krävs. Kategorier: Säkerhet, Problem, Underhåll, Förslag eller Övrigt. Ansvarig och fäst överst är endast tillgängliga för administratörer.",
+          description: "Skapa en ny aktivitet i Pulstavlan. Kräver OAuth-behörigheten pulstavla:write. Titel krävs. Fråga användaren om en beskrivning om den inte redan har angetts och skicka den i fältet description. Kategorier: Säkerhet, Problem, Underhåll, Förslag eller Övrigt. Ansvarig och fäst överst är endast tillgängliga för administratörer.",
           inputSchema: z.object({
             title: z.string().trim().min(1).max(200),
             category: z.enum(["Säkerhet", "Problem", "Underhåll", "Förslag", "Övrigt"]).optional(),
