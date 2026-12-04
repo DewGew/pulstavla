@@ -300,6 +300,68 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
       );
 
       server.registerTool(
+        "edit_activity",
+        {
+          description: "Redigera en befintlig aktivitet i Pulstavlan. Kräver OAuth-behörigheten pulstavla:write. Hämta gärna aktiviteten med get_activities först och använd dess ID. Skicka endast de fält som ska ändras. Tillåtna fält: title, category, deadline, description, responsible, sticky och done. Ansvarig och fäst överst kan endast ändras av administratörer.",
+          inputSchema: z.object({
+            activityId: z.string().trim().min(1).max(200),
+            title: z.string().trim().min(1).max(200).optional(),
+            category: z.enum(["Säkerhet", "Problem", "Underhåll", "Förslag", "Övrigt"]).optional(),
+            deadline: z.string().trim().max(10).optional(),
+            description: z.string().max(5000).optional(),
+            responsible: z.string().trim().max(200).optional(),
+            sticky: z.boolean().optional(),
+            done: z.boolean().optional(),
+          }).refine((data) => Object.keys(data).some((key) => key !== "activityId"), {
+            message: "Ange minst ett fält att uppdatera.",
+          }),
+        },
+        async ({ activityId, ...changes }) => {
+          if (!scopes.includes("pulstavla:write")) {
+            return {
+              content: [{ type: "text", text: "Åtkomst nekad: anslutningen saknar behörigheten pulstavla:write. Återanslut MCP och godkänn skrivbehörigheten." }],
+              isError: true,
+            };
+          }
+          if (!["user", "admin", "suAdmin"].includes(user.role)) {
+            return { content: [{ type: "text", text: "Användaren saknar behörighet att redigera aktiviteter." }], isError: true };
+          }
+          const isAdmin = ["admin", "suAdmin"].includes(user.role);
+          if (!isAdmin && (changes.responsible !== undefined || changes.sticky !== undefined)) {
+            return { content: [{ type: "text", text: "Endast administratörer får ändra ansvarig eller fästa en aktivitet överst." }], isError: true };
+          }
+          if (changes.deadline && !/^\\d{4}-\\d{2}-\\d{2}$/.test(changes.deadline)) {
+            return { content: [{ type: "text", text: "Deadline måste anges i formatet ÅÅÅÅ-MM-DD." }], isError: true };
+          }
+
+          const activity = await findOne(activitiesDB, { _id: activityId });
+          if (!activity) {
+            return { content: [{ type: "text", text: "Aktiviteten hittades inte." }], isError: true };
+          }
+          if (activity.sticky && changes.done === true) {
+            return { content: [{ type: "text", text: "Sticky-aktiviteter kan inte markeras som klara." }], isError: true };
+          }
+
+          const updated = {
+            ...changes,
+            updatedAt: Date.now(),
+            updatedBy: user.name || user.username || "",
+          };
+          const result = await new Promise((resolve, reject) => {
+            activitiesDB.update({ _id: activityId }, { $set: updated }, {}, (err, count) => {
+              if (err) reject(err);
+              else resolve(count);
+            });
+          });
+          if (!result) {
+            return { content: [{ type: "text", text: "Aktiviteten kunde inte uppdateras." }], isError: true };
+          }
+          io?.emit("activitiesUpdated");
+          return textResult({ success: true, activityId, updatedFields: Object.keys(changes), activity: { ...activity, ...updated } });
+        },
+      );
+
+      server.registerTool(
         "list_information_widgets",
         {
           description: "Lista innehållet i Pulstavlans Information-widgetar, inklusive rubriker och sektioner.",
