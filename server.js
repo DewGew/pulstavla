@@ -574,8 +574,20 @@ app.get("/mcp/my-access", requireAuth, (req, res) => {
     getMcpServerEnabled((enabledErr, enabled) => {
       if (enabledErr) return res.status(500).json({ error: "Kunde inte läsa MCP-inställningen." });
       const allowedIds = Array.isArray(setting?.value) ? setting.value.map(String) : [];
+      const canConnect = enabled && allowedIds.includes(String(req.user.id));
       res.set("Cache-Control", "no-store");
-      res.json({ canConnect: enabled && allowedIds.includes(String(req.user.id)) });
+      if (!canConnect) return res.json({ canConnect: false, connected: false });
+      mcpOAuth.getConnectionStatus([req.user.id])
+        .then((connectionStatus) => {
+          res.json({
+            canConnect: true,
+            connected: connectionStatus[String(req.user.id)] === true,
+          });
+        })
+        .catch((statusErr) => {
+          console.error("Kunde inte läsa AI-anslutningsstatus:", statusErr);
+          res.status(500).json({ error: "Kunde inte läsa AI-anslutningsstatus." });
+        });
     });
   });
 });
