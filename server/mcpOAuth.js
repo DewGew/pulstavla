@@ -145,14 +145,17 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
 
   function validateScope(scope) {
     const values = String(scope || "pulstavla:read").trim().split(/\s+/).filter(Boolean);
-    return values.length === 1 && values[0] === "pulstavla:read" ? values[0] : null;
+    const allowed = new Set(["pulstavla:read", "pulstavla:write"]);
+    if (!values.includes("pulstavla:read") || values.some((value) => !allowed.has(value))) return null;
+    if (new Set(values).size !== values.length) return null;
+    return values.join(" ");
   }
 
   app.get("/.well-known/oauth-protected-resource", (req, res) => {
     res.set("Cache-Control", "public, max-age=300").json({
       resource,
       authorization_servers: [issuer],
-      scopes_supported: ["pulstavla:read"],
+      scopes_supported: ["pulstavla:read", "pulstavla:write"],
       bearer_methods_supported: ["header"],
     });
   });
@@ -170,7 +173,7 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
       token_endpoint_auth_methods_supported: ["none"],
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
-      scopes_supported: ["pulstavla:read"],
+      scopes_supported: ["pulstavla:read", "pulstavla:write"],
     });
   });
 
