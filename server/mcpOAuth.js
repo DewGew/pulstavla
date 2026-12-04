@@ -285,9 +285,17 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
       );
       console.info("[MCP OAuth] login:transaction-linked", { updated: linkedCount === 1 });
 
+      const requestedPermissions = [
+        ...(transaction.scope.split(/\\s+/).includes("pulstavla:read")
+          ? ["Läsa information som ditt Pulstavla-konto har rätt att se"] : []),
+        ...(transaction.scope.split(/\\s+/).includes("pulstavla:write")
+          ? ["Skapa aktiviteter i Pulstavlan"] : []),
+      ];
+      const permissionList = requestedPermissions.map((permission) => `<li>${escapeHtml(permission)}</li>`).join("");
       const body = `<p><strong>${escapeHtml(user.name || user.username)}</strong>, du är inloggad i Pulstavlan.</p>
-<p><strong>${escapeHtml(transaction.clientName)}</strong> begär åtkomst till dina Pulstavla-uppgifter med behörigheten:</p>
-<ul><li>Läsa information som ditt Pulstavla-konto har rätt att se</li></ul>
+<p><strong>${escapeHtml(transaction.clientName)}</strong> begär åtkomst till dina Pulstavla-uppgifter med följande behörigheter:</p>
+<ul>${permissionList}</ul>
+${transaction.scope.split(/\\s+/).includes("pulstavla:write") ? "" : "<p><strong>Skrivbehörighet ingår inte i denna begäran.</strong> Klienten har endast begärt läsbehörighet.</p>"}
 <p>ChatGPT får inte ditt Pulstavla-lösenord. Du kan återkalla åtkomsten genom att ta bort användaren från MCP-behörighetslistan.</p>
 <form method="post" action="/oauth/consent">
 <input type="hidden" name="transactionId" value="${escapeHtml(transactionId)}">
