@@ -42,6 +42,7 @@ const T = {
     noReservedTools: "Du har inga mätverktyg reserverade.",
     toolNumber: "Verktygsnr",
     plannedReturn: "Återlämnas",
+    measurementRange: "Mätområde",
     profileUpdated: "✔️ Profil uppdaterad!",
     profileError: (err) => `❌ Fel: ${err}`,
     connectionError: "❌ Kunde inte ansluta till servern.",
@@ -101,6 +102,7 @@ const T = {
     noReservedTools: "You have no reserved measuring tools.",
     toolNumber: "Tool no.",
     plannedReturn: "Due back",
+    measurementRange: "Measuring range",
     profileUpdated: "✔️ Profile updated!",
     profileError: (err) => `❌ Error: ${err}`,
     connectionError: "❌ Could not connect to the server.",
@@ -479,6 +481,11 @@ export default function Profile({ user, setUser, setActiveTab }) {
               {myReservedTools.map((tool) => (
                 <li key={tool._id} className="my-task-item">
                   <strong>{tool.toolNumber} – {tool.description || tool.type}{tool.manufacturer ? ` · ${tool.manufacturer}` : ""}</strong>
+                  {tool.range && (
+                    <div className="my-task-meta">
+                      <span>{t.measurementRange} - {tool.range}</span>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
