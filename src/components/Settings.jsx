@@ -36,10 +36,18 @@ export default function Settings() {
 	const [message, setMessage] = useState("");
 	const [activeTab, setActiveTab] = useState("general");
 	const [selectedGroup, setSelectedGroup] = useState("");
+	const [mcpUsers, setMcpUsers] = useState([]);
+	const [mcpAllowedUsers, setMcpAllowedUsers] = useState([]);
+	const [mcpConnectionStatus, setMcpConnectionStatus] = useState({});
+	const [mcpEnabled, setMcpEnabled] = useState(true);
+	const [mcpToggleSaving, setMcpToggleSaving] = useState(false);
+	const [mcpLoading, setMcpLoading] = useState(false);
+	const [mcpSaving, setMcpSaving] = useState(false);
 
 	const token = localStorage.getItem("token");
 	const currentUser = JSON.parse(localStorage.getItem("user"));
 	const canEdit = currentUser?.role === "suAdmin";
+	const canManageMcp = ["admin", "suAdmin"].includes(currentUser?.role);
 	const [imageExists, setImageExists] = useState(true);
 	
 	const FRAS_DEFAULT_CHECKLIST = {
@@ -84,6 +92,89 @@ export default function Settings() {
 			},
 		};
 
+
+  useEffect(() => {
+    if (!canManageMcp) return;
+    apiFetch("/mcp/config", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then((data) => setMcpEnabled(data.enabled !== false))
+      .catch((err) => {
+        console.error("Kunde inte hämta MCP-serverns status:", err);
+        setMessage("Kunde inte hämta MCP-serverns status");
+      });
+
+    setMcpLoading(true);
+    apiFetch("/mcp/access", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then((data) => {
+        setMcpUsers(Array.isArray(data.users) ? data.users : []);
+        setMcpAllowedUsers(Array.isArray(data.userIds) ? data.userIds : []);
+        setMcpConnectionStatus(data.connectionStatus || {});
+      })
+      .catch((err) => {
+        console.error("Kunde inte hämta MCP-behörigheter:", err);
+        setMessage("Kunde inte hämta MCP-behörigheter");
+      })
+      .finally(() => setMcpLoading(false));
+  }, [canManageMcp, token]);
+
+  async function saveMcpEnabled(enabled) {
+    setMcpToggleSaving(true);
+    setMessage("");
+    try {
+      const res = await apiFetch("/mcp/config", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ enabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+      setMcpEnabled(data.enabled);
+      setMessage(data.enabled ? "MCP-servern är aktiverad" : "MCP-servern är inaktiverad");
+    } catch (err) {
+      console.error("Kunde inte ändra MCP-serverns status:", err);
+      setMessage(err.message || "Kunde inte ändra MCP-serverns status");
+    } finally {
+      setMcpToggleSaving(false);
+    }
+  }
+
+  async function saveMcpAccess() {
+    setMcpSaving(true);
+    setMessage("");
+    try {
+      const res = await apiFetch("/mcp/access", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ userIds: mcpAllowedUsers }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+      setMcpAllowedUsers(data.userIds || []);
+      setMessage("ChatGPT-behörigheter sparade");
+    } catch (err) {
+      console.error("Kunde inte spara MCP-behörigheter:", err);
+      setMessage(err.message || "Kunde inte spara MCP-behörigheter");
+    } finally {
+      setMcpSaving(false);
+    }
+  }
 
   useEffect(() => {
     apiFetch(`/settings`, {
@@ -234,6 +325,14 @@ export default function Settings() {
 					Checklistor
 				</button>
 				
+				{canManageMcp && (
+					<button
+						className={activeTab === "mcp" ? "active" : ""}
+						onClick={() => setActiveTab("mcp")}
+					>
+						ChatGPT / MCP
+					</button>
+				)}
 				<button
 					className={activeTab === "users" ? "active" : ""}
 					onClick={() => setActiveTab("users")}
@@ -698,6 +797,61 @@ export default function Settings() {
 					>
 						Spara checklistor
 					</button>
+				</section>
+			)}
+			{canManageMcp && activeTab === "mcp" && (
+				<section className="settings-section">
+					<h3>ChatGPT / MCP</h3>
+					<label style={{ display: "flex", gap: 10, alignItems: "center", margin: "12px 0" }}>
+						<input
+							type="checkbox"
+							checked={mcpEnabled}
+							disabled={mcpToggleSaving}
+							onChange={(e) => saveMcpEnabled(e.target.checked)}
+						/>
+						<strong>Aktivera MCP-server</strong>
+					</label>
+					<p style={{ margin: "4px 0 12px 28px", fontSize: "0.9em", opacity: 0.8 }}>
+						För att ChatGPT ska kunna ansluta måste servern vara åtkomlig från internet. Se till att brandvägg, router och eventuell proxy tillåter inkommande trafik till Pulstavla samt att anslutningen använder HTTPS med ett giltigt SSL/TLS-certifikat. MCP-servern behöver vara aktiverad för att anslutningar ska fungera.
+					</p>
+					{mcpEnabled && <>
+					<h3>Åtkomst till ChatGPT / MCP</h3>
+					<p>Välj vilka Pulstavla-konton som får ansluta till ChatGPT med sina egna inloggningsuppgifter. Avmarkerade användare nekas åtkomst.</p>
+					{mcpLoading ? (
+						<p>Laddar användare...</p>
+					) : mcpUsers.length === 0 ? (
+						<p>Inga användarkonton hittades.</p>
+					) : (
+						<div style={{ display: "grid", gap: 8, margin: "12px 0" }}>
+							{mcpUsers.map((user) => (
+								<label key={user._id} style={{ display: "flex", gap: 10, alignItems: "center" }}>
+									<input
+										type="checkbox"
+										checked={mcpAllowedUsers.includes(user._id)}
+										onChange={(e) => setMcpAllowedUsers((prev) =>
+											e.target.checked
+											? [...new Set([...prev, user._id])]
+											: prev.filter((id) => id !== user._id)
+										)}
+									/>
+									<span>
+										<strong>{user.name || user.username}</strong>
+										<small style={{ display: "block", opacity: 0.7 }}>
+											{user.username} · {user.role}
+											<span style={{ marginLeft: 8, color: mcpConnectionStatus[user._id] ? "#15803d" : "#64748b", fontWeight: 600 }}>
+												{mcpConnectionStatus[user._id] ? "● Aktiv koppling" : "○ Ingen aktiv koppling"}
+											</span>
+										</small>
+									</span>
+								</label>
+							))}
+						</div>
+					)}
+					<p><small>Åtkomstlistan gäller på serversidan. Den ersätter inte användarens vanliga roll- och dokumentbehörigheter.</small></p>
+					<button className="btn-primary" onClick={saveMcpAccess} disabled={mcpLoading || mcpSaving}>
+						{mcpSaving ? "Sparar..." : "Spara ChatGPT-behörigheter"}
+					</button>
+					</>}
 				</section>
 			)}
 			{activeTab === "users" && (

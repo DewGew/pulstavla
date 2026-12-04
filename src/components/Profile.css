@@ -4,7 +4,7 @@
   border-radius: var(--card-radius);
   padding: 1.5rem;
   width: 100%;
-  max-width: 800px;
+  max-width: 1400px;
   margin: 0 auto;
   box-shadow: var(--panel-shadow);
 }
@@ -193,4 +193,129 @@
   gap: 8px 14px;
   margin-top: 4px;
   font-size: 0.92em;
+}
+
+
+/* Profilen använder bredden bättre utan att minska textstorleken. */
+.profile-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  column-gap: 1.5rem;
+  row-gap: 0.45rem;
+}
+
+.profile-info > p {
+  grid-column: 1 / -1;
+}
+
+/* Profilfälten använder hela kortets bredd. */
+.profile-info > .profile-field {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.profile-info .profile-field strong {
+  align-self: flex-start;
+}
+
+.profile-info .profile-input {
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 0.35rem;
+  box-sizing: border-box;
+}
+
+.profile-info > .btn-primary {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 0.35rem;
+}
+
+.profile-ai-access {
+  grid-column: 1 / -1;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--panel-border);
+}
+
+.profile-ai-access p {
+  margin: 0 0 4px;
+}
+
+.profile-ai-access p:first-child {
+  color: var(--success-color, #15803d);
+}
+
+.profile-ai-access .connected {
+  color: var(--success-color, #15803d);
+}
+
+.profile-ai-access .not-connected {
+  color: var(--text-muted, #64748b);
+}
+
+.profile-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.profile-overview-grid > .profile-section {
+  min-width: 0;
+  margin-top: 0;
+}
+
+.profile-overview-grid > .profile-section:nth-child(2) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1rem;
+}
+
+.profile-overview-grid > .profile-section:nth-child(2) > .my-task-list {
+  min-width: 0;
+}
+
+.profile-overview-grid > .profile-section:nth-child(2) > .profile-tool-list {
+  margin-top: 0;
+}
+
+@media (max-width: 900px) {
+  .profile-box {
+    max-width: 100%;
+  }
+
+  .profile-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .profile-info {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-info > p,
+  .profile-info > .btn-primary {
+    grid-column: 1;
+  }
+
+  .profile-overview-grid > .profile-section:nth-child(2) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-box {
+    padding: 1rem;
+  }
+}
+
+/* På Ultra 4K får profilen större arbetsyta, befintlig typografisk skala behålls. */
+@media screen and (min-width: 3200px) {
+  .app.ultra4k .profile-box {
+    max-width: 1800px;
+  }
 }

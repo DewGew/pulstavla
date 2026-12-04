@@ -18,6 +18,10 @@ const T = {
     name: "Namn:",
     email: "E-post:",
     employeeNumber: "Anställningsnummer:",
+    aiAccess: "Du har behörighet att koppla Pulstavla till en AI-assistent, till exempel ChatGPT.",
+    aiConnectInstructions: "Så kopplar du: Öppna ChatGPT och gå till Pluginer → Lägg till → Lägg till en anpassad MCP-server. Ange Pulstavlans MCP-adress och välj Anslut. Logga sedan in med ditt Pulstavla-konto och godkänn åtkomsten. MCP-adress: ",
+    aiConnected: "Anslutningsstatus: Aktiv",
+    aiNotConnected: "Anslutningsstatus: Inte ansluten",
     password: "Lösenord:",
     passwordPlaceholder: "Nytt lösenord (valfritt)",
     updateButton: "Uppdatera profil",
@@ -39,6 +43,7 @@ const T = {
     noReservedTools: "Du har inga mätverktyg reserverade.",
     toolNumber: "Verktygsnr",
     plannedReturn: "Återlämnas",
+    measurementRange: "Mätområde",
     profileUpdated: "✔️ Profil uppdaterad!",
     profileError: (err) => `❌ Fel: ${err}`,
     connectionError: "❌ Kunde inte ansluta till servern.",
@@ -74,6 +79,10 @@ const T = {
     name: "Name:",
     email: "Email:",
     employeeNumber: "Employee number:",
+    aiAccess: "You are authorized to connect Pulstavla to an AI assistant, such as ChatGPT.",
+    aiConnectInstructions: "To connect: Open ChatGPT and go to Plugins → Add → Add a custom MCP server. Enter your Pulstavla MCP address and select Connect. Then sign in with your Pulstavla account and approve access. MCP-address: ",
+    aiConnected: "Connection status: Active",
+    aiNotConnected: "Connection status: Not connected",
     password: "Password:",
     passwordPlaceholder: "New password (optional)",
     updateButton: "Update profile",
@@ -95,6 +104,7 @@ const T = {
     noReservedTools: "You have no reserved measuring tools.",
     toolNumber: "Tool no.",
     plannedReturn: "Due back",
+    measurementRange: "Measuring range",
     profileUpdated: "✔️ Profile updated!",
     profileError: (err) => `❌ Error: ${err}`,
     connectionError: "❌ Could not connect to the server.",
@@ -129,6 +139,9 @@ export default function Profile({ user, setUser, setActiveTab }) {
   const [employeeNumber, setEmployeeNumber] = useState(user.employeeNumber || "");
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [canConnectToAi, setCanConnectToAi] = useState(false);
+  const [aiConnected, setAiConnected] = useState(false);
+  const [mcpUrl, setMcpUrl] = useState("");
 
   // 🔥 Mina aktiviteter
   const [myTasks, setMyTasks] = useState([]);
@@ -136,6 +149,33 @@ export default function Profile({ user, setUser, setActiveTab }) {
   const [showDone, setShowDone] = useState(false);
   const [myBorrowedTools, setMyBorrowedTools] = useState([]);
   const [myReservedTools, setMyReservedTools] = useState([]);
+  /* ---------------- HÄMTA AI-BEHÖRIGHET ---------------- */
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch("/mcp/my-access", {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setCanConnectToAi(data.canConnect === true);
+          setAiConnected(data.connected === true);
+          setMcpUrl(typeof data.mcpUrl === "string" ? data.mcpUrl : "");
+        }
+      })
+      .catch((err) => {
+        console.error("Kunde inte hämta AI-behörighet:", err);
+        if (!cancelled) {
+          setCanConnectToAi(false);
+          setAiConnected(false);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [user._id]);
+
   /* ---------------- HÄMTA MINA AKTIVITETER ---------------- */
   useEffect(() => {
     const loadTasks = async () => {
@@ -326,34 +366,51 @@ export default function Profile({ user, setUser, setActiveTab }) {
           </span>
         </p>
 
-        <strong>{t.name}</strong>
-        <input
-          type="text"
-          className="profile-input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <strong>{t.email}</strong>
-        <input
-          type="email"
-          className="profile-input"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <strong>{t.password}</strong>
-        <input
-          type="password"
-          className="profile-input"
-          placeholder={t.passwordPlaceholder}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+        <div className="profile-field">
+          <strong>{t.name}</strong>
+          <input
+            type="text"
+            className="profile-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <div className="profile-field">
+          <strong>{t.email}</strong>
+          <input
+            type="email"
+            className="profile-input"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+        <div className="profile-field">
+          <strong>{t.password}</strong>
+          <input
+            type="password"
+            className="profile-input"
+            placeholder={t.passwordPlaceholder}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
 
         <button className="btn-primary" onClick={updateProfile} disabled={loading}>
           {loading ? t.updating : t.updateButton}
         </button>
+
+        {canConnectToAi && (
+          <div className="profile-ai-access">
+            <p>{t.aiAccess}</p>
+            <p className="profile-ai-instructions">{t.aiConnectInstructions} {mcpUrl && <><strong>{mcpUrl}</strong></>}</p>
+            <p className={aiConnected ? "connected" : "not-connected"}>
+              {aiConnected ? t.aiConnected : t.aiNotConnected}
+            </p>
+          </div>
+        )}
       </div>
 
+      <div className="profile-overview-grid">
       {/* MINA AKTIVITETER */}
       <div className="profile-section">
         <div className="my-task-list">
@@ -429,6 +486,11 @@ export default function Profile({ user, setUser, setActiveTab }) {
               {myReservedTools.map((tool) => (
                 <li key={tool._id} className="my-task-item">
                   <strong>{tool.toolNumber} – {tool.description || tool.type}{tool.manufacturer ? ` · ${tool.manufacturer}` : ""}</strong>
+                  {tool.range && (
+                    <div className="my-task-meta">
+                      <span>{t.measurementRange} - {tool.range}</span>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -436,6 +498,8 @@ export default function Profile({ user, setUser, setActiveTab }) {
             <p className="empty">{t.noReservedTools}</p>
           )}
         </div>
+      </div>
+
       </div>
 
       {msg && (
