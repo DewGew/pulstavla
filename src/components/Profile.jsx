@@ -360,44 +360,48 @@ export default function Profile({ user, setUser, setActiveTab }) {
           </span>
         </p>
 
-        <strong>{t.name}</strong>
-        <input
-          type="text"
-          className="profile-input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <strong>{t.email}</strong>
-        <input
-          type="email"
-          className="profile-input"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <strong>{t.password}</strong>
-        <input
-          type="password"
-          className="profile-input"
-          placeholder={t.passwordPlaceholder}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+        <div className="profile-field">
+          <strong>{t.name}</strong>
+          <input
+            type="text"
+            className="profile-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <div className="profile-field">
+          <strong>{t.email}</strong>
+          <input
+            type="email"
+            className="profile-input"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+        <div className="profile-field">
+          <strong>{t.password}</strong>
+          <input
+            type="password"
+            className="profile-input"
+            placeholder={t.passwordPlaceholder}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
 
         <button className="btn-primary" onClick={updateProfile} disabled={loading}>
           {loading ? t.updating : t.updateButton}
         </button>
-      </div>
 
-      {canConnectToAi && (
-        <div className="profile-ai-access" style={{ margin: "10px 0" }}>
-          <p style={{ margin: "0 0 4px", color: "var(--success-color, #15803d)" }}>
-            {t.aiAccess}
-          </p>
-          <p style={{ margin: 0, color: aiConnected ? "var(--success-color, #15803d)" : "var(--text-muted, #64748b)" }}>
-            {aiConnected ? t.aiConnected : t.aiNotConnected}
-          </p>
-        </div>
-      )}
+        {canConnectToAi && (
+          <div className="profile-ai-access">
+            <p>{t.aiAccess}</p>
+            <p className={aiConnected ? "connected" : "not-connected"}>
+              {aiConnected ? t.aiConnected : t.aiNotConnected}
+            </p>
+          </div>
+        )}
+      </div>
 
       <div className="profile-overview-grid">
       {/* MINA AKTIVITETER */}
