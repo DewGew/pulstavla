@@ -399,6 +399,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
         </div>
       )}
 
+      <div className="profile-overview-grid">
       {/* MINA AKTIVITETER */}
       <div className="profile-section">
         <div className="my-task-list">
@@ -481,6 +482,8 @@ export default function Profile({ user, setUser, setActiveTab }) {
             <p className="empty">{t.noReservedTools}</p>
           )}
         </div>
+      </div>
+
       </div>
 
       {msg && (
