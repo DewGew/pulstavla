@@ -567,6 +567,19 @@ app.put("/mcp/config", requireAuth, requireAdmin, (req, res) => {
     }
   );
 });
+// Returnerar endast den inloggade användarens egen AI/MCP-behörighet.
+app.get("/mcp/my-access", requireAuth, (req, res) => {
+  settingsDB.findOne({ key: "mcpAllowedUsers" }, (accessErr, setting) => {
+    if (accessErr) return res.status(500).json({ error: "Kunde inte läsa AI-behörighet." });
+    getMcpServerEnabled((enabledErr, enabled) => {
+      if (enabledErr) return res.status(500).json({ error: "Kunde inte läsa MCP-inställningen." });
+      const allowedIds = Array.isArray(setting?.value) ? setting.value.map(String) : [];
+      res.set("Cache-Control", "no-store");
+      res.json({ canConnect: enabled && allowedIds.includes(String(req.user.id)) });
+    });
+  });
+});
+
 /* ---------------- CHATGPT / MCP ACCESS CONTROL ---------------- */
 
 // Endast administratörer får hantera vilka Pulstavla-konton som får ansluta till MCP.
