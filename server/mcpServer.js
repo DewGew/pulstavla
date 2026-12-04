@@ -45,7 +45,7 @@ const protocolSummary = (doc) => ({
   pdfSaved: Boolean(doc.pdfSaved),
 });
 
-export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, presenceDB, usersDB, ordersDB, productionOrdersDB, isMeasuringToolControlOverdue }) {
+export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, presenceDB, usersDB, ordersDB, productionOrdersDB, isMeasuringToolControlOverdue, io }) {
   if (!oauth?.verifyAccessToken || !oauth?.issuer) {
     throw new Error("MCP-servern kräver en giltig OAuth-konfiguration.");
   }
@@ -244,6 +244,58 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
             return { content: [{ type: "text", text: "Aktiviteten hittades inte." }], isError: true };
           }
           return textResult(activity);
+        },
+      );
+
+      server.registerTool(
+        "create_activity",
+        {
+          description: "Skapa en ny aktivitet i Pulstavlan. Kräver OAuth-behörigheten pulstavla:write. Titel krävs. Kategorier: Säkerhet, Problem, Underhåll, Förslag eller Övrigt. Ansvarig och fäst överst är endast tillgängliga för administratörer.",
+          inputSchema: z.object({
+            title: z.string().trim().min(1).max(200),
+            category: z.enum(["Säkerhet", "Problem", "Underhåll", "Förslag", "Övrigt"]).optional(),
+            deadline: z.string().trim().max(10).optional(),
+            description: z.string().max(5000).optional(),
+            responsible: z.string().trim().max(200).optional(),
+            sticky: z.boolean().optional(),
+          }),
+        },
+        async ({ title, category, deadline, description, responsible, sticky }) => {
+          if (!scopes.includes("pulstavla:write")) {
+            return {
+              content: [{ type: "text", text: "Åtkomst nekad: anslutningen saknar behörigheten pulstavla:write. Återanslut MCP och godkänn skrivbehörigheten." }],
+              isError: true,
+            };
+          }
+          if (!["user", "admin", "suAdmin"].includes(user.role)) {
+            return { content: [{ type: "text", text: "Användaren saknar behörighet att skapa aktiviteter." }], isError: true };
+          }
+          const isAdmin = ["admin", "suAdmin"].includes(user.role);
+          if (!isAdmin && (responsible?.trim() || sticky === true)) {
+            return { content: [{ type: "text", text: "Endast administratörer får ange ansvarig eller fästa en aktivitet överst." }], isError: true };
+          }
+          if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) {
+            return { content: [{ type: "text", text: "Deadline måste anges i formatet ÅÅÅÅ-MM-DD." }], isError: true };
+          }
+
+          const activity = {
+            title: title.trim(),
+            category: category || "Övrigt",
+            deadline: deadline || "",
+            responsible: isAdmin ? (responsible || "") : "",
+            description: description || "",
+            image: null,
+            sticky: isAdmin ? Boolean(sticky) : false,
+            done: false,
+            createdAt: Date.now(),
+            createdBy: user.name || user.username || "",
+          };
+
+          const created = await new Promise((resolve, reject) => {
+            activitiesDB.insert(activity, (err, doc) => err ? reject(err) : resolve(doc));
+          });
+          io?.emit("activitiesUpdated");
+          return textResult({ success: true, activity: created });
         },
       );
 
