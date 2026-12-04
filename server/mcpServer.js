@@ -330,7 +330,7 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
           if (!isAdmin && (changes.responsible !== undefined || changes.sticky !== undefined)) {
             return { content: [{ type: "text", text: "Endast administratörer får ändra ansvarig eller fästa en aktivitet överst." }], isError: true };
           }
-          if (changes.deadline && !/^\\d{4}-\\d{2}-\\d{2}$/.test(changes.deadline)) {
+          if (changes.deadline && !/^\d{4}-\d{2}-\d{2}$/.test(changes.deadline)) {
             return { content: [{ type: "text", text: "Deadline måste anges i formatet ÅÅÅÅ-MM-DD." }], isError: true };
           }
 
