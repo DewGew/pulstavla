@@ -19,6 +19,8 @@ const T = {
     email: "E-post:",
     employeeNumber: "Anställningsnummer:",
     aiAccess: "Du har behörighet att koppla Pulstavla till en AI-assistent, till exempel ChatGPT.",
+    aiConnected: "Anslutningsstatus: Aktiv",
+    aiNotConnected: "Anslutningsstatus: Inte ansluten",
     password: "Lösenord:",
     passwordPlaceholder: "Nytt lösenord (valfritt)",
     updateButton: "Uppdatera profil",
@@ -76,6 +78,8 @@ const T = {
     email: "Email:",
     employeeNumber: "Employee number:",
     aiAccess: "You are authorized to connect Pulstavla to an AI assistant, such as ChatGPT.",
+    aiConnected: "Connection status: Active",
+    aiNotConnected: "Connection status: Not connected",
     password: "Password:",
     passwordPlaceholder: "New password (optional)",
     updateButton: "Update profile",
@@ -132,6 +136,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [canConnectToAi, setCanConnectToAi] = useState(false);
+  const [aiConnected, setAiConnected] = useState(false);
 
   // 🔥 Mina aktiviteter
   const [myTasks, setMyTasks] = useState([]);
@@ -150,11 +155,17 @@ export default function Profile({ user, setUser, setActiveTab }) {
         return res.json();
       })
       .then((data) => {
-        if (!cancelled) setCanConnectToAi(data.canConnect === true);
+        if (!cancelled) {
+          setCanConnectToAi(data.canConnect === true);
+          setAiConnected(data.connected === true);
+        }
       })
       .catch((err) => {
         console.error("Kunde inte hämta AI-behörighet:", err);
-        if (!cancelled) setCanConnectToAi(false);
+        if (!cancelled) {
+          setCanConnectToAi(false);
+          setAiConnected(false);
+        }
       });
     return () => { cancelled = true; };
   }, [user._id]);
@@ -378,9 +389,14 @@ export default function Profile({ user, setUser, setActiveTab }) {
       </div>
 
       {canConnectToAi && (
-        <p className="profile-ai-access" style={{ margin: "10px 0", color: "var(--success-color, #15803d)" }}>
-          {t.aiAccess}
-        </p>
+        <div className="profile-ai-access" style={{ margin: "10px 0" }}>
+          <p style={{ margin: "0 0 4px", color: "var(--success-color, #15803d)" }}>
+            {t.aiAccess}
+          </p>
+          <p style={{ margin: 0, color: aiConnected ? "var(--success-color, #15803d)" : "var(--text-muted, #64748b)" }}>
+            {aiConnected ? t.aiConnected : t.aiNotConnected}
+          </p>
+        </div>
       )}
 
       {/* MINA AKTIVITETER */}
