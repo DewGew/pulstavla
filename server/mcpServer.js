@@ -93,6 +93,64 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
       );
 
       server.registerTool(
+        "list_green_crosses",
+        {
+          description: "Lista GreenCross-kors som har sparad data i Pulstavlan. Returnerar korsets ID och vilka år/månader som har registreringar. Verktyget är endast läsande.",
+          inputSchema: z.object({}),
+        },
+        async () => {
+          const records = await findManySorted(greenCrossDB, {}, { year: -1, month: -1 });
+          const crosses = new Map();
+          for (const record of records) {
+            if (!record.crossId) continue;
+            if (!crosses.has(record.crossId)) crosses.set(record.crossId, []);
+            crosses.get(record.crossId).push({
+              year: record.year,
+              month: record.month,
+              daysRecorded: Array.isArray(record.cells) ? record.cells.length : 0,
+            });
+          }
+          return textResult(Array.from(crosses, ([crossId, periods]) => ({ crossId, periods })));
+        },
+      );
+
+      server.registerTool(
+        "get_green_cross",
+        {
+          description: "Hämta GreenCross-status för ett visst kors, år och månad. Månad anges 0–11 (januari–december). Returnerar dag-för-dag-status och antal gröna, gula och röda dagar. Verktyget är endast läsande.",
+          inputSchema: z.object({
+            crossId: z.string().trim().min(1).max(200),
+            year: z.number().int().min(2000).max(2100),
+            month: z.number().int().min(0).max(11),
+          }),
+        },
+        async ({ crossId, year, month }) => {
+          const record = await findOne(greenCrossDB, { crossId, year, month });
+          const daysInMonth = new Date(year, month + 1, 0).getDate();
+          const sourceCells = Array.isArray(record?.cells) ? record.cells : [];
+          const cells = Array.from({ length: daysInMonth }, (_, index) => {
+            const status = sourceCells[index] || "default";
+            return { day: index + 1, status };
+          });
+          const counts = {
+            green: cells.filter((cell) => cell.status === "green").length,
+            yellow: cells.filter((cell) => cell.status === "yellow").length,
+            red: cells.filter((cell) => cell.status === "red").length,
+            unmarked: cells.filter((cell) => !["green", "yellow", "red"].includes(cell.status)).length,
+          };
+          return textResult({
+            crossId,
+            year,
+            month,
+            monthName: new Intl.DateTimeFormat("sv-SE", { month: "long" }).format(new Date(year, month, 1)),
+            counts,
+            cells,
+            hasSavedRecord: Boolean(record),
+          });
+        },
+      );
+
+      server.registerTool(
         "list_resources",
         {
           description: "Lista synliga resurser/maskiner från Pulstavlans inställningar med aktuell status och operatör.",
