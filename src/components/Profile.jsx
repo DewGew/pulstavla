@@ -19,7 +19,7 @@ const T = {
     email: "E-post:",
     employeeNumber: "Anställningsnummer:",
     aiAccess: "Du har behörighet att koppla Pulstavla till en AI-assistent, till exempel ChatGPT.",
-    aiConnectInstructions: "Så kopplar du: Öppna ChatGPT och gå till Pluginer → Lägg till → Lägg till en anpassad MCP-server. Ange Pulstavlans MCP-adress (${MCP_PUBLIC_BASE_URL}/mcp) och välj Anslut. Logga sedan in med ditt Pulstavla-konto och godkänn åtkomsten.",
+    aiConnectInstructions: "Så kopplar du: Öppna ChatGPT och gå till Pluginer → Lägg till → Lägg till en anpassad MCP-server. Ange Pulstavlans MCP-adress och välj Anslut. Logga sedan in med ditt Pulstavla-konto och godkänn åtkomsten.",
     aiConnected: "Anslutningsstatus: Aktiv",
     aiNotConnected: "Anslutningsstatus: Inte ansluten",
     password: "Lösenord:",
@@ -80,7 +80,7 @@ const T = {
     email: "Email:",
     employeeNumber: "Employee number:",
     aiAccess: "You are authorized to connect Pulstavla to an AI assistant, such as ChatGPT.",
-    aiConnectInstructions: "To connect: Open ChatGPT and go to Plugins → Add → Add a custom MCP server. Enter your Pulstavla MCP address (${MCP_PUBLIC_BASE_URL}/mcp) and select Connect. Then sign in with your Pulstavla account and approve access.",
+    aiConnectInstructions: "To connect: Open ChatGPT and go to Plugins → Add → Add a custom MCP server. Enter your Pulstavla MCP address and select Connect. Then sign in with your Pulstavla account and approve access.",
     aiConnected: "Connection status: Active",
     aiNotConnected: "Connection status: Not connected",
     password: "Password:",
@@ -141,6 +141,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
   const [loading, setLoading] = useState(false);
   const [canConnectToAi, setCanConnectToAi] = useState(false);
   const [aiConnected, setAiConnected] = useState(false);
+  const [mcpUrl, setMcpUrl] = useState("");
 
   // 🔥 Mina aktiviteter
   const [myTasks, setMyTasks] = useState([]);
@@ -162,6 +163,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
         if (!cancelled) {
           setCanConnectToAi(data.canConnect === true);
           setAiConnected(data.connected === true);
+          setMcpUrl(typeof data.mcpUrl === "string" ? data.mcpUrl : "");
         }
       })
       .catch((err) => {
@@ -400,7 +402,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
         {canConnectToAi && (
           <div className="profile-ai-access">
             <p>{t.aiAccess}</p>
-            <p className="profile-ai-instructions">{t.aiConnectInstructions}</p>
+            <p className="profile-ai-instructions">{t.aiConnectInstructions} {mcpUrl && <><strong>{mcpUrl}</strong></>}</p>
             <p className={aiConnected ? "connected" : "not-connected"}>
               {aiConnected ? t.aiConnected : t.aiNotConnected}
             </p>
