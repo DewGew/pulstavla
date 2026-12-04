@@ -209,30 +209,53 @@
   grid-column: 1 / -1;
 }
 
-/* Etiketterna ligger till vänster om respektive inmatningsfält. */
-.profile-info > strong {
-  grid-column: 1;
-  align-self: center;
+/* Profilfälten använder hela kortets bredd. */
+.profile-info > .profile-field {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
 }
 
-.profile-info > strong:nth-of-type(1) { grid-row: 4; }
-.profile-info > strong:nth-of-type(2) { grid-row: 5; }
-.profile-info > strong:nth-of-type(3) { grid-row: 6; }
+.profile-info .profile-field strong {
+  align-self: flex-start;
+}
 
 .profile-info .profile-input {
-  grid-column: 2;
+  width: 100%;
   min-width: 0;
   margin-bottom: 0.35rem;
+  box-sizing: border-box;
 }
-
-.profile-info > input:nth-of-type(1) { grid-row: 4; }
-.profile-info > input:nth-of-type(2) { grid-row: 5; }
-.profile-info > input:nth-of-type(3) { grid-row: 6; }
 
 .profile-info > .btn-primary {
   grid-column: 1 / -1;
   justify-self: start;
   margin-top: 0.35rem;
+}
+
+.profile-ai-access {
+  grid-column: 1 / -1;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--panel-border);
+}
+
+.profile-ai-access p {
+  margin: 0 0 4px;
+}
+
+.profile-ai-access p:first-child {
+  color: var(--success-color, #15803d);
+}
+
+.profile-ai-access .connected {
+  color: var(--success-color, #15803d);
+}
+
+.profile-ai-access .not-connected {
+  color: var(--text-muted, #64748b);
 }
 
 .profile-overview-grid {
@@ -279,16 +302,6 @@
   .profile-info > p,
   .profile-info > .btn-primary {
     grid-column: 1;
-  }
-
-  .profile-info > strong,
-  .profile-info > input {
-    grid-column: 1;
-    grid-row: auto;
-  }
-
-  .profile-info > strong {
-    margin-top: 0.35rem;
   }
 
   .profile-overview-grid > .profile-section:nth-child(2) {
