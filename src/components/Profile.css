@@ -209,9 +209,9 @@
   grid-column: 1 / -1;
 }
 
-/* Inmatningsfälten placeras till vänster och etiketterna till höger. */
+/* Etiketterna ligger till vänster om respektive inmatningsfält. */
 .profile-info > strong {
-  grid-column: 2;
+  grid-column: 1;
   align-self: center;
 }
 
@@ -220,7 +220,7 @@
 .profile-info > strong:nth-of-type(3) { grid-row: 6; }
 
 .profile-info .profile-input {
-  grid-column: 1;
+  grid-column: 2;
   min-width: 0;
   margin-bottom: 0.35rem;
 }
