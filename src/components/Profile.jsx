@@ -17,6 +17,8 @@ const T = {
     },
     name: "Namn:",
     email: "E-post:",
+    emailNotifications: "Skicka e-post när jag får ett nytt meddelande i Pulstavlan",
+    emailNotificationsNoAddress: "Ange en giltig e-postadress för att kunna få aviseringar.",
     employeeNumber: "Anställningsnummer:",
     aiAccess: "Du har behörighet att koppla Pulstavla till en AI-assistent, till exempel ChatGPT.",
     aiConnectInstructions: "Så kopplar du: Öppna ChatGPT och gå till Pluginer → Lägg till → Lägg till en anpassad MCP-server. Ange Pulstavlans MCP-adress och välj Anslut. Logga sedan in med ditt Pulstavla-konto och godkänn åtkomsten. MCP-adress: ",
@@ -78,6 +80,8 @@ const T = {
     },
     name: "Name:",
     email: "Email:",
+    emailNotifications: "Email me when I receive a new message in Pulstavla",
+    emailNotificationsNoAddress: "Enter a valid email address to receive notifications.",
     employeeNumber: "Employee number:",
     aiAccess: "You are authorized to connect Pulstavla to an AI assistant, such as ChatGPT.",
     aiConnectInstructions: "To connect: Open ChatGPT and go to Plugins → Add → Add a custom MCP server. Enter your Pulstavla MCP address and select Connect. Then sign in with your Pulstavla account and approve access. MCP-address: ",
@@ -136,6 +140,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
   const [password, setPassword] = useState("");
   const [name, setName] = useState(user.name || "");
   const [email, setEmail] = useState(user.email || "");
+  const [emailNotifications, setEmailNotifications] = useState(user.emailNotifications !== false);
   const [employeeNumber, setEmployeeNumber] = useState(user.employeeNumber || "");
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
@@ -253,7 +258,10 @@ export default function Profile({ user, setUser, setActiveTab }) {
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const profile = await res.json();
-        if (!cancelled) setEmployeeNumber(profile.employeeNumber || "");
+        if (!cancelled) {
+          setEmployeeNumber(profile.employeeNumber || "");
+          setEmailNotifications(profile.emailNotifications !== false);
+        }
       } catch (err) {
         console.error("Kunde inte hämta profiluppgifter:", err);
       }
@@ -281,7 +289,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
       : date.toLocaleDateString(lang === "sv" ? "sv-SE" : "en-GB");
   };
   const hasValidEmail =
-    user.email && user.email !== "-" && user.email.includes("@");
+    email.trim() && email.trim() !== "-" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   /* ---------------- BYTA LÖSENORD / PROFIL ---------------- */
   const updateProfile = async () => {
@@ -289,7 +297,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
     setLoading(true);
 
     try {
-      const body = { name, email };
+      const body = { name, email, emailNotifications };
       if (password) body.password = password; // uppdatera lösenord endast om angivet
 
       const res = await apiFetch(`/users/${user._id}`, {
@@ -312,6 +320,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
           ...prev,
           name,
           email,
+          emailNotifications,
         }));
       } else {
         setMsg(t.profileError(data.error));
@@ -384,6 +393,17 @@ export default function Profile({ user, setUser, setActiveTab }) {
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
+        <label className="profile-email-notifications">
+          <input
+            type="checkbox"
+            checked={emailNotifications}
+            disabled={!hasValidEmail}
+            onChange={(e) => setEmailNotifications(e.target.checked)}
+          />
+          <span>{t.emailNotifications}</span>
+        </label>
+        {!hasValidEmail && <p className="profile-email-hint">{t.emailNotificationsNoAddress}</p>}
+
         <div className="profile-field">
           <strong>{t.password}</strong>
           <input
