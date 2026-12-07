@@ -1462,7 +1462,12 @@ export default function Matprotokoll() {
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, paddingTop: 10 }}>
             <button type="button" className="btn-secondary" onClick={() => { setPendingPdfUrl(""); setPendingPdfBlob(null); }} disabled={isArchivingPdf}>{lang === "sv" ? "Avbryt" : "Cancel"}</button>
             <button type="button" className="btn-primary" onClick={archiveAndDownloadPdf} disabled={isArchivingPdf}>
-              {isArchivingPdf ? (lang === "sv" ? "Arkiverar…" : "Archiving…") : (lang === "sv" ? "Ladda ner och arkivera" : "Download and archive")}
+              {isArchivingPdf ? (
+                <span className="mätprotokoll-archive-loading">
+                  <span className="mätprotokoll-spinner" aria-hidden="true" />
+                  {lang === "sv" ? "Arkiverar…" : "Archiving…"}
+                </span>
+              ) : (lang === "sv" ? "Ladda ner och arkivera" : "Download and archive")}
             </button>
           </div>
         </div>
