@@ -92,12 +92,13 @@ export async function sendNotificationEmail({ to, title, message, senderName }) 
     socket = config.secure
       ? tls.connect({ host: config.host, port: config.port, servername: config.host })
       : net.connect({ host: config.host, port: config.port });
+    // Listen immediately: the SMTP 220 greeting can arrive before connect resolves.
+    session = new SmtpSession(socket);
     socket.setTimeout(20000, () => socket.destroy(new Error("SMTP-timeout.")));
     await new Promise((resolve, reject) => {
       socket.once(config.secure ? "secureConnect" : "connect", resolve);
       socket.once("error", reject);
     });
-    session = new SmtpSession(socket);
     await session.read().then((response) => {
       if (!response.startsWith("220")) throw new Error(`SMTP-servern svarade: ${response}`);
     });
