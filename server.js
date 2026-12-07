@@ -575,7 +575,7 @@ app.get("/mcp/my-access", requireAuth, (req, res) => {
     getMcpServerEnabled((enabledErr, enabled) => {
       if (enabledErr) return res.status(500).json({ error: "Kunde inte läsa MCP-inställningen." });
       const allowedIds = Array.isArray(setting?.value) ? setting.value.map(String) : [];
-      const canConnect = enabled && allowedIds.includes(String(req.user.id));
+      const canConnect = Boolean(mcpOAuth?.issuer) && enabled && allowedIds.includes(String(req.user.id));
       res.set("Cache-Control", "no-store");
       if (!canConnect) return res.json({ canConnect: false, connected: false });
       mcpOAuth.getConnectionStatus([req.user.id])
@@ -583,7 +583,7 @@ app.get("/mcp/my-access", requireAuth, (req, res) => {
           res.json({
             canConnect: true,
             connected: connectionStatus[String(req.user.id)] === true,
-            mcpUrl: `${process.env.MCP_PUBLIC_BASE_URL.replace(/\/+$/, "")}/mcp`,
+            mcpUrl: `${mcpOAuth.issuer}/mcp`,
           });
         })
         .catch((statusErr) => {
@@ -2225,7 +2225,11 @@ app.use((req, res, next) => {
 });
 // MCP använder ett separat OAuth-tokenlager och Pulstavlans befintliga användar- och behörighetsdata.
 const mcpOAuth = registerMcpOAuth(app, { usersDB, settingsDB, dbDir: DB_DIR, bcrypt });
-registerMcpServer(app, { oauth: mcpOAuth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, presenceDB, usersDB, ordersDB, productionOrdersDB, greenCrossDB: db, isMeasuringToolControlOverdue, io });
+if (mcpOAuth.issuer) {
+  registerMcpServer(app, { oauth: mcpOAuth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, presenceDB, usersDB, ordersDB, productionOrdersDB, greenCrossDB: db, isMeasuringToolControlOverdue, io });
+} else {
+  console.warn("MCP-servern registreras inte eftersom MCP_PUBLIC_BASE_URL saknas.");
+}
 
 app.post("/logout", requireAuth, (req, res) => {
   const username = req.user.username;
