@@ -1325,6 +1325,19 @@ export default function Matprotokoll() {
 				onChange={(e) => setOpenFilter(e.target.value)}
 			  />
 
+			  <button
+				type="button"
+				className="btn-secondary"
+				onClick={() => {
+				  setOpenFilter("");
+				  setOpenDateFrom("");
+				  setOpenDateTo("");
+				}}
+				title={t.clearFilters}
+			  >
+				{t.clearFilters}
+			  </button>
+
 			  <label className="mätprotokoll-openpanel-sort">
 				{t.dateFrom}
 				<input
