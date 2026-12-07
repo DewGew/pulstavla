@@ -122,6 +122,7 @@ const T = {
     pdfSaved: "✔️ PDF sparad.",
 	dateFrom: "Från datum",
 	dateTo: "Till datum",
+	clearFilters: "Rensa filter",
   },
   en: {
     title: "Measurement Report",
@@ -200,6 +201,7 @@ const T = {
     pdfSaved: "✔️ PDF saved.",
 	dateFrom: "From date",
 	dateTo: "To date",
+	clearFilters: "Clear filter",
   },
 };
 
