@@ -12,6 +12,7 @@ import { randomUUID, createHash } from "node:crypto";
 import registerKpis from "./server/kpis.js";
 import { registerMcpOAuth } from "./server/mcpOAuth.js";
 import { registerMcpServer } from "./server/mcpServer.js";
+import { sendNotificationEmail } from "./server/email.js";
 
 // PORT kan vara 0 i desktop-läge för att låta operativsystemet välja en ledig port.
 let PORT;
@@ -707,9 +708,33 @@ app.post("/notifications", requireAuth, requireAdmin, (req, res) => {
       createdAt,
       readAt: null,
     }));
-    notificationsDB.insert(docs, (insertErr, inserted) => {
+    notificationsDB.insert(docs, async (insertErr, inserted) => {
       if (insertErr) return res.status(500).json({ error: "Kunde inte spara meddelandet." });
-      res.status(201).json({ success: true, count: inserted.length });
+
+      // E-post är en separat avisering: ett SMTP-fel får aldrig stoppa
+      // eller rulla tillbaka det interna meddelandet i Pulstavlan.
+      const emailRecipients = users.filter((recipient) =>
+        recipient.emailNotifications !== false &&
+        typeof recipient.email === "string" &&
+        /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient.email.trim())
+      );
+      const emailResults = await Promise.allSettled(emailRecipients.map((recipient) =>
+        sendNotificationEmail({
+          to: recipient.email.trim(),
+          title,
+          message,
+          senderName: req.user.name || req.user.username,
+        })
+      ));
+      const emailSent = emailResults.filter((result) =>
+        result.status === "fulfilled" && result.value?.sent === true
+      ).length;
+      emailResults.forEach((result) => {
+        if (result.status === "rejected") {
+          console.error("Kunde inte skicka e-postavisering:", result.reason?.message || "Okänt SMTP-fel");
+        }
+      });
+      res.status(201).json({ success: true, count: inserted.length, emailSent });
     });
   });
 });
@@ -2030,13 +2055,17 @@ app.put("/users/:id", requireAuth, (req, res) => {
     return res.status(403).json({ error: "Du får bara uppdatera din egen profil." });
   }
 
-  const { name, username, email, password, role, employeeNumber } = req.body;
+  const { name, username, email, password, role, employeeNumber, emailNotifications } = req.body;
 
   // Skapa ett update-objekt med endast de fält som skickats
   const updateFields = {};
   if (name !== undefined) updateFields.name = name;
   if (username !== undefined) updateFields.username = username;
   if (email !== undefined) updateFields.email = email;
+  if (emailNotifications !== undefined) {
+    if (typeof emailNotifications !== "boolean") return res.status(400).json({ error: "emailNotifications måste vara true eller false." });
+    updateFields.emailNotifications = emailNotifications;
+  }
   if (employeeNumber !== undefined && isAdmin) updateFields.employeeNumber = String(employeeNumber || "").trim();
   if (role !== undefined) return res.status(400).json({ error: "Ändra roll via /users/:id/role." });
   if (password !== undefined && password !== "") {
