@@ -10,6 +10,8 @@ import fs from "fs";
 import { fileURLToPath } from "url";
 import { randomUUID, createHash } from "node:crypto";
 import registerKpis from "./server/kpis.js";
+import { registerMcpOAuth } from "./server/mcpOAuth.js";
+import { registerMcpServer } from "./server/mcpServer.js";
 
 // PORT kan vara 0 i desktop-läge för att låta operativsystemet välja en ledig port.
 let PORT;
@@ -138,14 +140,38 @@ const allowedOrigins = (process.env.CORS_ORIGINS || "")
   .map((origin) => origin.trim())
   .filter(Boolean);
 
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-    return callback(new Error("Origin tillåts inte av CORS"));
-  },
-  credentials: true,
-  allowedHeaders: ["Content-Type", "Authorization"],
-}));
+const chatGptOrigins = new Set([
+  "https://chatgpt.com",
+  "https://chat.openai.com",
+]);
+
+app.use((req, res, next) => {
+  const isMcpRoute =
+    req.path === "/mcp" ||
+    req.path.startsWith("/oauth/") ||
+    req.path === "/.well-known/oauth-protected-resource" ||
+    req.path === "/.well-known/oauth-authorization-server";
+  cors({
+    origin(origin, callback) {
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        (isMcpRoute && (origin === "null" || chatGptOrigins.has(origin)))
+      ) {
+        return callback(null, true);
+      }
+      console.warn("CORS nekad:", {
+        origin,
+        method: req.method,
+        path: req.originalUrl,
+        isMcpRoute,
+      });
+      return callback(new Error("Origin tillåts inte av CORS"));
+    },
+    credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })(req, res, next);
+});
 app.use(express.json());
 
 // Den publika logotypen exponeras separat; dokumenten i docs är privata.
@@ -463,7 +489,7 @@ app.get("/settings", requireAuth, (req, res) => {
     // returnera som objekt istället för array
     const settings = {};
     docs.forEach(s => {
-      if (s.key !== "autoLogin") settings[s.key] = s.value;
+      if (s.key !== "autoLogin" && s.key !== "mcpAllowedUsers") settings[s.key] = s.value;
     });
 
     res.json(settings);
@@ -505,6 +531,117 @@ app.put("/settings/:key", requireAuth, requireAdmin, (req, res) => {
       res.json({ success: true, key, value });
     }
   );
+});
+
+/* ---------------- CHATGPT / MCP SERVER SETTINGS ---------------- */
+
+// MCP är inaktivt som standard om inställningen saknas.
+function getMcpServerEnabled(callback) {
+  settingsDB.findOne({ key: "mcpServerEnabled" }, (err, setting) => {
+    if (err) return callback(err);
+    callback(null, setting ? setting.value === true : false);
+  });
+}
+
+app.get("/mcp/config", requireAuth, requireAdmin, (req, res) => {
+  getMcpServerEnabled((err, enabled) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa MCP-inställningen." });
+    res.set("Cache-Control", "no-store");
+    res.json({ enabled });
+  });
+});
+
+app.put("/mcp/config", requireAuth, requireAdmin, (req, res) => {
+  if (typeof req.body?.enabled !== "boolean") {
+    return res.status(400).json({ error: "enabled måste vara true eller false." });
+  }
+  const enabled = req.body.enabled;
+  settingsDB.update(
+    { key: "mcpServerEnabled" },
+    { $set: { key: "mcpServerEnabled", value: enabled, updatedAt: Date.now(), updatedBy: req.user.id } },
+    { upsert: true },
+    (err) => {
+      if (err) return res.status(500).json({ error: "Kunde inte spara MCP-inställningen." });
+      io.emit("settingsUpdated", { key: "mcpServerEnabled", value: enabled });
+      res.json({ success: true, enabled });
+    }
+  );
+});
+// Returnerar endast den inloggade användarens egen AI/MCP-behörighet.
+app.get("/mcp/my-access", requireAuth, (req, res) => {
+  settingsDB.findOne({ key: "mcpAllowedUsers" }, (accessErr, setting) => {
+    if (accessErr) return res.status(500).json({ error: "Kunde inte läsa AI-behörighet." });
+    getMcpServerEnabled((enabledErr, enabled) => {
+      if (enabledErr) return res.status(500).json({ error: "Kunde inte läsa MCP-inställningen." });
+      const allowedIds = Array.isArray(setting?.value) ? setting.value.map(String) : [];
+      const canConnect = Boolean(mcpOAuth?.issuer) && enabled && allowedIds.includes(String(req.user.id));
+      res.set("Cache-Control", "no-store");
+      if (!canConnect) return res.json({ canConnect: false, connected: false });
+      mcpOAuth.getConnectionStatus([req.user.id])
+        .then((connectionStatus) => {
+          res.json({
+            canConnect: true,
+            connected: connectionStatus[String(req.user.id)] === true,
+            mcpUrl: `${mcpOAuth.issuer}/mcp`,
+          });
+        })
+        .catch((statusErr) => {
+          console.error("Kunde inte läsa AI-anslutningsstatus:", statusErr);
+          res.status(500).json({ error: "Kunde inte läsa AI-anslutningsstatus." });
+        });
+    });
+  });
+});
+
+/* ---------------- CHATGPT / MCP ACCESS CONTROL ---------------- */
+
+// Endast administratörer får hantera vilka Pulstavla-konton som får ansluta till MCP.
+// Listan är privat och exponeras inte via den generella /settings-endpointen.
+app.get("/mcp/access", requireAuth, requireAdmin, (req, res) => {
+  settingsDB.findOne({ key: "mcpAllowedUsers" }, (settingsErr, setting) => {
+    if (settingsErr) return res.status(500).json({ error: "Kunde inte läsa MCP-behörigheter." });
+    usersDB.find({}, (usersErr, users) => {
+      if (usersErr) return res.status(500).json({ error: "Kunde inte läsa användare." });
+      const allowedIds = Array.isArray(setting?.value) ? setting.value : [];
+      res.set("Cache-Control", "no-store");
+      mcpOAuth.getConnectionStatus(users.map((user) => user._id))
+        .then((connectionStatus) => {
+          res.json({
+            userIds: allowedIds,
+            connectionStatus,
+            users: users.map(({ _id, username, name, role }) => ({ _id, username, name, role })),
+          });
+        })
+        .catch((statusErr) => {
+          console.error("Kunde inte läsa MCP-anslutningsstatus:", statusErr);
+          res.status(500).json({ error: "Kunde inte läsa MCP-anslutningsstatus." });
+        });
+    });
+  });
+});
+
+app.put("/mcp/access", requireAuth, requireAdmin, (req, res) => {
+  const userIds = req.body?.userIds;
+  if (!Array.isArray(userIds) || userIds.some((id) => typeof id !== "string" || !id.trim())) {
+    return res.status(400).json({ error: "userIds måste vara en lista med användar-ID:n." });
+  }
+  const uniqueIds = [...new Set(userIds)];
+  usersDB.find({ _id: { $in: uniqueIds } }, (usersErr, users) => {
+    if (usersErr) return res.status(500).json({ error: "Kunde inte verifiera valda användare." });
+    if (users.length !== uniqueIds.length) {
+      return res.status(400).json({ error: "En eller flera valda användare finns inte längre." });
+    }
+    settingsDB.update(
+      { key: "mcpAllowedUsers" },
+      { $set: { key: "mcpAllowedUsers", value: uniqueIds, updatedAt: Date.now(), updatedBy: req.user.id } },
+      { upsert: true },
+      (updateErr) => {
+        if (updateErr) return res.status(500).json({ error: "Kunde inte spara MCP-behörigheter." });
+        io.emit("settingsUpdated", { key: "mcpAllowedUsers", value: uniqueIds });
+        res.json({ success: true, userIds: uniqueIds });
+      }
+    );
+  });
 });
 
 /* ---------------- GENERELLA MEDDELANDEN / AVISERINGAR ---------------- */
@@ -572,6 +709,7 @@ app.post("/notifications", requireAuth, requireAdmin, (req, res) => {
     }));
     notificationsDB.insert(docs, (insertErr, inserted) => {
       if (insertErr) return res.status(500).json({ error: "Kunde inte spara meddelandet." });
+
       res.status(201).json({ success: true, count: inserted.length });
     });
   });
@@ -1089,6 +1227,10 @@ const structuredWidgetsDB = new Datastore({
   autoload: true,
 });
 structuredWidgetsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 240000);
+
+/* ---------------- CHECKLIST DATABASE ---------------- */
+const checklistDB = new Datastore({ filename: path.join(DB_DIR, "checklist.db"), autoload: true });
+checklistDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 270000);
 
 /* ---------------- MÄTPROTOKOLL DATABASE ---------------- */
 // Sparade mätprotokoll (Matprotokoll.jsx). Nya protokoll får unika ID:n
@@ -2034,6 +2176,33 @@ app.post("/login", loginRateLimit, (req, res) => {
   });
 });
 
+// Stoppa MCP- och OAuth-trafik när MCP-servern är avstängd.
+// Token och behörighetslistor lämnas orörda, så anslutningar kan återupptas när servern aktiveras igen.
+app.use((req, res, next) => {
+  const isMcpPublicRoute =
+    req.path === "/mcp" ||
+    req.path.startsWith("/oauth/") ||
+    req.path === "/.well-known/oauth-protected-resource" ||
+    req.path === "/.well-known/oauth-authorization-server";
+  if (!isMcpPublicRoute) return next();
+
+  getMcpServerEnabled((err, enabled) => {
+    if (err) {
+      console.error("Kunde inte kontrollera om MCP-servern är aktiv:", err);
+      return res.status(500).json({ error: "Kunde inte kontrollera MCP-serverns status." });
+    }
+    if (!enabled) return res.status(503).json({ error: "MCP-servern är inaktiverad i Pulstavlans inställningar." });
+    next();
+  });
+});
+// MCP använder ett separat OAuth-tokenlager och Pulstavlans befintliga användar- och behörighetsdata.
+const mcpOAuth = registerMcpOAuth(app, { usersDB, settingsDB, dbDir: DB_DIR, bcrypt });
+if (mcpOAuth.issuer) {
+  registerMcpServer(app, { oauth: mcpOAuth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, presenceDB, usersDB, ordersDB, productionOrdersDB, greenCrossDB: db, isMeasuringToolControlOverdue, io });
+} else {
+  console.warn("MCP-servern registreras inte eftersom MCP_PUBLIC_BASE_URL saknas.");
+}
+
 app.post("/logout", requireAuth, (req, res) => {
   const username = req.user.username;
 
@@ -2630,9 +2799,7 @@ app.post("/activities/upload", requireAuth, requireEditor, upload.single("image"
   });
 });
 
-/* ---------------- CHECKLIST DATABASE ---------------- */
-const checklistDB = new Datastore({ filename: path.join(DB_DIR, "checklist.db"), autoload: true });
-checklistDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 270000);
+
 
 /* ---------------- CHECKLIST ENDPOINTS ---------------- */
 // Hämta topp-lista med maskiner som checkat för en viss vecka

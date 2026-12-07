@@ -122,6 +122,7 @@ const T = {
     pdfSaved: "✔️ PDF sparad.",
 	dateFrom: "Från datum",
 	dateTo: "Till datum",
+	clearFilters: "Rensa filter",
   },
   en: {
     title: "Measurement Report",
@@ -200,6 +201,7 @@ const T = {
     pdfSaved: "✔️ PDF saved.",
 	dateFrom: "From date",
 	dateTo: "To date",
+	clearFilters: "Clear filter",
   },
 };
 
@@ -925,15 +927,15 @@ export default function Matprotokoll() {
 		{lang === "sv" ? (
 		  <p>
 			Här kan du skapa mätprotokoll. Börja med att välja <strong>Ordernummer</strong> — antingen genom att välja ett förslag ur listan (hämtas från tillverkningsordrarna) eller skriva in det manuellt.<br></br>När ett ordernummer är valt filtreras <strong>Artikelnummer</strong>-fältets förslag till artiklarna på just den ordern; väljer du en artikel fylls Benämning och Kund i automatiskt om de är tomma.<br></br>
-			När alla värden är ifyllda, klicka på Spara som PDF. Klicka på Spara utkast för att spara pågående mätning till senare. När du klickar på Spara som PDF tas protokollet bort från listan.<br></br>
+			När alla värden är ifyllda, klicka på <strong>Förhandsgranska PDF</strong> sedan <strong>Ladda ner och arkivera</strong>. Klicka på Spara utkast för att spara pågående mätning till senare.<br></br>
 			Välj var PDF-filen ska sparas, t.ex. <i>V:\Mätprotokoll\K12324</i> och kontrollera dokumentet innan det arkiveras.<br></br>
 			Ska fler än 5 detaljer dokumenteras. Skapa nytt mätprotokoll då får man nytt protokollnummer.<br></br>
-			<i>I listan för registrerade mätverktyg, kan du endast välja dina personligt reserverade eller lånade mätverkyg. För att låna mätverktyg gå till Mätverktyg.</i> 
+			<i>I listan för registrerade mätverktyg, kan du endast välja dina personligt reserverade eller lånade mätverkyg. För att låna mätverktyg gå till <a href="/låna">Mätverktyg</a>.</i> 
 		  </p>
 		) : (
 		  <p>
 			Here you can create a measurement report. Start by selecting an <strong>Order number</strong> — either by choosing a suggestion from the list (pulled from the production orders) or by typing it manually.<br></br>Once an order number is selected, the <strong>Article number</strong> field's suggestions are filtered to the articles on that order; selecting an article automatically fills in Description and Customer if they are empty.<br></br>
-			When all values are filled in, click Save as PDF. Click Save draft to save the current measurement for later. When you click Save as PDF the protocol removes from the list<br></br>
+			When all values are filled in, click <strong>Preview PDF</strong>, then <strong>Download and archive</strong>. Click Save draft to save the current measurement for later.<br></br>
 			Choose where the PDF file should be saved, e.g. <i>V:\Mätprotokoll\K12324</i> and check the document before archiving.<br></br>
 			If more than 5 details are to be documented, create a new measurement report to get a new protocol number.<br></br>
 			<i>In the list of registered measuring tools, you can only select measuring tools that are personally reserved for you or that you have borrowed. To borrow measuring tools, go to Measuring Tools.</i>
@@ -1325,6 +1327,19 @@ export default function Matprotokoll() {
 				onChange={(e) => setOpenFilter(e.target.value)}
 			  />
 
+			  <button
+				type="button"
+				className="btn-secondary"
+				onClick={() => {
+				  setOpenFilter("");
+				  setOpenDateFrom("");
+				  setOpenDateTo("");
+				}}
+				title={t.clearFilters}
+			  >
+				{t.clearFilters}
+			  </button>
+
 			  <label className="mätprotokoll-openpanel-sort">
 				{t.dateFrom}
 				<input
@@ -1462,7 +1477,12 @@ export default function Matprotokoll() {
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, paddingTop: 10 }}>
             <button type="button" className="btn-secondary" onClick={() => { setPendingPdfUrl(""); setPendingPdfBlob(null); }} disabled={isArchivingPdf}>{lang === "sv" ? "Avbryt" : "Cancel"}</button>
             <button type="button" className="btn-primary" onClick={archiveAndDownloadPdf} disabled={isArchivingPdf}>
-              {isArchivingPdf ? (lang === "sv" ? "Arkiverar…" : "Archiving…") : (lang === "sv" ? "Ladda ner och arkivera" : "Download and archive")}
+              {isArchivingPdf ? (
+                <span className="mätprotokoll-archive-loading">
+                  <span className="mätprotokoll-spinner" aria-hidden="true" />
+                  {lang === "sv" ? "Arkiverar…" : "Archiving…"}
+                </span>
+              ) : (lang === "sv" ? "Ladda ner och arkivera" : "Download and archive")}
             </button>
           </div>
         </div>
