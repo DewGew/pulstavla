@@ -345,8 +345,10 @@ return (
         </button>
 
         <button
+          className={activeTab === "measuringTools" ? "active" : ""}
           onClick={() => {
-            window.location.href = "/låna";
+            setActiveTab("measuringTools");
+            setOpenMenu(false);
           }}
         >
           Mätverktyg
@@ -420,15 +422,6 @@ return (
                     Nyckeltal
                   </button>
                 )}
-                <button
-                  className={activeTab === "measuringTools" ? "active" : ""}
-                  onClick={() => {
-                    setActiveTab("measuringTools");
-                    setOpenMenu(false);
-                  }}
-                >
-                  Mätverktyg
-                </button>
                 <button
                   className={activeTab === "matprotokoll" ? "active" : ""}
                   onClick={() => {
