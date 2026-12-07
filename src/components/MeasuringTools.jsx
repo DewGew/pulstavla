@@ -365,6 +365,9 @@ export default function MeasuringTools({ currentUser }) {
       <div className="measuring-list-toolbar">
         <div className="measuring-search-row">
           <input aria-label="Sök mätverktyg" placeholder="Sök verktygsnr, typ, benämning, plats eller låntagare…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <button type="button" className="btn-secondary" onClick={() => { setSearch(""); setStatusFilter("Alla"); }}>
+            Rensa filter
+          </button>
           <div className="measuring-view-toggle" role="group" aria-label="Visningsläge">
             <button type="button" className={viewMode === "cards" ? "active" : ""} onClick={() => setViewMode("cards")} aria-pressed={viewMode === "cards"}>▦ Kort</button>
             <button type="button" className={viewMode === "table" ? "active" : ""} onClick={() => setViewMode("table")} aria-pressed={viewMode === "table"}>☷ Tabell</button>
