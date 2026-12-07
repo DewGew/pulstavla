@@ -41,8 +41,15 @@ const updateOne = (db, query, update) => new Promise((resolve, reject) => {
 
 export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
   const configuredBase = process.env.MCP_PUBLIC_BASE_URL;
-  if (!configuredBase) {
-    throw new Error("MCP_PUBLIC_BASE_URL måste anges som miljövariabel.");
+  if (!configuredBase || !configuredBase.trim()) {
+    console.warn("MCP/OAuth är inaktiverat: MCP_PUBLIC_BASE_URL saknas. Övriga Pulstavla-funktioner startar som vanligt.");
+    return {
+      issuer: null,
+      resource: null,
+      verifyAccessToken: async () => null,
+      getConnectionStatus: async (userIds) =>
+        Object.fromEntries((Array.isArray(userIds) ? userIds : []).map((id) => [String(id), false])),
+    };
   }
   const baseUrl = configuredBase.replace(/\/+$/, "");
   let parsedBase;
