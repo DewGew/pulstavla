@@ -928,7 +928,7 @@ export default function Matprotokoll() {
 			När alla värden är ifyllda, klicka på Spara som PDF. Klicka på Spara utkast för att spara pågående mätning till senare. När du klickar på Spara som PDF tas protokollet bort från listan.<br></br>
 			Välj var PDF-filen ska sparas, t.ex. <i>V:\Mätprotokoll\K12324</i> och kontrollera dokumentet innan det arkiveras.<br></br>
 			Ska fler än 5 detaljer dokumenteras. Skapa nytt mätprotokoll då får man nytt protokollnummer.<br></br>
-			<i>I listan för registrerade mätverktyg, kan du endast välja dina personligt reserverade eller lånade mätverkyg. För att låna mätverktyg gå till Mätverktyg.</i> 
+			<i>I listan för registrerade mätverktyg, kan du endast välja dina personligt reserverade eller lånade mätverkyg. För att låna mätverktyg gå till <a href="/låna">Mätverktyg</a>.</i> 
 		  </p>
 		) : (
 		  <p>
