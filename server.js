@@ -716,8 +716,15 @@ app.post("/notifications", requireAuth, requireAdmin, (req, res) => {
       const emailRecipients = users.filter((recipient) =>
         recipient.emailNotifications !== false &&
         typeof recipient.email === "string" &&
-        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.email.trim())
+        /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient.email.trim())
       );
+      const emailSkipped = users.reduce((counts, recipient) => {
+        if (recipient.emailNotifications === false) counts.preferenceDisabled += 1;
+        else if (typeof recipient.email !== "string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient.email.trim())) {
+          counts.missingOrInvalidAddress += 1;
+        }
+        return counts;
+      }, { preferenceDisabled: 0, missingOrInvalidAddress: 0 });
       const emailResults = await Promise.allSettled(emailRecipients.map((recipient) =>
         sendNotificationEmail({
           to: recipient.email.trim(),
@@ -729,12 +736,26 @@ app.post("/notifications", requireAuth, requireAdmin, (req, res) => {
       const emailSent = emailResults.filter((result) =>
         result.status === "fulfilled" && result.value?.sent === true
       ).length;
-      emailResults.forEach((result) => {
+      const emailFailures = emailResults.map((result) => {
         if (result.status === "rejected") {
-          console.error("Kunde inte skicka e-postavisering:", result.reason?.message || "Okänt SMTP-fel");
+          const reason = result.reason?.message || "Okänt SMTP-fel";
+          console.error("Kunde inte skicka e-postavisering:", reason);
+          return { sent: false, reason: "smtp_error", detail: reason };
         }
+        return result.value?.sent
+          ? { sent: true }
+          : { sent: false, reason: result.value?.reason || "unknown" };
+      }).filter((result) => !result.sent);
+      res.status(201).json({
+        success: true,
+        count: inserted.length,
+        emailEligible: emailRecipients.length,
+        emailAttempted: emailResults.length,
+        emailSent,
+        emailFailed: emailFailures.length,
+        emailSkipped,
+        emailFailureDetails: emailFailures,
       });
-      res.status(201).json({ success: true, count: inserted.length, emailSent });
     });
   });
 });
