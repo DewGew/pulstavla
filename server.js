@@ -716,7 +716,7 @@ app.post("/notifications", requireAuth, requireAdmin, (req, res) => {
       const emailRecipients = users.filter((recipient) =>
         recipient.emailNotifications !== false &&
         typeof recipient.email === "string" &&
-        /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient.email.trim())
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.email.trim())
       );
       const emailResults = await Promise.allSettled(emailRecipients.map((recipient) =>
         sendNotificationEmail({
