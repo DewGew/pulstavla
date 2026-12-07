@@ -716,11 +716,11 @@ app.post("/notifications", requireAuth, requireAdmin, (req, res) => {
       const emailRecipients = users.filter((recipient) =>
         recipient.emailNotifications !== false &&
         typeof recipient.email === "string" &&
-        /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient.email.trim())
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.email.trim())
       );
       const emailSkipped = users.reduce((counts, recipient) => {
         if (recipient.emailNotifications === false) counts.preferenceDisabled += 1;
-        else if (typeof recipient.email !== "string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient.email.trim())) {
+        else if (typeof recipient.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.email.trim())) {
           counts.missingOrInvalidAddress += 1;
         }
         return counts;
