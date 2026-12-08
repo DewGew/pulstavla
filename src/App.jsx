@@ -375,17 +375,15 @@ return (
           Aktiviteter
         </button>
 
-        {canAccessMeasuringTools && (
-          <button
-            className={activeTab === "measuringTools" ? "active" : ""}
-            onClick={() => {
-              setActiveTab("measuringTools");
-              setOpenMenu(false);
-            }}
-          >
-            Mätverktyg
-          </button>
-        )}
+        <button
+          className={activeTab === "measuringTools" ? "active" : ""}
+          onClick={() => {
+            setActiveTab("measuringTools");
+            setOpenMenu(false);
+          }}
+        >
+          Mätverktyg
+        </button>
 
 
         {user?.role !== "view" && (
