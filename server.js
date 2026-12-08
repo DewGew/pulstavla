@@ -414,64 +414,58 @@ function describeAuditEvent(req) {
     }
   };
 
-  let match;
-  if ((match = route.match(/^\\/public\\/measuring-tools\\/([^/]+)\\/(checkout|return)$/))) {
+  const parts = route.split("/").filter(Boolean);
+  if (parts[0] === "public" && parts[1] === "measuring-tools" && parts.length === 4 && ["checkout", "return"].includes(parts[3])) {
     event.area = "measuring-tools";
     event.entityType = "Mätverktyg";
-    event.entityId = match[1];
-    event.action = match[2] === "checkout" ? "Lånade ut mätverktyg via lånesidan" : "Återlämnade mätverktyg via lånesidan";
-  } else if ((match = route.match(/^\\/measuring-tools\\/([^/]+)\\/(checkout|return|reserve|control)$/))) {
-    event.area = "measuring-tools";
-    event.entityType = "Mätverktyg";
-    event.entityId = match[1];
-    event.action = ({
-      checkout: "Lånade ut mätverktyg",
-      return: "Återlämnade mätverktyg",
-      reserve: "Reserverade mätverktyg",
-      control: "Registrerade kontroll av mätverktyg",
-    })[match[2]];
-  } else if (/^\\/measuring-tools\\/[^/]+\\/reserve$/.test(route) && req.method === "DELETE") {
-    event.area = "measuring-tools";
-    event.entityType = "Mätverktyg";
-    event.entityId = route.split("/")[2];
+    event.entityId = parts[2];
+    event.action = parts[3] === "checkout" ? "Lånade ut mätverktyg via lånesidan" : "Återlämnade mätverktyg via lånesidan";
+  } else if (parts[0] === "measuring-tools" && parts.length === 3 && parts[2] === "reserve" && req.method === "DELETE") {
+    event.area = "measuring-tools"; event.entityType = "Mätverktyg"; event.entityId = parts[1];
     event.action = "Hävde reservation av mätverktyg";
+  } else if (parts[0] === "measuring-tools" && parts.length === 3 && ["checkout", "return", "reserve", "control"].includes(parts[2]) && req.method === "POST") {
+    event.area = "measuring-tools"; event.entityType = "Mätverktyg"; event.entityId = parts[1];
+    event.action = ({
+      checkout: "Lånade ut mätverktyg", return: "Återlämnade mätverktyg",
+      reserve: "Reserverade mätverktyg", control: "Registrerade kontroll av mätverktyg",
+    })[parts[2]];
   } else if (route === "/measuring-tools" && req.method === "POST") {
     event.action = "Skapade mätverktyg"; event.entityType = "Mätverktyg";
-  } else if ((match = route.match(/^\\/measuring-tools\\/([^/]+)$/)) && req.method === "PATCH") {
-    event.action = "Ändrade mätverktyg"; event.entityType = "Mätverktyg"; event.entityId = match[1];
+  } else if (parts[0] === "measuring-tools" && parts.length === 2 && req.method === "PATCH") {
+    event.action = "Ändrade mätverktyg"; event.entityType = "Mätverktyg"; event.entityId = parts[1];
   } else if (route === "/activities" && req.method === "POST") {
     event.action = "Skapade aktivitet"; event.entityType = "Aktivitet";
-  } else if ((match = route.match(/^\\/activities\\/([^/]+)$/))) {
-    event.entityType = "Aktivitet"; event.entityId = match[1];
+  } else if (parts[0] === "activities" && parts.length === 2) {
+    event.entityType = "Aktivitet"; event.entityId = parts[1];
     event.action = req.method === "PUT" ? "Ändrade aktivitet" : req.method === "DELETE" ? "Raderade aktivitet" : "";
-  } else if ((match = route.match(/^\\/matprotokoll\\/([^/]+)$/))) {
-    event.entityType = "Mätprotokoll"; event.entityId = match[1];
+  } else if (parts[0] === "matprotokoll" && parts.length === 2) {
+    event.entityType = "Mätprotokoll"; event.entityId = parts[1];
     event.action = req.method === "PUT" ? "Sparade mätprotokoll" : req.method === "DELETE" ? "Raderade mätprotokoll" : "";
   } else if (route === "/documents" && req.method === "POST") {
     event.action = "Laddade upp dokument"; event.entityType = "Dokument";
-  } else if ((match = route.match(/^\\/documents\\/([^/]+)$/)) && req.method === "DELETE") {
-    event.action = "Raderade dokument"; event.entityType = "Dokument"; event.entityLabel = decodeURIComponent(match[1]);
+  } else if (parts[0] === "documents" && parts.length === 2 && req.method === "DELETE") {
+    event.action = "Raderade dokument"; event.entityType = "Dokument"; event.entityLabel = decodeURIComponent(parts[1]);
   } else if (route === "/greenCross" && req.method === "POST") {
     event.action = "Ändrade miljö-/säkerhetsregistrering"; event.entityType = "Miljö/Säkerhet";
-  } else if ((match = route.match(/^\\/checklist\\/([^/]+)$/))) {
+  } else if (parts[0] === "checklist" && parts.length === 2) {
     event.action = req.method === "POST" ? "Sparade checklista" : req.method === "DELETE" ? "Raderade checklista" : "";
-    event.entityType = "Checklista"; event.entityLabel = decodeURIComponent(match[1]);
+    event.entityType = "Checklista"; event.entityLabel = decodeURIComponent(parts[1]);
   } else if (route === "/widgets" && req.method === "POST") {
     event.action = "Skapade widget"; event.entityType = "Widget";
-  } else if ((match = route.match(/^\\/widgets\\/([^/]+)$/))) {
-    event.action = req.method === "PUT" ? "Ändrade widget" : ""; event.entityType = "Widget"; event.entityId = match[1];
+  } else if (parts[0] === "widgets" && parts.length === 2) {
+    event.action = req.method === "PUT" ? "Ändrade widget" : ""; event.entityType = "Widget"; event.entityId = parts[1];
   } else if (route === "/structured-widgets" && req.method === "POST") {
     event.action = "Skapade informationswidget"; event.entityType = "Informationswidget";
-  } else if ((match = route.match(/^\\/structured-widgets\\/([^/]+)$/))) {
+  } else if (parts[0] === "structured-widgets" && parts.length === 2) {
     event.action = req.method === "PUT" ? "Ändrade informationswidget" : req.method === "DELETE" ? "Raderade informationswidget" : "";
-    event.entityType = "Informationswidget"; event.entityId = match[1];
+    event.entityType = "Informationswidget"; event.entityId = parts[1];
   } else if (route === "/users/add" && req.method === "POST") {
     event.action = "Skapade användare"; event.entityType = "Användare";
-  } else if ((match = route.match(/^\\/users\\/([^/]+)$/))) {
+  } else if (parts[0] === "users" && parts.length === 3 && parts[2] === "role" && req.method === "PUT") {
+    event.action = "Ändrade användarroll"; event.entityType = "Användare"; event.entityId = parts[1];
+  } else if (parts[0] === "users" && parts.length === 2) {
     event.action = req.method === "PUT" ? "Ändrade användare" : req.method === "DELETE" ? "Raderade användare" : "";
-    event.entityType = "Användare"; event.entityId = match[1];
-  } else if ((match = route.match(/^\\/users\\/([^/]+)\\/role$/)) && req.method === "PUT") {
-    event.action = "Ändrade användarroll"; event.entityType = "Användare"; event.entityId = match[1];
+    event.entityType = "Användare"; event.entityId = parts[1];
   } else if (route === "/orders/import" && req.method === "POST") {
     event.action = "Importerade kundorder"; event.entityType = "Kundorder";
   } else if (route === "/production-orders/import" && req.method === "POST") {
@@ -479,7 +473,6 @@ function describeAuditEvent(req) {
   } else if (route === "/quality-records/measurement-report" && req.method === "POST") {
     event.action = "Skapade kvalitets-/mätprotokoll"; event.entityType = "Kvalitetsregistrering";
   }
-
   if (!event.action) return null;
 
   if (event.entityType === "Mätverktyg") {
