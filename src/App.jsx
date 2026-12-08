@@ -385,7 +385,7 @@ return (
             Mätverktyg
           </button>
         )}
-        {canAccessMeasuringTools && (
+        {!canAccessMeasuringTools && (
           <button
             type="button"
             onClick={() => {
