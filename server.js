@@ -395,7 +395,7 @@ function describeAuditEvent(req) {
   const changedKeys = (value) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return [];
     return Object.keys(value).filter((key) =>
-      !/password|token|secret|employeeNumber|email|image|file|authorization/i.test(key)
+      !/password|token|secret|employeeNumber|email|image|file|authorization/i.test(key) && !["form", "measurements", "cells", "items", "sections"].includes(key)
     );
   };
   const labels = {
@@ -407,13 +407,6 @@ function describeAuditEvent(req) {
     machine: "Maskin", week: "Vecka", matprotokollId: "Protokollnummer",
     widgetId: "Widget-ID", textwidgetid: "Widget-ID", role: "Roll", name: "Namn",
   };
-  const addChangedFields = (source) => {
-    const keys = changedKeys(source);
-    if (keys.length) {
-      event.changedFields.push(...keys.map((key) => labels[key] || key));
-    }
-  };
-
   const parts = route.split("/").filter(Boolean);
   if (parts[0] === "public" && parts[1] === "measuring-tools" && parts.length === 4 && ["checkout", "return"].includes(parts[3])) {
     event.area = "measuring-tools";
@@ -518,7 +511,7 @@ function describeAuditEvent(req) {
   }
   if (event.changedFields.length) {
     event.changedFields = [...new Set(event.changedFields)];
-    event.details.push(`Berörda fält: ${event.changedFields.join(", ")}`);
+    event.details.push(`Fält i uppdateringen: ${event.changedFields.join(", ")}`);
   }
   if (event.entityId && !event.entityLabel) event.details.push(`Objekt-ID: ${event.entityId}`);
   return event;
