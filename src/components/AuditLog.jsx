@@ -69,7 +69,7 @@ export default function AuditLog() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div>
           <h2>Händelselogg</h2>
-          <p style={{ opacity: 0.75, marginTop: 4 }}>Senaste 200 registrerade ändringarna i Pulstavlan.</p>
+          <p style={{ opacity: 0.75, marginTop: 4 }}>Senaste 200 registrerade verksamhetshändelserna i Pulstavlan.</p>
         </div>
         <button type="button" className="btn-primary" onClick={() => window.location.reload()}>
           Uppdatera
@@ -90,8 +90,8 @@ export default function AuditLog() {
                 <th style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>Datum och tid</th>
                 <th style={{ padding: "10px 12px" }}>Användare</th>
                 <th style={{ padding: "10px 12px" }}>Händelse</th>
-                <th style={{ padding: "10px 12px" }}>Område</th>
-                <th style={{ padding: "10px 12px" }}>Detalj</th>
+                <th style={{ padding: "10px 12px" }}>Objekt</th>
+                <th style={{ padding: "10px 12px" }}>Detaljer</th>
               </tr>
             </thead>
             <tbody>
@@ -106,10 +106,21 @@ export default function AuditLog() {
                   </td>
                   <td style={{ padding: "10px 12px", borderTop: "1px solid var(--panel-border, #ddd)" }}>{event.action}</td>
                   <td style={{ padding: "10px 12px", borderTop: "1px solid var(--panel-border, #ddd)" }}>
-                    {areaLabels[event.area] || event.area || "System"}
+                    <strong>{event.entityType || areaLabels[event.area] || event.area || "System"}</strong>
+                    {(event.entityLabel || event.entityId) && (
+                      <small style={{ display: "block", opacity: 0.7, overflowWrap: "anywhere" }}>
+                        {event.entityLabel || event.entityId}
+                      </small>
+                    )}
                   </td>
                   <td style={{ padding: "10px 12px", borderTop: "1px solid var(--panel-border, #ddd)", overflowWrap: "anywhere" }}>
-                    <small>{event.endpoint}</small>
+                    {Array.isArray(event.details) && event.details.length ? (
+                      <ul style={{ margin: 0, paddingLeft: 18 }}>
+                        {event.details.map((detail, index) => <li key={index}>{detail}</li>)}
+                      </ul>
+                    ) : (
+                      <small>{event.endpoint}</small>
+                    )}
                   </td>
                 </tr>
               ))}
