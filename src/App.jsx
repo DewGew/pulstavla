@@ -466,7 +466,7 @@ return (
                         setOpenMenu(false);
                       }}
                     >
-                      Extern länk
+                      {settings?.quickLinkLabel?.trim() || "Extern länk"}
                     </button>
                   ) : null;
                 })()}
