@@ -348,7 +348,7 @@ export default function App() {
 	}, []);
 
   /* Underhållsläge gäller även den publika lånesidan. */
-  if (maintenanceStatus?.maintenance && !maintenanceStatus?.isSuAdmin) {
+  if (maintenanceStatus?.maintenance && !maintenanceStatus?.isSuAdmin && user) {
     return (
       <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, boxSizing: "border-box", background: "#f3f4f6", color: "#1f2937", textAlign: "center" }}>
         <section style={{ width: "min(560px, 100%)", padding: 32, borderRadius: 16, background: "#ffffff", boxShadow: "0 8px 32px rgba(0,0,0,0.08)" }}>
