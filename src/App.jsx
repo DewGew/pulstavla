@@ -441,12 +441,6 @@ return (
                   Dokument
                 </button>
 
-                <div
-                  role="separator"
-                  aria-hidden="true"
-                  style={{ borderTop: "1px solid var(--panel-border)", margin: "6px 4px" }}
-                />
-
                 <button
                   type="button"
                   onClick={() => {
