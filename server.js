@@ -211,6 +211,13 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+function requireSuAdmin(req, res, next) {
+  if (req.user.role !== "suAdmin") {
+    return res.sendStatus(403);
+  }
+  next();
+}
+
 function requireEditor(req, res, next) {
   if (!["user", "admin", "suAdmin"].includes(req.user.role)) {
     return res.status(403).json({ error: "Du saknar behörighet att ändra information." });
@@ -522,7 +529,7 @@ const productionOrdersDB = new Datastore({
 });
 productionOrdersDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 120000);
 
-app.get("/audit-log", requireAuth, requireAdmin, (req, res) => {
+app.get("/audit-log", requireAuth, requireSuAdmin, (req, res) => {
   const requestedLimit = Number.parseInt(req.query.limit, 10);
   const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 500) : 200;
   auditLogDB.find({}).sort({ timestamp: -1 }).limit(limit).exec((err, events) => {
