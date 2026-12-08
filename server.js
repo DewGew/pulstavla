@@ -2579,12 +2579,15 @@ app.put("/activities/:id", requireAuth, requireEditor, (req, res) => {
 app.delete("/activities/:id", requireAuth, requireEditor, (req, res) => {
   const id = req.params.id;
 
-  activitiesDB.remove({ _id: id }, {}, (err) => {
-    if (err) return res.status(500).json({ error: "Kunde inte radera" });
+  activitiesDB.findOne({ _id: id }, (findErr, task) => {
+    if (!findErr && task) req.auditEvent = { entityLabel: task.title };
+    activitiesDB.remove({ _id: id }, {}, (err) => {
+      if (err) return res.status(500).json({ error: "Kunde inte radera" });
 
-    io.emit("activitiesUpdated");
+      io.emit("activitiesUpdated");
 
-    res.json({ success: true });
+      res.json({ success: true });
+    });
   });
 });
 
@@ -2847,6 +2850,13 @@ app.delete("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, re
       return res.status(403).json({ error: "Endast admin eller suAdmin får ta bort PDF-protokoll." });
     }
 
+    req.auditEvent = {
+      entityLabel: req.params.matprotokollId,
+      details: [
+        `Ritningsnummer: ${doc.form?.ritningsnummer || doc.form?.drawingNumber || ""}`,
+        `Ordernummer: ${doc.form?.ordernr || doc.form?.orderNumber || ""}`,
+      ].filter((value) => !value.endsWith(": ")),
+    };
     matprotokollDB.remove(
       { matprotokollId: req.params.matprotokollId },
       {},
