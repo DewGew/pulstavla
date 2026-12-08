@@ -445,7 +445,7 @@ return (
                   type="button"
                   onClick={() => {
                     setOpenMenu(false);
-                    window.location.assign("/låna");
+                    window.open("/låna", "_blank", "noopener,noreferrer");
                   }}
                 >
                   Mätverktyg - låna
