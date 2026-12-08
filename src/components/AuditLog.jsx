@@ -102,7 +102,11 @@ export default function AuditLog() {
                   </td>
                   <td style={{ padding: "10px 12px", borderTop: "1px solid var(--panel-border, #ddd)" }}>
                     <strong>{event.actor || "Okänd"}</strong>
-                    {event.actorRole && <small style={{ display: "block", opacity: 0.65 }}>{event.actorRole}</small>}
+                    {event.actorRole && (
+                      <small style={{ display: "block", opacity: 0.65 }}>
+                        {event.actorRole === "suAdmin" ? "Super Admin" : event.actorRole === "admin" ? "Admin" : event.actorRole === "user" ? "Användare" : event.actorRole === "public-loan" ? "Via lånesidan" : event.actorRole}
+                      </small>
+                    )}
                   </td>
                   <td style={{ padding: "10px 12px", borderTop: "1px solid var(--panel-border, #ddd)" }}>{event.action}</td>
                   <td style={{ padding: "10px 12px", borderTop: "1px solid var(--panel-border, #ddd)" }}>
