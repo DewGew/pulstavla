@@ -448,7 +448,7 @@ return (
                     window.open("/låna", "_blank", "noopener,noreferrer");
                   }}
                 >
-                  Mätverktyg - låna
+                  Låna mätverktyg
                 </button>
                 {(() => {
                   const configuredUrl = settings?.quickLinkUrl;
