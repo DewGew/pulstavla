@@ -1944,7 +1944,8 @@ app.post("/measuring-tools/:id/control", requireAuth, requireMeasuringControlAcc
     }, {}, (updateErr, count) => {
       if (updateErr) return res.status(500).json({ error: "Kunde inte spara kontrollen." });
       if (!count) return res.status(404).json({ error: "Verktyget hittades inte." });
-      io.emit("measuringToolsUpdated");
+             req.auditEvent = { entityLabel: tool.toolNumber || tool.description, details: [`Kontroll: ${type}`, `Resultat: ${result}`, `Datum: ${date}`] };
+io.emit("measuringToolsUpdated");
       res.json({ success: true });
     });
   });
@@ -2020,7 +2021,8 @@ app.post("/measuring-tools/:id/reserve", requireAuth, requireMeasuringControlAcc
       }, {}, (updateErr, count) => {
         if (updateErr) return res.status(500).json({ error: "Kunde inte reservera verktyget." });
         if (!count) return res.status(409).json({ error: "Verktyget hann reserveras eller ändras av någon annan." });
-        io.emit("measuringToolsUpdated");
+                req.auditEvent = { entityLabel: tool.toolNumber || tool.description, details: [`Reserverat för: ${user.name || user.username}`] };
+io.emit("measuringToolsUpdated");
         res.json({ success: true, reservation });
       });
     });
@@ -2043,7 +2045,8 @@ app.delete("/measuring-tools/:id/reserve", requireAuth, requireMeasuringControlA
     }, {}, (updateErr, count) => {
       if (updateErr) return res.status(500).json({ error: "Kunde inte häva reservationen." });
       if (!count) return res.status(409).json({ error: "Reservationen har redan ändrats." });
-      io.emit("measuringToolsUpdated");
+            req.auditEvent = { entityLabel: tool.toolNumber || tool.description, details: [`Reservation för: ${tool.reservation.userName || tool.reservation.username}`] };
+io.emit("measuringToolsUpdated");
       res.json({ success: true });
     });
   });
@@ -2826,6 +2829,11 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
         if (err)
           return res.status(500).json({ error: "Kunde inte spara mätprotokoll" });
 
+        req.auditEvent = {
+          action: existing ? "Uppdaterade mätprotokoll" : "Skapade mätprotokoll",
+          entityLabel: matprotokollId,
+          details: [`Ritningsnummer: ${form.ritningsnummer || form.drawingNumber || ""}`, `Ordernummer: ${form.ordernr || form.orderNumber || ""}`].filter((value) => !value.endsWith(": ")),
+        };
         res.json({ success: true, matprotokollId });
       }
     );
