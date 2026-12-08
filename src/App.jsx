@@ -52,6 +52,7 @@ export default function App() {
   const [notificationAttention, setNotificationAttention] = useState(false);
   const [notificationToast, setNotificationToast] = useState(false);
   const [canAccessMeasuringTools, setCanAccessMeasuringTools] = useState(false);
+  const [maintenanceStatus, setMaintenanceStatus] = useState(null);
   
   /* ------------------- FULLSCREEN ------------------- */
 	const [isFullscreen, setIsFullscreen] = useState(
@@ -144,6 +145,35 @@ export default function App() {
     }
   }, [clearSession]);
 
+  // Pollning gör att öppna klienter går över till underhållsskärmen
+  // och att återkallade sessioner loggas ut även utan en sidladdning.
+  useEffect(() => {
+    let active = true;
+    const checkMaintenance = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        const response = await fetch(`${API_URL}/maintenance-status`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const status = await response.json();
+        if (!active) return;
+        setMaintenanceStatus(status);
+        if (token && status.sessionValid === false) {
+          window.dispatchEvent(new Event("authExpired"));
+        }
+      } catch (error) {
+        console.warn("Kunde inte kontrollera underhållsläget:", error.message);
+      }
+    };
+    checkMaintenance();
+    const interval = window.setInterval(checkMaintenance, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
 
   useEffect(() => {
     window.addEventListener("authExpired", clearSession);

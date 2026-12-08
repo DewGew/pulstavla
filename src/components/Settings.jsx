@@ -45,6 +45,12 @@ export default function Settings() {
 	const [mcpToggleSaving, setMcpToggleSaving] = useState(false);
 	const [mcpLoading, setMcpLoading] = useState(false);
 	const [mcpSaving, setMcpSaving] = useState(false);
+	const [maintenanceEnabled, setMaintenanceEnabled] = useState(false);
+	const [maintenanceSaving, setMaintenanceSaving] = useState(false);
+	const [maintenanceConfirm, setMaintenanceConfirm] = useState(null);
+	const [maintenanceModalError, setMaintenanceModalError] = useState("");
+	const [logoutAllConfirm, setLogoutAllConfirm] = useState(false);
+	const [logoutAllModalError, setLogoutAllModalError] = useState("");
 
 	const token = localStorage.getItem("token");
 	const currentUser = JSON.parse(localStorage.getItem("user"));
@@ -94,6 +100,17 @@ export default function Settings() {
 			},
 		};
 
+
+  useEffect(() => {
+    apiFetch("/maintenance-status", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => res.ok ? res.json() : null)
+      .then((data) => {
+        if (data) setMaintenanceEnabled(data.maintenance === true);
+      })
+      .catch((err) => console.warn("Kunde inte läsa underhållsstatus:", err));
+  }, []);
 
   useEffect(() => {
     if (!canManageMcp) return;
@@ -299,6 +316,51 @@ export default function Settings() {
     }
   }
 
+  async function changeMaintenanceMode(enabled) {
+    setMaintenanceSaving(true);
+    setMaintenanceModalError("");
+    setMessage("");
+    try {
+      const res = await apiFetch("/system/maintenance", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ enabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+      setMaintenanceEnabled(data.enabled === true);
+      setMaintenanceConfirm(null);
+      setMessage(data.enabled ? "Underhållsläget är aktiverat" : "Underhållsläget är avstängt. Användarna behöver logga in igen.");
+    } catch (err) {
+      console.error("Kunde inte ändra underhållsläget:", err);
+      setMaintenanceModalError(err.message || "Kunde inte ändra underhållsläget");
+    } finally {
+      setMaintenanceSaving(false);
+    }
+  }
+
+  async function logoutAllUsers() {
+    setMaintenanceSaving(true);
+    setLogoutAllModalError("");
+    setMessage("");
+    try {
+      const res = await apiFetch("/system/logout-all", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      window.dispatchEvent(new Event("authExpired"));
+    } catch (err) {
+      console.error("Kunde inte logga ut alla användare:", err);
+      setLogoutAllModalError(err.message || "Kunde inte logga ut alla användare");
+    } finally {
+      setMaintenanceSaving(false);
+    }
+  }
+
   async function saveSystem() {
     setSaving(true);
     setMessage("");
@@ -491,6 +553,39 @@ export default function Settings() {
 					<h3>System</h3>
 					<div style={{borderTop: '1px dashed var(--panel-border, #e5e7eb)', marginBottom: 10}}></div>
 
+                    {canEdit && (
+                      <div style={{ border: "1px solid var(--panel-border, #d1d5db)", borderRadius: 10, padding: 14, marginBottom: 18 }}>
+                        <h3 style={{ marginTop: 0 }}>Underhåll och sessioner</h3>
+                        <p style={{ marginTop: 0 }}>
+                          {maintenanceEnabled
+                            ? "Underhållsläget är aktivt. Endast suAdmin kan använda Pulstavlan."
+                            : "Underhållsläget är avstängt. Alla användare kan använda Pulstavlan enligt sina vanliga behörigheter."}
+                        </p>
+                        <button
+                          className={maintenanceEnabled ? "btn-primary" : "btn-danger"}
+                          onClick={() => {
+                            setMaintenanceModalError("");
+                            setMaintenanceConfirm(!maintenanceEnabled);
+                          }}
+                          disabled={maintenanceSaving}
+                        >
+                          {maintenanceSaving ? "Arbetar..." : maintenanceEnabled ? "Avsluta underhållsläge" : "Aktivera underhållsläge"}
+                        </button>
+                        <p style={{ margin: "16px 0 8px" }}>
+                          Loggar ut alla användare, inklusive ditt eget suAdmin-konto. Alla måste logga in igen.
+                        </p>
+                        <button
+                          className="btn-danger"
+                          onClick={() => {
+                            setLogoutAllModalError("");
+                            setLogoutAllConfirm(true);
+                          }}
+                          disabled={maintenanceSaving}
+                        >
+                          Logga ut alla användare
+                        </button>
+                      </div>
+                    )}
 
 					<label>
 						Widget-rotationsintervall (ms)
@@ -936,6 +1031,104 @@ export default function Settings() {
 					<AdminUsers currentUser={currentUser} hideTitle flat />
 				</section>
 			)}
+      {logoutAllConfirm && (
+        <div
+          role="presentation"
+          onClick={() => !maintenanceSaving && setLogoutAllConfirm(false)}
+          style={{
+            position: "fixed", inset: 0, zIndex: 10000, display: "grid",
+            placeItems: "center", padding: 20, background: "rgba(0,0,0,0.55)"
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-all-modal-title"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "min(480px, 100%)", padding: 24, borderRadius: 12,
+              background: "var(--panel-bg, #fff)", color: "var(--text-color, #222)",
+              boxShadow: "0 12px 40px rgba(0,0,0,0.25)"
+            }}
+          >
+            <h2 id="logout-all-modal-title" style={{ marginTop: 0 }}>Logga ut alla användare?</h2>
+            <p>Samtliga användare, inklusive ditt eget suAdmin-konto, loggas ut. Du måste logga in igen för att komma åt Pulstavlan.</p>
+            {logoutAllModalError && (
+              <p role="alert" style={{ color: "var(--danger, #b91c1c)" }}>{logoutAllModalError}</p>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, flexWrap: "wrap", marginTop: 20 }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={maintenanceSaving}
+                onClick={() => setLogoutAllConfirm(false)}
+              >
+                Avbryt
+              </button>
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={maintenanceSaving}
+                onClick={logoutAllUsers}
+              >
+                {maintenanceSaving ? "Arbetar..." : "Logga ut alla"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {maintenanceConfirm !== null && (
+        <div
+          role="presentation"
+          onClick={() => !maintenanceSaving && setMaintenanceConfirm(null)}
+          style={{
+            position: "fixed", inset: 0, zIndex: 10000, display: "grid",
+            placeItems: "center", padding: 20, background: "rgba(0,0,0,0.55)"
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="maintenance-modal-title"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "min(480px, 100%)", padding: 24, borderRadius: 12,
+              background: "var(--panel-bg, #fff)", color: "var(--text-color, #222)",
+              boxShadow: "0 12px 40px rgba(0,0,0,0.25)"
+            }}
+          >
+            <h2 id="maintenance-modal-title" style={{ marginTop: 0 }}>
+              {maintenanceConfirm ? "Aktivera underhållsläge?" : "Avsluta underhållsläget?"}
+            </h2>
+            <p>
+              {maintenanceConfirm
+                ? "Alla vanliga användare loggas ut och kan inte använda Pulstavlan förrän underhållet avslutas. suAdmin kan fortfarande logga in."
+                : "Underhållsläget stängs av. Användarna behöver logga in igen för att använda Pulstavlan."}
+            </p>
+            {maintenanceModalError && (
+              <p role="alert" style={{ color: "var(--danger, #b91c1c)" }}>{maintenanceModalError}</p>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, flexWrap: "wrap", marginTop: 20 }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={maintenanceSaving}
+                onClick={() => setMaintenanceConfirm(null)}
+              >
+                Avbryt
+              </button>
+              <button
+                type="button"
+                className={maintenanceConfirm ? "btn-danger" : "btn-primary"}
+                disabled={maintenanceSaving}
+                onClick={() => changeMaintenanceMode(maintenanceConfirm)}
+              >
+                {maintenanceSaving ? "Arbetar..." : maintenanceConfirm ? "Aktivera underhåll" : "Avsluta underhåll"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {message && <div className={`profile-message ${message.startsWith("Kunde inte") ? "error" : "success"}`}>{message}</div>}
     </div>
   );
