@@ -15,6 +15,7 @@ export default function Settings() {
 	const [address, setAddress] = useState("");
 	const [email, setEmail] = useState("");
 	const [quickLinkUrl, setQuickLinkUrl] = useState("");
+	const [quickLinkLabel, setQuickLinkLabel] = useState("");
 	
 	const [interval, setIntervalValue] = useState(10000);
 	const [lat, setLat] = useState(56.1612);
@@ -191,6 +192,7 @@ export default function Settings() {
 		setAddress(data.address || "");
 		setEmail(data.email || "");
 		setQuickLinkUrl(data.quickLinkUrl || "");
+		setQuickLinkLabel(data.quickLinkLabel || "");
 		setIntervalValue(data.system?.interval || 10000);
 		setLat(data.system?.lat || 56.1612);
 		setLon(data.system?.lon || 15.5869);
@@ -258,6 +260,12 @@ export default function Settings() {
     setSaving(true);
     setMessage("");
     const trimmedUrl = quickLinkUrl.trim();
+    const trimmedLabel = quickLinkLabel.trim();
+    if (trimmedUrl && !trimmedLabel) {
+      setMessage("Ange ett namn på knappen");
+      setSaving(false);
+      return;
+    }
     if (trimmedUrl) {
       try {
         const parsed = new URL(trimmedUrl);
@@ -269,12 +277,19 @@ export default function Settings() {
       }
     }
     try {
-      const res = await apiFetch("/settings/quickLinkUrl", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ value: trimmedUrl }),
-      });
-      if (!res.ok) throw new Error("HTTP " + res.status);
+      const responses = await Promise.all([
+        apiFetch("/settings/quickLinkUrl", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ value: trimmedUrl }),
+        }),
+        apiFetch("/settings/quickLinkLabel", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ value: trimmedLabel }),
+        }),
+      ]);
+      if (responses.some((res) => !res.ok)) throw new Error("HTTP " + responses.find((res) => !res.ok).status);
       setMessage(trimmedUrl ? "Extern länk sparad" : "Extern länk borttagen");
     } catch (err) {
       console.error("Kunde inte spara extern länk:", err);
@@ -430,6 +445,16 @@ export default function Settings() {
 					<div style={{ borderTop: "1px dashed var(--panel-border, #e5e7eb)", margin: "16px 0 10px" }}></div>
 					<h3>Extern länk</h3>
 					<label>
+						Namn på knappen
+						<input
+							type="text"
+							className="settings-input"
+							placeholder="t.ex. Produktionssystem"
+							value={quickLinkLabel}
+							onChange={e => setQuickLinkLabel(e.target.value)}
+						/>
+					</label>
+					<label>
 						Adress till extern sida
 						<input
 							type="url"
@@ -439,7 +464,7 @@ export default function Settings() {
 							onChange={e => setQuickLinkUrl(e.target.value)}
 						/>
 						<small style={{ display: "block", opacity: 0.7, marginBottom: 4 }}>
-							När adressen sparas visas knappen ”Extern länk” i menyn Mer.
+							När adress och namn sparas visas knappen i menyn Mer med det valda namnet.
 						</small>
 					</label>
 					<button className="btn-primary" onClick={saveQuickLink} disabled={saving}>
