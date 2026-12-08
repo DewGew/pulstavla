@@ -820,7 +820,7 @@ app.get("/settings", requireAuth, (req, res) => {
     // returnera som objekt istället för array
     const settings = {};
     docs.forEach(s => {
-      if (s.key !== "autoLogin" && s.key !== "mcpAllowedUsers") settings[s.key] = s.value;
+      if (s.key !== "autoLogin" && s.key !== "mcpAllowedUsers" && s.key !== "maintenanceMode") settings[s.key] = s.value;
     });
 
     res.json(settings);
@@ -829,7 +829,7 @@ app.get("/settings", requireAuth, (req, res) => {
 
 app.get("/settings/:key", requireAuth, requireAdmin, (req, res) => {
   const { key } = req.params;
-  if (key === "autoLogin") return res.sendStatus(404);
+  if (key === "autoLogin" || key === "maintenanceMode") return res.sendStatus(404);
 
   settingsDB.findOne({ key }, (err, doc) => {
     if (err)
@@ -843,7 +843,7 @@ app.get("/settings/:key", requireAuth, requireAdmin, (req, res) => {
 
 app.put("/settings/:key", requireAuth, requireAdmin, (req, res) => {
   const { key } = req.params;
-  if (key === "autoLogin") return res.sendStatus(410);
+  if (key === "autoLogin" || key === "maintenanceMode") return res.sendStatus(410);
   const { value } = req.body;
 
   if (value === undefined) {
