@@ -363,7 +363,142 @@ const settingsDB = new Datastore({
   filename: path.join(DB_DIR, "settings.db"),
   autoload: true,
 });
+
 settingsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 60000);
+
+/* ---------------- UNDERHÅLLSLÄGE ---------------- */
+// Appens HTML och statiska resurser får laddas, men alla API-anrop kräver
+// en giltig suAdmin-session när underhållsläget är aktivt.
+app.use((req, res, next) => {
+  const pathName = req.path;
+  if (
+    pathName === "/maintenance-status" ||
+    pathName === "/health" ||
+    pathName === "/login" ||
+    pathName === "/" ||
+    pathName === "/låna" ||
+    pathName.startsWith("/assets/") ||
+    ["/favicon.ico", "/vite.svg", "/manifest.webmanifest"].includes(pathName)
+  ) return next();
+
+  settingsDB.findOne({ key: "maintenanceMode" }, (settingsErr, setting) => {
+    if (settingsErr) return res.status(503).json({ error: "Kunde inte kontrollera underhållsläget." });
+    if (setting?.value !== true) return next();
+
+    const authHeader = req.headers.authorization;
+    if (!authHeader?.startsWith("Bearer ")) {
+      return res.status(503).json({ maintenance: true, error: "Pulstavlan är tillfälligt under underhåll." });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(authHeader.slice(7), JWT_SECRET);
+    } catch {
+      return res.status(503).json({ maintenance: true, error: "Pulstavlan är tillfälligt under underhåll." });
+    }
+
+    usersDB.findOne({ _id: decoded.id }, (userErr, user) => {
+      if (
+        userErr ||
+        !user ||
+        (decoded.tokenVersion || 0) !== (user.tokenVersion || 0) ||
+        user.role !== "suAdmin"
+      ) {
+        return res.status(503).json({ maintenance: true, error: "Pulstavlan är tillfälligt under underhåll." });
+      }
+      req.user = { ...decoded, username: user.username, name: user.name, role: user.role };
+      next();
+    });
+  });
+});
+
+app.get("/maintenance-status", (req, res) => {
+  settingsDB.findOne({ key: "maintenanceMode" }, (err, setting) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa underhållsstatus." });
+    const authHeader = req.headers.authorization;
+    if (!authHeader?.startsWith("Bearer ")) {
+      res.set("Cache-Control", "no-store");
+      return res.json({ maintenance: setting?.value === true, isSuAdmin: false });
+    }
+    try {
+      const decoded = jwt.verify(authHeader.slice(7), JWT_SECRET);
+      usersDB.findOne({ _id: decoded.id }, (userErr, user) => {
+        const isSuAdmin = !userErr && Boolean(user) &&
+          (decoded.tokenVersion || 0) === (user.tokenVersion || 0) &&
+          user.role === "suAdmin";
+        res.set("Cache-Control", "no-store");
+        res.json({ maintenance: setting?.value === true, isSuAdmin });
+      });
+    } catch {
+      res.set("Cache-Control", "no-store");
+      res.json({ maintenance: setting?.value === true, isSuAdmin: false });
+    }
+  });
+});
+
+app.put("/system/maintenance", requireAuth, requireSuAdmin, (req, res) => {
+  const enabled = req.body?.enabled === true;
+  settingsDB.update(
+    { key: "maintenanceMode" },
+    { $set: { key: "maintenanceMode", value: enabled, updatedAt: Date.now(), updatedBy: req.user.id } },
+    { upsert: true },
+    (err) => {
+      if (err) return res.status(500).json({ error: "Kunde inte ändra underhållsläget." });
+      const finish = () => {
+        auditLogDB.insert({
+          timestamp: Date.now(), actor: req.user.name || req.user.username,
+          actorId: req.user.id, actorRole: req.user.role,
+          action: enabled ? "Aktiverade underhållsläge" : "Avaktiverade underhållsläge",
+          area: "system", entityType: "System", entityLabel: "Underhållsläge",
+          method: "PUT", statusCode: 200,
+        });
+        io.emit("maintenanceModeChanged", { enabled });
+        res.json({ success: true, enabled });
+      };
+      if (!enabled) return finish();
+
+      // Återkalla alla vanliga användares sessioner och WebSocket-anslutningar.
+      usersDB.find({ role: { $ne: "suAdmin" } }, (usersErr, users) => {
+        if (usersErr) return res.status(500).json({ error: "Underhållsläget aktiverades men användarsessionerna kunde inte hämtas." });
+        let remaining = users.length;
+        const complete = () => {
+          presenceDB.update({}, { $set: { online: false } }, { multi: true }, () => {
+            (users || []).forEach((user) => io.emit("onlineUpdated", { username: user.username, online: false }));
+            finish();
+          });
+        };
+        if (!remaining) return complete();
+        users.forEach((user) => {
+          usersDB.update({ _id: user._id }, { $inc: { tokenVersion: 1 } }, {}, () => {
+            disconnectUserSockets(user._id);
+            remaining -= 1;
+            if (remaining === 0) complete();
+          });
+        });
+      });
+    }
+  );
+});
+
+app.post("/system/logout-all", requireAuth, requireSuAdmin, (req, res) => {
+  usersDB.update({}, { $inc: { tokenVersion: 1 } }, { multi: true }, (err) => {
+    if (err) return res.status(500).json({ error: "Kunde inte logga ut alla användare." });
+    io.disconnectSockets(true);
+    presenceDB.update({}, { $set: { online: false } }, { multi: true }, () => {
+      presenceDB.find({}, (presenceErr, entries) => {
+        (entries || []).forEach((entry) => io.emit("onlineUpdated", { username: entry.username, online: false }));
+        auditLogDB.insert({
+          timestamp: Date.now(), actor: req.user.name || req.user.username,
+          actorId: req.user.id, actorRole: req.user.role,
+          action: "Loggade ut samtliga användare", area: "system",
+          entityType: "Användarsessioner", entityLabel: "Alla användare",
+          method: "POST", statusCode: 200,
+        });
+        res.json({ success: true, count: "all" });
+      });
+    });
+  });
+});
 
 /* ---------------- NOTIFICATIONS DATABASE ---------------- */
 const notificationsDB = new Datastore({ filename: path.join(DB_DIR, "notifications.db"), autoload: true });
@@ -2331,6 +2466,12 @@ app.post("/login", loginRateLimit, (req, res) => {
       return res.status(401).json({ error: "Fel användarnamn eller lösenord" });
     }
 
+    settingsDB.findOne({ key: "maintenanceMode" }, (maintenanceErr, maintenanceSetting) => {
+      if (maintenanceErr) return res.status(500).json({ error: "Kunde inte kontrollera underhållsläget." });
+      if (maintenanceSetting?.value === true && user.role !== "suAdmin") {
+        return res.status(503).json({ maintenance: true, error: "Pulstavlan är tillfälligt under underhåll." });
+      }
+
     if (req.loginAttemptKey) loginAttempts.delete(req.loginAttemptKey);
 
     // Save last login time
@@ -2374,6 +2515,7 @@ app.post("/login", loginRateLimit, (req, res) => {
         });
       }
     );
+    });
   });
 });
 
