@@ -462,8 +462,10 @@ app.put("/system/maintenance", requireAuth, requireSuAdmin, (req, res) => {
         if (usersErr) return res.status(500).json({ error: "Underhållsläget aktiverades men användarsessionerna kunde inte hämtas." });
         let remaining = users.length;
         const complete = () => {
-          presenceDB.update({}, { $set: { online: false } }, { multi: true }, () => {
-            (users || []).forEach((user) => io.emit("onlineUpdated", { username: user.username, online: false }));
+          const usernames = (users || []).map((user) => user.username).filter(Boolean);
+          if (!usernames.length) return finish();
+          presenceDB.update({ username: { $in: usernames } }, { $set: { online: false } }, { multi: true }, () => {
+            usernames.forEach((username) => io.emit("onlineUpdated", { username, online: false }));
             finish();
           });
         };
