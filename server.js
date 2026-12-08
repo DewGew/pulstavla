@@ -284,8 +284,13 @@ io.use((socket, next) => {
       if (err || !user || (decoded.tokenVersion || 0) !== (user.tokenVersion || 0)) {
         return next(new Error("Inloggningen har återkallats"));
       }
-      socket.user = { ...decoded, username: user.username, role: user.role };
-      next();
+      settingsDB.findOne({ key: "maintenanceMode" }, (settingsErr, setting) => {
+        if (settingsErr || (setting?.value === true && user.role !== "suAdmin")) {
+          return next(new Error("Pulstavlan är tillfälligt under underhåll"));
+        }
+        socket.user = { ...decoded, username: user.username, role: user.role };
+        next();
+      });
     });
   } catch {
     next(new Error("Ogiltig token"));
