@@ -386,17 +386,7 @@ return (
             Mätverktyg
           </button>
         )}
-        {!canAccessMeasuringTools && (
-          <button
-            type="button"
-            onClick={() => {
-              window.open("/låna", "_blank", "noopener,noreferrer");
-              setOpenMenu(false);
-            }}
-          >
-            Låna mätverktyg
-          </button>
-        )}
+
 
         {user?.role !== "view" && (
           <button
@@ -483,6 +473,15 @@ return (
                   }}
                 >
                   Dokument
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(false);
+                    window.open("/låna", "_blank", "noopener,noreferrer");
+                  }}
+                >
+                  Låna mätverktyg
                 </button>
                 {(() => {
                   const configuredUrl = settings?.quickLinkUrl;
