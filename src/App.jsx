@@ -44,7 +44,7 @@ const today = new Date().toLocaleDateString("sv-SE", {
 const todayDate = today.charAt(0).toUpperCase() + today.slice(1);
 
 export default function App() {
-  const { loading } = useSettings();
+  const { loading, settings } = useSettings();
   const [openMenu, setOpenMenu] = useState(false);
   const [imageExists, setImageExists] = useState(true);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
@@ -451,6 +451,25 @@ return (
                     Inställningar
                   </button>
                 )}
+                {(() => {
+                  const configuredUrl = settings?.quickLinkUrl;
+                  let safeUrl = "";
+                  try {
+                    const parsed = new URL(configuredUrl);
+                    if (["http:", "https:"].includes(parsed.protocol)) safeUrl = parsed.href;
+                  } catch {}
+                  return safeUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.open(safeUrl, "_blank", "noopener,noreferrer");
+                        setOpenMenu(false);
+                      }}
+                    >
+                      Extern länk
+                    </button>
+                  ) : null;
+                })()}
               </div>
             )}
           </div>
