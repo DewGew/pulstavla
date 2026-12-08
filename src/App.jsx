@@ -50,6 +50,7 @@ export default function App() {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [notificationAttention, setNotificationAttention] = useState(false);
   const [notificationToast, setNotificationToast] = useState(false);
+  const [canAccessMeasuringTools, setCanAccessMeasuringTools] = useState(false);
   
   /* ------------------- FULLSCREEN ------------------- */
 	const [isFullscreen, setIsFullscreen] = useState(
@@ -147,6 +148,35 @@ export default function App() {
     window.addEventListener("authExpired", clearSession);
     return () => window.removeEventListener("authExpired", clearSession);
   }, [clearSession]);
+
+  /* ------------------- MEASURING TOOLS ACCESS ------------------- */
+  useEffect(() => {
+    if (!user) {
+      setCanAccessMeasuringTools(false);
+      return;
+    }
+
+    if (["admin", "suAdmin"].includes(user.role)) {
+      setCanAccessMeasuringTools(true);
+      return;
+    }
+
+    let active = true;
+    const token = localStorage.getItem("token");
+    fetch(`${API_URL}/measuring-tools/control-access`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (active) setCanAccessMeasuringTools(Boolean(data?.canRegister));
+      })
+      .catch((error) => {
+        console.warn("Kunde inte kontrollera behörighet till mätverktyg:", error.message);
+        if (active) setCanAccessMeasuringTools(false);
+      });
+
+    return () => { active = false; };
+  }, [user]);
 
   /* ------------------- NOTIFICATION BADGE ------------------- */
   useEffect(() => {
@@ -344,15 +374,17 @@ return (
           Aktiviteter
         </button>
 
-        <button
-          className={activeTab === "measuringTools" ? "active" : ""}
-          onClick={() => {
-            setActiveTab("measuringTools");
-            setOpenMenu(false);
-          }}
-        >
-          Mätverktyg
-        </button>
+        {canAccessMeasuringTools && (
+          <button
+            className={activeTab === "measuringTools" ? "active" : ""}
+            onClick={() => {
+              setActiveTab("measuringTools");
+              setOpenMenu(false);
+            }}
+          >
+            Mätverktyg
+          </button>
+        )}
 
         {user?.role !== "view" && (
           <button
