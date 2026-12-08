@@ -494,7 +494,7 @@ function describeAuditEvent(req) {
   } else if (event.entityType === "Användare") {
     addDetail("Namn", body.name); addDetail("Roll", body.role);
   } else {
-    addDetail("Namn", body.title || body.description);
+    addDetail("Namn", body.title || body.name);
     addDetail("ID", body.widgetId || body.textwidgetid);
   }
 
@@ -668,7 +668,7 @@ productionOrdersDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 120000)
 app.get("/audit-log", requireAuth, requireSuAdmin, (req, res) => {
   const requestedLimit = Number.parseInt(req.query.limit, 10);
   const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 500) : 200;
-  auditLogDB.find({}).sort({ timestamp: -1 }).limit(limit).exec((err, events) => {
+  auditLogDB.find({ entityType: { $exists: true } }).sort({ timestamp: -1 }).limit(limit).exec((err, events) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa händelseloggen." });
     res.set("Cache-Control", "no-store");
     res.json(events || []);
