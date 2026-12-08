@@ -347,19 +347,6 @@ export default function App() {
 	  };
 	}, []);
 
-  /* Underhållsläge gäller även den publika lånesidan. */
-  if (maintenanceStatus?.maintenance && !maintenanceStatus?.isSuAdmin && user) {
-    return (
-      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, boxSizing: "border-box", background: "#f3f4f6", color: "#1f2937", textAlign: "center" }}>
-        <section style={{ width: "min(560px, 100%)", padding: 32, borderRadius: 16, background: "#ffffff", boxShadow: "0 8px 32px rgba(0,0,0,0.08)" }}>
-          <div style={{ fontSize: 42, marginBottom: 12 }}>🔧</div>
-          <h1 style={{ margin: "0 0 12px" }}>Pulstavlan genomgår underhåll</h1>
-          <p style={{ margin: 0, lineHeight: 1.6 }}>Systemet är tillfälligt stängt medan vi utför underhåll eller uppdateringar. Försök igen om en stund.</p>
-        </section>
-      </main>
-    );
-  }
-
   /* Publik lånesida: ska fungera utan inloggning. */
   if (isPublicLoanPage) {
     return (
