@@ -32,6 +32,7 @@ const MeasuringTools = lazy(() => import("./components/MeasuringTools"));
 const PublicMeasuringTools = lazy(() => import("./components/PublicMeasuringTools"));
 const KpiAdmin = lazy(() => import("./dashboard/KpiAdmin"));
 const Notifications = lazy(() => import("./components/Notifications"));
+const AuditLog = lazy(() => import("./components/AuditLog"));
 
 
 const today = new Date().toLocaleDateString("sv-SE", {
@@ -44,12 +45,13 @@ const today = new Date().toLocaleDateString("sv-SE", {
 const todayDate = today.charAt(0).toUpperCase() + today.slice(1);
 
 export default function App() {
-  const { loading } = useSettings();
+  const { loading, settings } = useSettings();
   const [openMenu, setOpenMenu] = useState(false);
   const [imageExists, setImageExists] = useState(true);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [notificationAttention, setNotificationAttention] = useState(false);
   const [notificationToast, setNotificationToast] = useState(false);
+  const [canAccessMeasuringTools, setCanAccessMeasuringTools] = useState(false);
   
   /* ------------------- FULLSCREEN ------------------- */
 	const [isFullscreen, setIsFullscreen] = useState(
@@ -147,6 +149,35 @@ export default function App() {
     window.addEventListener("authExpired", clearSession);
     return () => window.removeEventListener("authExpired", clearSession);
   }, [clearSession]);
+
+  /* ------------------- MEASURING TOOLS ACCESS ------------------- */
+  useEffect(() => {
+    if (!user) {
+      setCanAccessMeasuringTools(false);
+      return;
+    }
+
+    if (["admin", "suAdmin"].includes(user.role)) {
+      setCanAccessMeasuringTools(true);
+      return;
+    }
+
+    let active = true;
+    const token = localStorage.getItem("token");
+    fetch(`${API_URL}/measuring-tools/control-access`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (active) setCanAccessMeasuringTools(Boolean(data?.canRegister));
+      })
+      .catch((error) => {
+        console.warn("Kunde inte kontrollera behörighet till mätverktyg:", error.message);
+        if (active) setCanAccessMeasuringTools(false);
+      });
+
+    return () => { active = false; };
+  }, [user]);
 
   /* ------------------- NOTIFICATION BADGE ------------------- */
   useEffect(() => {
@@ -354,6 +385,7 @@ return (
           Mätverktyg
         </button>
 
+
         {user?.role !== "view" && (
           <button
             className={activeTab === "checklist" ? "active" : ""}
@@ -397,7 +429,7 @@ return (
                     setOpenMenu(false);
                   }}
                 >
-                  Kundordrar
+                  Kundorder
                 </button>
 
                 {user?.role === "suAdmin" && (
@@ -408,7 +440,7 @@ return (
                       setOpenMenu(false);
                     }}
                   >
-                    Tillverkningsordrar
+                    Tillverkningsorder
                   </button>
                 )}
                 {(user?.role === "admin" || user?.role === "suAdmin") && (
@@ -440,6 +472,45 @@ return (
                 >
                   Dokument
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(false);
+                    window.open("/låna", "_blank", "noopener,noreferrer");
+                  }}
+                >
+                  Låna mätverktyg
+                </button>
+                {(() => {
+                  const configuredUrl = settings?.quickLinkUrl;
+                  let safeUrl = "";
+                  try {
+                    const parsed = new URL(configuredUrl);
+                    if (["http:", "https:"].includes(parsed.protocol)) safeUrl = parsed.href;
+                  } catch {}
+                  return safeUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.open(safeUrl, "_blank", "noopener,noreferrer");
+                        setOpenMenu(false);
+                      }}
+                    >
+                      {settings?.quickLinkLabel?.trim() || "Extern länk"}
+                    </button>
+                  ) : null;
+                })()}
+                {user?.role === "suAdmin" && (
+                  <button
+                    className={activeTab === "auditLog" ? "active" : ""}
+                    onClick={() => {
+                      setActiveTab("auditLog");
+                      setOpenMenu(false);
+                    }}
+                  >
+                    Händelselogg
+                  </button>
+                )}
                 {(user?.role === "admin" || user?.role === "suAdmin") && (
                   <button
                     className={activeTab === "settings" ? "active" : ""}
@@ -517,6 +588,7 @@ return (
         {activeTab === "measuringTools" && <MeasuringTools currentUser={user} />}
         {activeTab === "kpis" && <KpiAdmin currentUser={user} />}
         {activeTab === "notifications" && <Notifications currentUser={user} />}
+        {activeTab === "auditLog" && <AuditLog />}
       </Suspense>
     </main>
   </div>

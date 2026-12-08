@@ -211,6 +211,13 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+function requireSuAdmin(req, res, next) {
+  if (req.user.role !== "suAdmin") {
+    return res.sendStatus(403);
+  }
+  next();
+}
+
 function requireEditor(req, res, next) {
   if (!["user", "admin", "suAdmin"].includes(req.user.role)) {
     return res.status(403).json({ error: "Du saknar behörighet att ändra information." });
@@ -362,6 +369,183 @@ settingsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 60000);
 const notificationsDB = new Datastore({ filename: path.join(DB_DIR, "notifications.db"), autoload: true });
 notificationsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 65000);
 
+/* ---------------- AUDIT LOG DATABASE ---------------- */
+const auditLogDB = new Datastore({ filename: path.join(DB_DIR, "auditLog.db"), autoload: true });
+auditLogDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 70000);
+
+// Beskriv verksamhetshändelser med tydliga namn och begränsade, ofarliga detaljer.
+function describeAuditEvent(req) {
+  const route = req.path;
+  const body = req.body || {};
+  const event = {
+    action: "",
+    area: route.split("/").filter(Boolean)[0] || "system",
+    entityType: "",
+    entityId: null,
+    entityLabel: "",
+    details: [],
+    changedFields: [],
+  };
+  const addDetail = (label, value) => {
+    if (value === undefined || value === null || value === "") return;
+    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") return;
+    const text = String(value).trim().slice(0, 160);
+    if (text) event.details.push(`${label}: ${text}`);
+  };
+  const changedKeys = (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+    return Object.keys(value).filter((key) =>
+      !/password|token|secret|employeeNumber|email|image|file|authorization/i.test(key) && !["form", "measurements", "cells", "items", "sections"].includes(key)
+    );
+  };
+  const labels = {
+    title: "Titel", category: "Kategori", deadline: "Deadline", responsible: "Ansvarig",
+    done: "Klar", sticky: "Fäst", toolNumber: "Verktygsnummer", type: "Typ",
+    description: "Benämning", manufacturer: "Tillverkare", range: "Mätområde",
+    location: "Placering", controlInterval: "Kontrollintervall", lastControlDate: "Senaste kontroll",
+    result: "Resultat", date: "Datum", crossId: "Område", year: "År", month: "Månad",
+    machine: "Maskin", week: "Vecka", matprotokollId: "Protokollnummer",
+    widgetId: "Widget-ID", textwidgetid: "Widget-ID", role: "Roll", name: "Namn",
+  };
+  const parts = route.split("/").filter(Boolean);
+  if (parts[0] === "public" && parts[1] === "measuring-tools" && parts.length === 4 && ["checkout", "return"].includes(parts[3])) {
+    event.area = "measuring-tools";
+    event.entityType = "Mätverktyg";
+    event.entityId = parts[2];
+    event.action = parts[3] === "checkout" ? "Lånade ut mätverktyg via lånesidan" : "Återlämnade mätverktyg via lånesidan";
+  } else if (parts[0] === "measuring-tools" && parts.length === 3 && parts[2] === "reserve" && req.method === "DELETE") {
+    event.area = "measuring-tools"; event.entityType = "Mätverktyg"; event.entityId = parts[1];
+    event.action = "Hävde reservation av mätverktyg";
+  } else if (parts[0] === "measuring-tools" && parts.length === 3 && ["checkout", "return", "reserve", "control"].includes(parts[2]) && req.method === "POST") {
+    event.area = "measuring-tools"; event.entityType = "Mätverktyg"; event.entityId = parts[1];
+    event.action = ({
+      checkout: "Lånade ut mätverktyg", return: "Återlämnade mätverktyg",
+      reserve: "Reserverade mätverktyg", control: "Registrerade kontroll av mätverktyg",
+    })[parts[2]];
+  } else if (route === "/measuring-tools" && req.method === "POST") {
+    event.action = "Skapade mätverktyg"; event.entityType = "Mätverktyg";
+  } else if (parts[0] === "measuring-tools" && parts.length === 2 && req.method === "PATCH") {
+    event.action = "Ändrade mätverktyg"; event.entityType = "Mätverktyg"; event.entityId = parts[1];
+  } else if (route === "/activities" && req.method === "POST") {
+    event.action = "Skapade aktivitet"; event.entityType = "Aktivitet";
+  } else if (parts[0] === "activities" && parts.length === 2) {
+    event.entityType = "Aktivitet"; event.entityId = parts[1];
+    event.action = req.method === "PUT" ? "Ändrade aktivitet" : req.method === "DELETE" ? "Raderade aktivitet" : "";
+  } else if (parts[0] === "matprotokoll" && parts.length === 2) {
+    event.entityType = "Mätprotokoll"; event.entityId = parts[1];
+    event.action = req.method === "PUT" ? "Sparade mätprotokoll" : req.method === "DELETE" ? "Raderade mätprotokoll" : "";
+  } else if (route === "/documents" && req.method === "POST") {
+    event.action = "Laddade upp dokument"; event.entityType = "Dokument";
+  } else if (parts[0] === "documents" && parts.length === 2 && req.method === "DELETE") {
+    event.action = "Raderade dokument"; event.entityType = "Dokument"; event.entityLabel = decodeURIComponent(parts[1]);
+  } else if (route === "/greenCross" && req.method === "POST") {
+    event.action = "Ändrade miljö-/säkerhetsregistrering"; event.entityType = "Miljö/Säkerhet";
+  } else if (parts[0] === "checklist" && parts.length === 2) {
+    event.action = req.method === "POST" ? "Sparade checklista" : req.method === "DELETE" ? "Raderade checklista" : "";
+    event.entityType = "Checklista"; event.entityLabel = decodeURIComponent(parts[1]);
+  } else if (route === "/widgets" && req.method === "POST") {
+    event.action = "Skapade widget"; event.entityType = "Widget";
+  } else if (parts[0] === "widgets" && parts.length === 2) {
+    event.action = req.method === "PUT" ? "Ändrade widget" : ""; event.entityType = "Widget"; event.entityId = parts[1];
+  } else if (route === "/structured-widgets" && req.method === "POST") {
+    event.action = "Skapade informationswidget"; event.entityType = "Informationswidget";
+  } else if (parts[0] === "structured-widgets" && parts.length === 2) {
+    event.action = req.method === "PUT" ? "Ändrade informationswidget" : req.method === "DELETE" ? "Raderade informationswidget" : "";
+    event.entityType = "Informationswidget"; event.entityId = parts[1];
+  } else if (route === "/users/add" && req.method === "POST") {
+    event.action = "Skapade användare"; event.entityType = "Användare";
+  } else if (parts[0] === "users" && parts.length === 3 && parts[2] === "role" && req.method === "PUT") {
+    event.action = "Ändrade användarroll"; event.entityType = "Användare"; event.entityId = parts[1];
+  } else if (parts[0] === "users" && parts.length === 2) {
+    event.action = req.method === "PUT" ? "Ändrade användare" : req.method === "DELETE" ? "Raderade användare" : "";
+    event.entityType = "Användare"; event.entityId = parts[1];
+  } else if (route === "/orders/import" && req.method === "POST") {
+    event.action = "Importerade kundorder"; event.entityType = "Kundorder";
+  } else if (route === "/production-orders/import" && req.method === "POST") {
+    event.action = "Importerade tillverkningsorder"; event.entityType = "Tillverkningsorder";
+  } else if (route === "/quality-records/measurement-report" && req.method === "POST") {
+    event.action = "Skapade kvalitets-/mätprotokoll"; event.entityType = "Kvalitetsregistrering";
+  }
+  if (!event.action) return null;
+
+  if (event.entityType === "Mätverktyg") {
+    addDetail("Verktygsnummer", body.toolNumber);
+    addDetail("Typ", body.type);
+    addDetail("Resultat", body.result);
+    addDetail("Datum", body.date);
+    addDetail("Förfallodatum", body.dueDate);
+  } else if (event.entityType === "Aktivitet") {
+    addDetail("Aktivitet", body.title);
+    addDetail("Kategori", body.category);
+    addDetail("Deadline", body.deadline);
+    addDetail("Ansvarig", body.responsible);
+  } else if (event.entityType === "Mätprotokoll") {
+    addDetail("Protokollnummer", body.matprotokollId || event.entityId);
+    const formKeys = changedKeys(body.form);
+    if (formKeys.length) event.changedFields.push(...formKeys.map((key) => labels[key] || key));
+    if (Array.isArray(body.measurements)) addDetail("Antal mätvärden", body.measurements.length);
+  } else if (event.entityType === "Miljö/Säkerhet") {
+    addDetail("Område", body.crossId); addDetail("Period", [body.year, body.month].filter((v) => v !== undefined).join("-"));
+    if (body.cells && typeof body.cells === "object") addDetail("Antal registrerade dagar", Object.keys(body.cells).length);
+  } else if (event.entityType === "Checklista") {
+    addDetail("Maskin", body.machine || event.entityLabel); addDetail("Vecka", body.week);
+  } else if (event.entityType === "Dokument") {
+    addDetail("Filnamn", req.file?.filename || req.file?.originalname);
+  } else if (event.entityType === "Användare") {
+    addDetail("Namn", body.name); addDetail("Roll", body.role);
+  } else {
+    addDetail("Namn", body.title || body.name);
+    addDetail("ID", body.widgetId || body.textwidgetid);
+  }
+
+  if (req.method === "PUT" || req.method === "PATCH") {
+    const keys = changedKeys(body);
+    if (body.form && typeof body.form === "object") keys.push(...changedKeys(body.form).map((key) => `form.${key}`));
+    if (body.measurements && Array.isArray(body.measurements)) keys.push("mätvärden");
+    if (keys.length) event.changedFields = [...new Set([...event.changedFields, ...keys.map((key) => labels[key] || key)])];
+  }
+
+  if (!event.entityLabel) event.entityLabel = body.toolNumber || body.title || body.name || body.widgetId || body.textwidgetid || "";
+  if (req.auditEvent && typeof req.auditEvent === "object") {
+    Object.assign(event, req.auditEvent);
+  }
+  if (event.changedFields.length) {
+    event.changedFields = [...new Set(event.changedFields)];
+    event.details.push(`Fält i uppdateringen: ${event.changedFields.join(", ")}`);
+  }
+  if (event.entityId && !event.entityLabel) event.details.push(`Objekt-ID: ${event.entityId}`);
+  return event;
+}
+
+// Registrera bara lyckade verksamhetsändringar. Innehållet i formulär eller filer sparas aldrig.
+app.use((req, res, next) => {
+  if (!["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) return next();
+  res.once("finish", () => {
+    if (res.statusCode < 200 || res.statusCode >= 300) return;
+    const event = describeAuditEvent(req);
+    if (!event) return;
+    auditLogDB.insert({
+      timestamp: Date.now(),
+      actor: req.auditEvent?.actorName || req.user?.name || req.user?.username || "Publik lånesida",
+      actorId: req.auditEvent?.actorId || req.user?.id || null,
+      actorRole: req.user?.role || (req.auditEvent?.actorName ? "public-loan" : null),
+      action: event.action,
+      area: event.area,
+      entityType: event.entityType,
+      entityId: event.entityId || null,
+      entityLabel: event.entityLabel || "",
+      details: event.details || [],
+      changedFields: event.changedFields || [],
+      endpoint: req.path,
+      method: req.method,
+      statusCode: res.statusCode,
+    }, (err) => {
+      if (err) console.error("Kunde inte spara händelselogg:", err);
+    });
+  });
+  next();
+});
+
 
 // Läs inställningar som objekt för interna funktioner.
 // autoLogin filtreras alltid bort eftersom den gamla funktionen är avvecklad.
@@ -480,6 +664,16 @@ const productionOrdersDB = new Datastore({
   autoload: true,
 });
 productionOrdersDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 120000);
+
+app.get("/audit-log", requireAuth, requireSuAdmin, (req, res) => {
+  const requestedLimit = Number.parseInt(req.query.limit, 10);
+  const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 500) : 200;
+  auditLogDB.find({ entityType: { $exists: true } }).sort({ timestamp: -1 }).limit(limit).exec((err, events) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa händelseloggen." });
+    res.set("Cache-Control", "no-store");
+    res.json(events || []);
+  });
+});
 
 app.get("/settings", requireAuth, (req, res) => {
   settingsDB.find({}, (err, docs) => {
@@ -1530,6 +1724,7 @@ app.post("/public/measuring-tools/:id/checkout", (req, res) => {
       }, {}, (updateErr, count) => {
         if (updateErr) return res.status(500).json({ error: "Kunde inte registrera utlåningen." });
         if (!count) return res.status(409).json({ error: "Verktyget hann lånas ut av någon annan." });
+        req.auditEvent = { actorName: `${borrower.name || borrower.username} (via lånesidan)`, actorId: borrower._id, entityLabel: tool.toolNumber || tool.description, details: [`Låntagare: ${borrower.name || borrower.username}`] };
         io.emit("measuringToolsUpdated");
         res.json({ success: true });
       });
@@ -1575,6 +1770,7 @@ app.post("/public/measuring-tools/:id/return", (req, res) => {
       }, {}, (updateErr, count) => {
         if (updateErr) return res.status(500).json({ error: "Kunde inte registrera återlämningen." });
         if (!count) return res.status(409).json({ error: "Utlåningen har redan ändrats." });
+        req.auditEvent = { actorName: `${borrower.name || borrower.username} (via lånesidan)`, actorId: borrower._id, entityLabel: tool.toolNumber || tool.description, details: [`Återlämnare: ${borrower.name || borrower.username}`] };
         io.emit("measuringToolsUpdated");
         res.json({ success: true });
       });
@@ -1741,7 +1937,8 @@ app.post("/measuring-tools/:id/control", requireAuth, requireMeasuringControlAcc
     }, {}, (updateErr, count) => {
       if (updateErr) return res.status(500).json({ error: "Kunde inte spara kontrollen." });
       if (!count) return res.status(404).json({ error: "Verktyget hittades inte." });
-      io.emit("measuringToolsUpdated");
+             req.auditEvent = { entityLabel: tool.toolNumber || tool.description, details: [`Kontroll: ${type}`, `Resultat: ${result}`, `Datum: ${date}`] };
+io.emit("measuringToolsUpdated");
       res.json({ success: true });
     });
   });
@@ -1779,6 +1976,7 @@ app.post("/measuring-tools/:id/checkout", requireAuth, requireEditor, (req, res)
       }, {}, (updateErr, count) => {
         if (updateErr) return res.status(500).json({ error: "Kunde inte registrera utlåningen." });
         if (!count) return res.status(409).json({ error: "Verktyget hann lånas ut av någon annan." });
+        req.auditEvent = { entityLabel: tool.toolNumber || tool.description, details: [`Låntagare: ${borrower.name || borrower.username}`] };
         io.emit("measuringToolsUpdated");
         res.json({ success: true });
       });
@@ -1816,7 +2014,8 @@ app.post("/measuring-tools/:id/reserve", requireAuth, requireMeasuringControlAcc
       }, {}, (updateErr, count) => {
         if (updateErr) return res.status(500).json({ error: "Kunde inte reservera verktyget." });
         if (!count) return res.status(409).json({ error: "Verktyget hann reserveras eller ändras av någon annan." });
-        io.emit("measuringToolsUpdated");
+                req.auditEvent = { entityLabel: tool.toolNumber || tool.description, details: [`Reserverat för: ${user.name || user.username}`] };
+io.emit("measuringToolsUpdated");
         res.json({ success: true, reservation });
       });
     });
@@ -1839,7 +2038,8 @@ app.delete("/measuring-tools/:id/reserve", requireAuth, requireMeasuringControlA
     }, {}, (updateErr, count) => {
       if (updateErr) return res.status(500).json({ error: "Kunde inte häva reservationen." });
       if (!count) return res.status(409).json({ error: "Reservationen har redan ändrats." });
-      io.emit("measuringToolsUpdated");
+            req.auditEvent = { entityLabel: tool.toolNumber || tool.description, details: [`Reservation för: ${tool.reservation.userName || tool.reservation.username}`] };
+io.emit("measuringToolsUpdated");
       res.json({ success: true });
     });
   });
@@ -1866,6 +2066,7 @@ app.post("/measuring-tools/:id/return", requireAuth, requireEditor, (req, res) =
     }, {}, (updateErr, count) => {
       if (updateErr) return res.status(500).json({ error: "Kunde inte registrera återlämningen." });
       if (!count) return res.status(409).json({ error: "Utlåningen har redan ändrats." });
+      req.auditEvent = { entityLabel: tool.toolNumber || tool.description, details: [`Återlämnare: ${tool.activeLoan.borrowerName || tool.activeLoan.borrowerUsername}`] };
       io.emit("measuringToolsUpdated");
       res.json({ success: true });
     });
@@ -2378,12 +2579,15 @@ app.put("/activities/:id", requireAuth, requireEditor, (req, res) => {
 app.delete("/activities/:id", requireAuth, requireEditor, (req, res) => {
   const id = req.params.id;
 
-  activitiesDB.remove({ _id: id }, {}, (err) => {
-    if (err) return res.status(500).json({ error: "Kunde inte radera" });
+  activitiesDB.findOne({ _id: id }, (findErr, task) => {
+    if (!findErr && task) req.auditEvent = { entityLabel: task.title };
+    activitiesDB.remove({ _id: id }, {}, (err) => {
+      if (err) return res.status(500).json({ error: "Kunde inte radera" });
 
-    io.emit("activitiesUpdated");
+      io.emit("activitiesUpdated");
 
-    res.json({ success: true });
+      res.json({ success: true });
+    });
   });
 });
 
@@ -2621,6 +2825,11 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
         if (err)
           return res.status(500).json({ error: "Kunde inte spara mätprotokoll" });
 
+        req.auditEvent = {
+          action: existing ? "Uppdaterade mätprotokoll" : "Skapade mätprotokoll",
+          entityLabel: matprotokollId,
+          details: [`Ritningsnummer: ${form.ritningsnummer || form.drawingNumber || ""}`, `Ordernummer: ${form.ordernr || form.orderNumber || ""}`].filter((value) => !value.endsWith(": ")),
+        };
         res.json({ success: true, matprotokollId });
       }
     );
@@ -2641,6 +2850,13 @@ app.delete("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, re
       return res.status(403).json({ error: "Endast admin eller suAdmin får ta bort PDF-protokoll." });
     }
 
+    req.auditEvent = {
+      entityLabel: req.params.matprotokollId,
+      details: [
+        `Ritningsnummer: ${doc.form?.ritningsnummer || doc.form?.drawingNumber || ""}`,
+        `Ordernummer: ${doc.form?.ordernr || doc.form?.orderNumber || ""}`,
+      ].filter((value) => !value.endsWith(": ")),
+    };
     matprotokollDB.remove(
       { matprotokollId: req.params.matprotokollId },
       {},
