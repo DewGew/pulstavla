@@ -512,6 +512,7 @@ function describeAuditEvent(req) {
     if (keys.length) event.changedFields = [...new Set([...event.changedFields, ...keys.map((key) => labels[key] || key)])];
   }
 
+  if (!event.entityLabel) event.entityLabel = body.toolNumber || body.title || body.name || body.widgetId || body.textwidgetid || "";
   if (req.auditEvent && typeof req.auditEvent === "object") {
     Object.assign(event, req.auditEvent);
   }
@@ -1730,6 +1731,7 @@ app.post("/public/measuring-tools/:id/checkout", (req, res) => {
       }, {}, (updateErr, count) => {
         if (updateErr) return res.status(500).json({ error: "Kunde inte registrera utlåningen." });
         if (!count) return res.status(409).json({ error: "Verktyget hann lånas ut av någon annan." });
+        req.auditEvent = { actorName: `${borrower.name || borrower.username} (via lånesidan)`, actorId: borrower._id, entityLabel: tool.toolNumber || tool.description, details: [`Låntagare: ${borrower.name || borrower.username}`] };
         io.emit("measuringToolsUpdated");
         res.json({ success: true });
       });
@@ -1775,6 +1777,7 @@ app.post("/public/measuring-tools/:id/return", (req, res) => {
       }, {}, (updateErr, count) => {
         if (updateErr) return res.status(500).json({ error: "Kunde inte registrera återlämningen." });
         if (!count) return res.status(409).json({ error: "Utlåningen har redan ändrats." });
+        req.auditEvent = { actorName: `${borrower.name || borrower.username} (via lånesidan)`, actorId: borrower._id, entityLabel: tool.toolNumber || tool.description, details: [`Återlämnare: ${borrower.name || borrower.username}`] };
         io.emit("measuringToolsUpdated");
         res.json({ success: true });
       });
@@ -1979,6 +1982,7 @@ app.post("/measuring-tools/:id/checkout", requireAuth, requireEditor, (req, res)
       }, {}, (updateErr, count) => {
         if (updateErr) return res.status(500).json({ error: "Kunde inte registrera utlåningen." });
         if (!count) return res.status(409).json({ error: "Verktyget hann lånas ut av någon annan." });
+        req.auditEvent = { entityLabel: tool.toolNumber || tool.description, details: [`Låntagare: ${borrower.name || borrower.username}`] };
         io.emit("measuringToolsUpdated");
         res.json({ success: true });
       });
@@ -2066,6 +2070,7 @@ app.post("/measuring-tools/:id/return", requireAuth, requireEditor, (req, res) =
     }, {}, (updateErr, count) => {
       if (updateErr) return res.status(500).json({ error: "Kunde inte registrera återlämningen." });
       if (!count) return res.status(409).json({ error: "Utlåningen har redan ändrats." });
+      req.auditEvent = { entityLabel: tool.toolNumber || tool.description, details: [`Återlämnare: ${tool.activeLoan.borrowerName || tool.activeLoan.borrowerUsername}`] };
       io.emit("measuringToolsUpdated");
       res.json({ success: true });
     });
