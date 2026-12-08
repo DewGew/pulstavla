@@ -14,6 +14,7 @@ export default function Settings() {
 	const [company, setCompany] = useState("");
 	const [address, setAddress] = useState("");
 	const [email, setEmail] = useState("");
+	const [quickLinkUrl, setQuickLinkUrl] = useState("");
 	
 	const [interval, setIntervalValue] = useState(10000);
 	const [lat, setLat] = useState(56.1612);
@@ -189,6 +190,7 @@ export default function Settings() {
         setCompany(data.company || "");
 		setAddress(data.address || "");
 		setEmail(data.email || "");
+		setQuickLinkUrl(data.quickLinkUrl || "");
 		setIntervalValue(data.system?.interval || 10000);
 		setLat(data.system?.lat || 56.1612);
 		setLon(data.system?.lon || 15.5869);
@@ -247,6 +249,36 @@ export default function Settings() {
     } catch (err) {
       console.error("Kunde inte spara företagsuppgifter:", err);
       setMessage("Kunde inte spara företagsuppgifter");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveQuickLink() {
+    setSaving(true);
+    setMessage("");
+    const trimmedUrl = quickLinkUrl.trim();
+    if (trimmedUrl) {
+      try {
+        const parsed = new URL(trimmedUrl);
+        if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Ogiltig adress");
+      } catch {
+        setMessage("Ange en giltig adress som börjar med http:// eller https://");
+        setSaving(false);
+        return;
+      }
+    }
+    try {
+      const res = await apiFetch("/settings/quickLinkUrl", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ value: trimmedUrl }),
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      setMessage(trimmedUrl ? "Extern länk sparad" : "Extern länk borttagen");
+    } catch (err) {
+      console.error("Kunde inte spara extern länk:", err);
+      setMessage("Kunde inte spara extern länk");
     } finally {
       setSaving(false);
     }
@@ -393,6 +425,25 @@ export default function Settings() {
 
 					<button className="btn-primary" onClick={saveCompany} disabled={saving}>
 						Spara
+					</button>
+
+					<div style={{ borderTop: "1px dashed var(--panel-border, #e5e7eb)", margin: "16px 0 10px" }}></div>
+					<h3>Extern länk</h3>
+					<label>
+						Adress till extern sida
+						<input
+							type="url"
+							className="settings-input"
+							placeholder="http://192.168.0.143:8080/"
+							value={quickLinkUrl}
+							onChange={e => setQuickLinkUrl(e.target.value)}
+						/>
+						<small style={{ display: "block", opacity: 0.7, marginBottom: 4 }}>
+							När adressen sparas visas knappen ”Extern länk” i menyn Mer.
+						</small>
+					</label>
+					<button className="btn-primary" onClick={saveQuickLink} disabled={saving}>
+						Spara extern länk
 					</button>
 					
 					<div style={{borderTop: '1px dashed var(--panel-border, #e5e7eb)', marginBottom: 10}}></div>
