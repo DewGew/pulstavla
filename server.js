@@ -418,20 +418,20 @@ app.get("/maintenance-status", (req, res) => {
     const authHeader = req.headers.authorization;
     if (!authHeader?.startsWith("Bearer ")) {
       res.set("Cache-Control", "no-store");
-      return res.json({ maintenance: setting?.value === true, isSuAdmin: false });
+      return res.json({ maintenance: setting?.value === true, isSuAdmin: false, sessionValid: false });
     }
     try {
       const decoded = jwt.verify(authHeader.slice(7), JWT_SECRET);
       usersDB.findOne({ _id: decoded.id }, (userErr, user) => {
-        const isSuAdmin = !userErr && Boolean(user) &&
-          (decoded.tokenVersion || 0) === (user.tokenVersion || 0) &&
-          user.role === "suAdmin";
+        const sessionValid = !userErr && Boolean(user) &&
+          (decoded.tokenVersion || 0) === (user.tokenVersion || 0);
+        const isSuAdmin = sessionValid && user.role === "suAdmin";
         res.set("Cache-Control", "no-store");
-        res.json({ maintenance: setting?.value === true, isSuAdmin });
+        res.json({ maintenance: setting?.value === true, isSuAdmin, sessionValid });
       });
     } catch {
       res.set("Cache-Control", "no-store");
-      res.json({ maintenance: setting?.value === true, isSuAdmin: false });
+      res.json({ maintenance: setting?.value === true, isSuAdmin: false, sessionValid: false });
     }
   });
 });
