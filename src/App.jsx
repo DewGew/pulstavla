@@ -52,6 +52,7 @@ export default function App() {
   const [notificationAttention, setNotificationAttention] = useState(false);
   const [notificationToast, setNotificationToast] = useState(false);
   const [canAccessMeasuringTools, setCanAccessMeasuringTools] = useState(false);
+  const [maintenanceStatus, setMaintenanceStatus] = useState(null);
   
   /* ------------------- FULLSCREEN ------------------- */
 	const [isFullscreen, setIsFullscreen] = useState(
@@ -144,6 +145,35 @@ export default function App() {
     }
   }, [clearSession]);
 
+  // Pollning gör att öppna klienter går över till underhållsskärmen
+  // och att återkallade sessioner loggas ut även utan en sidladdning.
+  useEffect(() => {
+    let active = true;
+    const checkMaintenance = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        const response = await fetch(`${API_URL}/maintenance-status`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const status = await response.json();
+        if (!active) return;
+        setMaintenanceStatus(status);
+        if (token && status.sessionValid === false) {
+          window.dispatchEvent(new Event("authExpired"));
+        }
+      } catch (error) {
+        console.warn("Kunde inte kontrollera underhållsläget:", error.message);
+      }
+    };
+    checkMaintenance();
+    const interval = window.setInterval(checkMaintenance, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
 
   useEffect(() => {
     window.addEventListener("authExpired", clearSession);
@@ -316,6 +346,19 @@ export default function App() {
 		desktop4KMedia.removeEventListener("change", handleDesktop4K);
 	  };
 	}, []);
+
+  /* Underhållsläge gäller även den publika lånesidan. */
+  if (maintenanceStatus?.maintenance && !maintenanceStatus?.isSuAdmin) {
+    return (
+      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, boxSizing: "border-box", background: "#f3f4f6", color: "#1f2937", textAlign: "center" }}>
+        <section style={{ width: "min(560px, 100%)", padding: 32, borderRadius: 16, background: "#ffffff", boxShadow: "0 8px 32px rgba(0,0,0,0.08)" }}>
+          <div style={{ fontSize: 42, marginBottom: 12 }}>🔧</div>
+          <h1 style={{ margin: "0 0 12px" }}>Pulstavlan är under underhåll</h1>
+          <p style={{ margin: 0, lineHeight: 1.6 }}>Systemet är tillfälligt stängt medan vi utför underhåll eller uppdateringar. Försök igen om en stund.</p>
+        </section>
+      </main>
+    );
+  }
 
   /* Publik lånesida: ska fungera utan inloggning. */
   if (isPublicLoanPage) {
