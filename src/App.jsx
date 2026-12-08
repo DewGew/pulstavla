@@ -391,22 +391,13 @@ return (
             {openMenu && (
               <div className="nav-dropdown-menu">
                 <button
-                  type="button"
-                  onClick={() => {
-                    setOpenMenu(false);
-                    window.location.assign("/låna");
-                  }}
-                >
-                  Mätverktyg - låna
-                </button>
-                <button
                   className={activeTab === "orders" ? "active" : ""}
                   onClick={() => {
                     setActiveTab("orders");
                     setOpenMenu(false);
                   }}
                 >
-                  Kundordrar
+                  Kundorder
                 </button>
 
                 {user?.role === "suAdmin" && (
@@ -417,7 +408,7 @@ return (
                       setOpenMenu(false);
                     }}
                   >
-                    Tillverkningsordrar
+                    Tillverkningsorder
                   </button>
                 )}
                 {(user?.role === "admin" || user?.role === "suAdmin") && (
@@ -449,17 +440,22 @@ return (
                 >
                   Dokument
                 </button>
-                {(user?.role === "admin" || user?.role === "suAdmin") && (
-                  <button
-                    className={activeTab === "settings" ? "active" : ""}
-                    onClick={() => {
-                      setActiveTab("settings");
-                      setOpenMenu(false);
-                    }}
-                  >
-                    Inställningar
-                  </button>
-                )}
+
+                <div
+                  role="separator"
+                  aria-hidden="true"
+                  style={{ borderTop: "1px solid var(--panel-border)", margin: "6px 4px" }}
+                />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(false);
+                    window.location.assign("/låna");
+                  }}
+                >
+                  Mätverktyg - låna
+                </button>
                 {(() => {
                   const configuredUrl = settings?.quickLinkUrl;
                   let safeUrl = "";
@@ -479,7 +475,18 @@ return (
                     </button>
                   ) : null;
                 })()}
-              </div>
+                {(user?.role === "admin" || user?.role === "suAdmin") && (
+                  <button
+                    className={activeTab === "settings" ? "active" : ""}
+                    onClick={() => {
+                      setActiveTab("settings");
+                      setOpenMenu(false);
+                    }}
+                  >
+                    Inställningar
+                  </button>
+                )}
+              </div>        </div>
             )}
           </div>
         )}
