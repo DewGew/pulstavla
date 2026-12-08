@@ -376,12 +376,14 @@ settingsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 60000);
 // en giltig suAdmin-session när underhållsläget är aktivt.
 app.use((req, res, next) => {
   const pathName = req.path;
+  let decodedPath = pathName;
+  try { decodedPath = decodeURIComponent(pathName); } catch {}
   if (
     pathName === "/maintenance-status" ||
     pathName === "/health" ||
     pathName === "/login" ||
     pathName === "/" ||
-    pathName === "/låna" ||
+    decodedPath === "/låna" ||
     pathName.startsWith("/assets/") ||
     ["/favicon.ico", "/vite.svg", "/manifest.webmanifest"].includes(pathName)
   ) return next();
