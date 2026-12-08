@@ -480,7 +480,7 @@ return (
                     Inställningar
                   </button>
                 )}
-              </div>        </div>
+              </div>
             )}
           </div>
         )}
