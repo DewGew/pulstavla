@@ -286,7 +286,7 @@ io.use((socket, next) => {
       }
       settingsDB.findOne({ key: "maintenanceMode" }, (settingsErr, setting) => {
         if (settingsErr || (setting?.value === true && user.role !== "suAdmin")) {
-          return next(new Error("Pulstavlan är tillfälligt under underhåll"));
+          return next(new Error("Pulstavlan genomgår underhåll. Prova igen om en stund"));
         }
         socket.user = { ...decoded, username: user.username, role: user.role };
         next();
@@ -394,14 +394,14 @@ app.use((req, res, next) => {
 
     const authHeader = req.headers.authorization;
     if (!authHeader?.startsWith("Bearer ")) {
-      return res.status(503).json({ maintenance: true, error: "Pulstavlan är tillfälligt under underhåll." });
+      return res.status(503).json({ maintenance: true, error: "Pulstavlan genomgår underhåll. Prova igen om en stund." });
     }
 
     let decoded;
     try {
       decoded = jwt.verify(authHeader.slice(7), JWT_SECRET);
     } catch {
-      return res.status(503).json({ maintenance: true, error: "Pulstavlan är tillfälligt under underhåll." });
+      return res.status(503).json({ maintenance: true, error: "Pulstavlan genomgår underhåll. Prova igen om en stund." });
     }
 
     usersDB.findOne({ _id: decoded.id }, (userErr, user) => {
@@ -411,7 +411,7 @@ app.use((req, res, next) => {
         (decoded.tokenVersion || 0) !== (user.tokenVersion || 0) ||
         user.role !== "suAdmin"
       ) {
-        return res.status(503).json({ maintenance: true, error: "Pulstavlan är tillfälligt under underhåll." });
+        return res.status(503).json({ maintenance: true, error: "Pulstavlan genomgår underhåll. Prova igen om en stund." });
       }
       req.user = { ...decoded, username: user.username, name: user.name, role: user.role };
       next();
@@ -2478,7 +2478,7 @@ app.post("/login", loginRateLimit, (req, res) => {
     settingsDB.findOne({ key: "maintenanceMode" }, (maintenanceErr, maintenanceSetting) => {
       if (maintenanceErr) return res.status(500).json({ error: "Kunde inte kontrollera underhållsläget." });
       if (maintenanceSetting?.value === true && user.role !== "suAdmin") {
-        return res.status(503).json({ maintenance: true, error: "Pulstavlan är tillfälligt under underhåll." });
+        return res.status(503).json({ maintenance: true, error: "Pulstavlan genomgår underhåll. Prova igen om en stund." });
       }
 
     if (req.loginAttemptKey) loginAttempts.delete(req.loginAttemptKey);
