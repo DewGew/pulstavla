@@ -32,6 +32,7 @@ const MeasuringTools = lazy(() => import("./components/MeasuringTools"));
 const PublicMeasuringTools = lazy(() => import("./components/PublicMeasuringTools"));
 const KpiAdmin = lazy(() => import("./dashboard/KpiAdmin"));
 const Notifications = lazy(() => import("./components/Notifications"));
+const AuditLog = lazy(() => import("./components/AuditLog"));
 
 
 const today = new Date().toLocaleDateString("sv-SE", {
@@ -504,6 +505,17 @@ return (
                 })()}
                 {(user?.role === "admin" || user?.role === "suAdmin") && (
                   <button
+                    className={activeTab === "auditLog" ? "active" : ""}
+                    onClick={() => {
+                      setActiveTab("auditLog");
+                      setOpenMenu(false);
+                    }}
+                  >
+                    Händelselogg
+                  </button>
+                )}
+                {(user?.role === "admin" || user?.role === "suAdmin") && (
+                  <button
                     className={activeTab === "settings" ? "active" : ""}
                     onClick={() => {
                       setActiveTab("settings");
@@ -579,6 +591,7 @@ return (
         {activeTab === "measuringTools" && <MeasuringTools currentUser={user} />}
         {activeTab === "kpis" && <KpiAdmin currentUser={user} />}
         {activeTab === "notifications" && <Notifications currentUser={user} />}
+        {activeTab === "auditLog" && <AuditLog />}
       </Suspense>
     </main>
   </div>
