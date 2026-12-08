@@ -1,5 +1,5 @@
 // Matprotokoll.jsx
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { apiFetch } from "../api";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -345,6 +345,95 @@ const emptyMeasurement = (nr = 1) => ({
   matinstrumentId: "",
   matinstrumentSnapshot: null,
 });
+
+function PdfDocumentPreview({ blob, lang }) {
+  const containerRef = useRef(null);
+  const [status, setStatus] = useState("loading");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    let pdfDocument = null;
+    const container = containerRef.current;
+
+    const renderPdf = async () => {
+      try {
+        setStatus("loading");
+        setError("");
+        container?.replaceChildren();
+
+        // PDF.js används för att rendera sidorna som canvas i stället för
+        // webbläsarens inbyggda PDF-visare och dess verktygsfält.
+        const pdfjs = await import(/* @vite-ignore */ "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs");
+        if (cancelled) return;
+
+        pdfjs.GlobalWorkerOptions.workerSrc =
+          "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+
+        const data = await blob.arrayBuffer();
+        pdfDocument = await pdfjs.getDocument({ data }).promise;
+        if (cancelled) return;
+
+        const availableWidth = Math.max(container.clientWidth - 24, 320);
+        const pixelRatio = window.devicePixelRatio || 1;
+
+        for (let pageNumber = 1; pageNumber <= pdfDocument.numPages; pageNumber += 1) {
+          if (cancelled) return;
+          const page = await pdfDocument.getPage(pageNumber);
+          const baseViewport = page.getViewport({ scale: 1 });
+          const scale = Math.min(availableWidth / baseViewport.width, 1.8);
+          const viewport = page.getViewport({ scale });
+          const canvas = document.createElement("canvas");
+          const context = canvas.getContext("2d");
+          canvas.width = Math.floor(viewport.width * pixelRatio);
+          canvas.height = Math.floor(viewport.height * pixelRatio);
+          canvas.style.width = `${viewport.width}px`;
+          canvas.style.height = `${viewport.height}px`;
+          canvas.className = "mätprotokoll-pdf-page";
+          container.appendChild(canvas);
+
+          await page.render({
+            canvasContext: context,
+            viewport,
+            transform: pixelRatio !== 1 ? [pixelRatio, 0, 0, pixelRatio, 0, 0] : null,
+          }).promise;
+        }
+
+        if (!cancelled) setStatus("ready");
+      } catch (renderError) {
+        if (!cancelled) {
+          setError(renderError?.message || String(renderError));
+          setStatus("error");
+        }
+      }
+    };
+
+    if (blob && container) renderPdf();
+
+    return () => {
+      cancelled = true;
+      if (pdfDocument) pdfDocument.destroy();
+      container?.replaceChildren();
+    };
+  }, [blob]);
+
+  return (
+    <div className="mätprotokoll-pdf-preview">
+      {status === "loading" && (
+        <p>{lang === "sv" ? "Laddar PDF-förhandsvisning…" : "Loading PDF preview…"}</p>
+      )}
+      {status === "error" && (
+        <p role="alert">
+          {lang === "sv"
+            ? "Kunde inte visa PDF-förhandsvisningen. Kontrollera internetanslutningen och försök igen."
+            : "Could not render the PDF preview. Check the internet connection and try again."}
+          {error ? ` (${error})` : ""}
+        </p>
+      )}
+      <div ref={containerRef} className="mätprotokoll-pdf-pages" />
+    </div>
+  );
+}
 
 export default function Matprotokoll() {
   const [Msg, setMsg] = useState(null);
@@ -1473,7 +1562,7 @@ export default function Matprotokoll() {
             <strong>{lang === "sv" ? `Granska mätprotokoll – ${form.protokollnummer}` : `Review measurement report – ${form.protokollnummer}`}</strong>
             <button type="button" className="btn-secondary" onClick={() => { setPendingPdfUrl(""); setPendingPdfBlob(null); }}>{lang === "sv" ? "Stäng" : "Close"}</button>
           </div>
-          <iframe title={lang === "sv" ? "Förhandsgranskning av mätprotokoll" : "Measurement report preview"} src={pendingPdfUrl} style={{ flex: 1, width: "100%", minHeight: 0, border: 0, background: "#fff" }} />
+          <PdfDocumentPreview blob={pendingPdfBlob} lang={lang} />
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, paddingTop: 10 }}>
             <button type="button" className="btn-secondary" onClick={() => { setPendingPdfUrl(""); setPendingPdfBlob(null); }} disabled={isArchivingPdf}>{lang === "sv" ? "Avbryt" : "Cancel"}</button>
             <button type="button" className="btn-primary" onClick={archiveAndDownloadPdf} disabled={isArchivingPdf}>
