@@ -391,6 +391,15 @@ return (
             {openMenu && (
               <div className="nav-dropdown-menu">
                 <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(false);
+                    window.location.assign("/låna");
+                  }}
+                >
+                  Mätverktyg - låna
+                </button>
+                <button
                   className={activeTab === "orders" ? "active" : ""}
                   onClick={() => {
                     setActiveTab("orders");
