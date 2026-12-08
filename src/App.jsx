@@ -500,7 +500,7 @@ return (
                     </button>
                   ) : null;
                 })()}
-                {(user?.role === "admin" || user?.role === "suAdmin") && (
+                {user?.role === "suAdmin" && (
                   <button
                     className={activeTab === "auditLog" ? "active" : ""}
                     onClick={() => {
