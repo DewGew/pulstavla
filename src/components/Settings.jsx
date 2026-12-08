@@ -45,6 +45,8 @@ export default function Settings() {
 	const [mcpToggleSaving, setMcpToggleSaving] = useState(false);
 	const [mcpLoading, setMcpLoading] = useState(false);
 	const [mcpSaving, setMcpSaving] = useState(false);
+	const [maintenanceEnabled, setMaintenanceEnabled] = useState(false);
+	const [maintenanceSaving, setMaintenanceSaving] = useState(false);
 
 	const token = localStorage.getItem("token");
 	const currentUser = JSON.parse(localStorage.getItem("user"));
@@ -94,6 +96,17 @@ export default function Settings() {
 			},
 		};
 
+
+  useEffect(() => {
+    apiFetch("/maintenance-status", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => res.ok ? res.json() : null)
+      .then((data) => {
+        if (data) setMaintenanceEnabled(data.maintenance === true);
+      })
+      .catch((err) => console.warn("Kunde inte läsa underhållsstatus:", err));
+  }, []);
 
   useEffect(() => {
     if (!canManageMcp) return;
@@ -299,6 +312,55 @@ export default function Settings() {
     }
   }
 
+  async function changeMaintenanceMode(enabled) {
+    const prompt = enabled
+      ? "Aktivera underhållsläge? Alla vanliga användare loggas ut och kan inte använda Pulstavlan förrän underhållet avslutas."
+      : "Avsluta underhållsläget? Användarna behöver logga in igen.";
+    if (!window.confirm(prompt)) return;
+
+    setMaintenanceSaving(true);
+    setMessage("");
+    try {
+      const res = await apiFetch("/system/maintenance", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ enabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+      setMaintenanceEnabled(data.enabled === true);
+      setMessage(data.enabled ? "Underhållsläget är aktiverat" : "Underhållsläget är avstängt. Användarna behöver logga in igen.");
+    } catch (err) {
+      console.error("Kunde inte ändra underhållsläget:", err);
+      setMessage(err.message || "Kunde inte ändra underhållsläget");
+    } finally {
+      setMaintenanceSaving(false);
+    }
+  }
+
+  async function logoutAllUsers() {
+    if (!window.confirm("Logga ut samtliga användare, inklusive ditt eget suAdmin-konto? Du måste logga in igen efteråt.")) return;
+
+    setMaintenanceSaving(true);
+    setMessage("");
+    try {
+      const res = await apiFetch("/system/logout-all", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      window.dispatchEvent(new Event("authExpired"));
+    } catch (err) {
+      console.error("Kunde inte logga ut alla användare:", err);
+      setMessage(err.message || "Kunde inte logga ut alla användare");
+    } finally {
+      setMaintenanceSaving(false);
+    }
+  }
+
   async function saveSystem() {
     setSaving(true);
     setMessage("");
@@ -491,6 +553,29 @@ export default function Settings() {
 					<h3>System</h3>
 					<div style={{borderTop: '1px dashed var(--panel-border, #e5e7eb)', marginBottom: 10}}></div>
 
+                    {canEdit && (
+                      <div style={{ border: "1px solid var(--panel-border, #d1d5db)", borderRadius: 10, padding: 14, marginBottom: 18 }}>
+                        <h3 style={{ marginTop: 0 }}>Underhåll och sessioner</h3>
+                        <p style={{ marginTop: 0 }}>
+                          {maintenanceEnabled
+                            ? "Underhållsläget är aktivt. Endast suAdmin kan använda Pulstavlan."
+                            : "Underhållsläget är avstängt. Alla användare kan använda Pulstavlan enligt sina vanliga behörigheter."}
+                        </p>
+                        <button
+                          className={maintenanceEnabled ? "btn-primary" : "btn-danger"}
+                          onClick={() => changeMaintenanceMode(!maintenanceEnabled)}
+                          disabled={maintenanceSaving}
+                        >
+                          {maintenanceSaving ? "Arbetar..." : maintenanceEnabled ? "Avsluta underhållsläge" : "Aktivera underhållsläge"}
+                        </button>
+                        <p style={{ margin: "16px 0 8px" }}>
+                          Loggar ut alla användare, inklusive ditt eget suAdmin-konto. Alla måste logga in igen.
+                        </p>
+                        <button className="btn-danger" onClick={logoutAllUsers} disabled={maintenanceSaving}>
+                          Logga ut alla användare
+                        </button>
+                      </div>
+                    )}
 
 					<label>
 						Widget-rotationsintervall (ms)
