@@ -362,6 +362,47 @@ settingsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 60000);
 const notificationsDB = new Datastore({ filename: path.join(DB_DIR, "notifications.db"), autoload: true });
 notificationsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 65000);
 
+/* ---------------- AUDIT LOG DATABASE ---------------- */
+const auditLogDB = new Datastore({ filename: path.join(DB_DIR, "auditLog.db"), autoload: true });
+auditLogDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 70000);
+
+// Registrera lyckade skrivningar centralt så att nya API-funktioner också omfattas.
+// Begärans innehåll sparas inte, eftersom det kan innehålla lösenord eller annan känslig information.
+app.use((req, res, next) => {
+  const writeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+  if (!writeMethods.has(req.method)) return next();
+
+  res.once("finish", () => {
+    if (res.statusCode < 200 || res.statusCode >= 300) return;
+    if (req.path === "/login" && !req.body?.username) return;
+
+    const area = req.path.split("/").filter(Boolean)[0] || "system";
+    const actionByMethod = {
+      POST: "Skapade eller registrerade",
+      PUT: "Uppdaterade",
+      PATCH: "Ändrade",
+      DELETE: "Tog bort",
+    };
+    const actor = req.user?.name || req.user?.username ||
+      (req.path === "/login" ? String(req.body.username).slice(0, 100) : "Publik användare");
+
+    auditLogDB.insert({
+      timestamp: Date.now(),
+      actor,
+      actorId: req.user?.id || null,
+      actorRole: req.user?.role || null,
+      action: actionByMethod[req.method],
+      area,
+      endpoint: req.path,
+      method: req.method,
+      statusCode: res.statusCode,
+    }, (err) => {
+      if (err) console.error("Kunde inte spara händelselogg:", err);
+    });
+  });
+  next();
+});
+
 
 // Läs inställningar som objekt för interna funktioner.
 // autoLogin filtreras alltid bort eftersom den gamla funktionen är avvecklad.
@@ -480,6 +521,16 @@ const productionOrdersDB = new Datastore({
   autoload: true,
 });
 productionOrdersDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 120000);
+
+app.get("/audit-log", requireAuth, requireAdmin, (req, res) => {
+  const requestedLimit = Number.parseInt(req.query.limit, 10);
+  const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 500) : 200;
+  auditLogDB.find({}).sort({ timestamp: -1 }).limit(limit).exec((err, events) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa händelseloggen." });
+    res.set("Cache-Control", "no-store");
+    res.json(events || []);
+  });
+});
 
 app.get("/settings", requireAuth, (req, res) => {
   settingsDB.find({}, (err, docs) => {
