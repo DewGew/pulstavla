@@ -49,6 +49,8 @@ export default function Settings() {
 	const [maintenanceSaving, setMaintenanceSaving] = useState(false);
 	const [maintenanceConfirm, setMaintenanceConfirm] = useState(null);
 	const [maintenanceModalError, setMaintenanceModalError] = useState("");
+	const [logoutAllConfirm, setLogoutAllConfirm] = useState(false);
+	const [logoutAllModalError, setLogoutAllModalError] = useState("");
 
 	const token = localStorage.getItem("token");
 	const currentUser = JSON.parse(localStorage.getItem("user"));
@@ -338,9 +340,8 @@ export default function Settings() {
   }
 
   async function logoutAllUsers() {
-    if (!window.confirm("Logga ut samtliga användare, inklusive ditt eget suAdmin-konto? Du måste logga in igen efteråt.")) return;
-
     setMaintenanceSaving(true);
+    setLogoutAllModalError("");
     setMessage("");
     try {
       const res = await apiFetch("/system/logout-all", {
@@ -354,7 +355,7 @@ export default function Settings() {
       window.dispatchEvent(new Event("authExpired"));
     } catch (err) {
       console.error("Kunde inte logga ut alla användare:", err);
-      setMessage(err.message || "Kunde inte logga ut alla användare");
+      setLogoutAllModalError(err.message || "Kunde inte logga ut alla användare");
     } finally {
       setMaintenanceSaving(false);
     }
@@ -573,7 +574,14 @@ export default function Settings() {
                         <p style={{ margin: "16px 0 8px" }}>
                           Loggar ut alla användare, inklusive ditt eget suAdmin-konto. Alla måste logga in igen.
                         </p>
-                        <button className="btn-danger" onClick={logoutAllUsers} disabled={maintenanceSaving}>
+                        <button
+                          className="btn-danger"
+                          onClick={() => {
+                            setLogoutAllModalError("");
+                            setLogoutAllConfirm(true);
+                          }}
+                          disabled={maintenanceSaving}
+                        >
                           Logga ut alla användare
                         </button>
                       </div>
@@ -1023,6 +1031,52 @@ export default function Settings() {
 					<AdminUsers currentUser={currentUser} hideTitle flat />
 				</section>
 			)}
+      {logoutAllConfirm && (
+        <div
+          role="presentation"
+          onClick={() => !maintenanceSaving && setLogoutAllConfirm(false)}
+          style={{
+            position: "fixed", inset: 0, zIndex: 10000, display: "grid",
+            placeItems: "center", padding: 20, background: "rgba(0,0,0,0.55)"
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-all-modal-title"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "min(480px, 100%)", padding: 24, borderRadius: 12,
+              background: "var(--panel-bg, #fff)", color: "var(--text-color, #222)",
+              boxShadow: "0 12px 40px rgba(0,0,0,0.25)"
+            }}
+          >
+            <h2 id="logout-all-modal-title" style={{ marginTop: 0 }}>Logga ut alla användare?</h2>
+            <p>Samtliga användare, inklusive ditt eget suAdmin-konto, loggas ut. Du måste logga in igen för att komma åt Pulstavlan.</p>
+            {logoutAllModalError && (
+              <p role="alert" style={{ color: "var(--danger, #b91c1c)" }}>{logoutAllModalError}</p>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, flexWrap: "wrap", marginTop: 20 }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={maintenanceSaving}
+                onClick={() => setLogoutAllConfirm(false)}
+              >
+                Avbryt
+              </button>
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={maintenanceSaving}
+                onClick={logoutAllUsers}
+              >
+                {maintenanceSaving ? "Arbetar..." : "Logga ut alla"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {maintenanceConfirm !== null && (
         <div
           role="presentation"
