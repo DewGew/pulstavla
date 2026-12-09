@@ -85,7 +85,7 @@ const T = {
     saveDraft: "💾 Spara utkast",
     saving: "Sparar…",
     openSaved: "📂 Öppna sparat protokoll",
-    savePdf: "👁 Förhandsgranska PDF",
+    savePdf: "💾 Spara PDF",
     filterPlaceholder: "🔍 Filtrera på ordernr, artikelnr, protokollnummer eller benämning…",
     sortBy: "Sortera på:",
     sortAsc: "↑ Stigande",
@@ -164,7 +164,7 @@ const T = {
     saveDraft: "💾 Save draft",
     saving: "Saving…",
     openSaved: "📂 Open saved report",
-    savePdf: "👁 Preview PDF",
+    savePdf: "💾 Save PDF",
     filterPlaceholder: "🔍 Filter by order no, article no, protocol number or description…",
     sortBy: "Sort by:",
     sortAsc: "↑ Ascending",
@@ -817,7 +817,7 @@ export default function Matprotokoll() {
     const blob = doc.output("blob");
     setPendingPdfBlob(blob);
     setPendingPdfUrl(URL.createObjectURL(blob));
-    setMsg({ type: "success", text: lang === "sv" ? "Granska PDF:en. Den sparas i kvalitetsregistret när du väljer Ladda ner och arkivera." : "Review the PDF. It is archived when you choose Download and archive." });
+    setMsg({ type: "success", text: lang === "sv" ? "Granska PDF:en. Den sparas i kvalitetsregistret när du väljer Spara och Ladda ner." : "Review the PDF. It is archived when you choose Save and Download." });
   };
 
   const downloadArchivedPdf = async (doc) => {
@@ -1016,7 +1016,7 @@ export default function Matprotokoll() {
 		{lang === "sv" ? (
 		  <p>
 			Här kan du skapa mätprotokoll. Börja med att välja <strong>Ordernummer</strong> — antingen genom att välja ett förslag ur listan (hämtas från tillverkningsordrarna) eller skriva in det manuellt.<br></br>När ett ordernummer är valt filtreras <strong>Artikelnummer</strong>-fältets förslag till artiklarna på just den ordern; väljer du en artikel fylls Benämning och Kund i automatiskt om de är tomma.<br></br>
-			När alla värden är ifyllda, klicka på <strong>Förhandsgranska PDF</strong> sedan <strong>Ladda ner och arkivera</strong>. Klicka på Spara utkast för att spara pågående mätning till senare.<br></br>
+			När alla värden är ifyllda, klicka på <strong>Spara PDF</strong> sedan <strong>Spara och Ladda ner</strong>. Klicka på Spara utkast för att spara pågående mätning till senare.<br></br>
 			Välj var PDF-filen ska sparas, t.ex. <i>V:\Mätprotokoll\K12324</i> och kontrollera dokumentet innan det arkiveras.<br></br>
 			Ska fler än 5 detaljer dokumenteras. Skapa nytt mätprotokoll då får man nytt protokollnummer.<br></br>
 			<i>I listan för registrerade mätverktyg, kan du endast välja dina personligt reserverade eller lånade mätverkyg. För att låna mätverktyg gå till <a href="/låna">Mätverktyg</a>.</i> 
@@ -1024,7 +1024,7 @@ export default function Matprotokoll() {
 		) : (
 		  <p>
 			Here you can create a measurement report. Start by selecting an <strong>Order number</strong> — either by choosing a suggestion from the list (pulled from the production orders) or by typing it manually.<br></br>Once an order number is selected, the <strong>Article number</strong> field's suggestions are filtered to the articles on that order; selecting an article automatically fills in Description and Customer if they are empty.<br></br>
-			When all values are filled in, click <strong>Preview PDF</strong>, then <strong>Download and archive</strong>. Click Save draft to save the current measurement for later.<br></br>
+			When all values are filled in, click <strong>Save PDF</strong>, then <strong>Save and Download</strong>. Click Save draft to save the current measurement for later.<br></br>
 			Choose where the PDF file should be saved, e.g. <i>V:\Mätprotokoll\K12324</i> and check the document before archiving.<br></br>
 			If more than 5 details are to be documented, create a new measurement report to get a new protocol number.<br></br>
 			<i>In the list of registered measuring tools, you can only select measuring tools that are personally reserved for you or that you have borrowed. To borrow measuring tools, go to Measuring Tools.</i>
@@ -1571,7 +1571,7 @@ export default function Matprotokoll() {
                   <span className="mätprotokoll-spinner" aria-hidden="true" />
                   {lang === "sv" ? "Arkiverar…" : "Archiving…"}
                 </span>
-              ) : (lang === "sv" ? "Ladda ner och arkivera" : "Download and archive")}
+              ) : (lang === "sv" ? "Spara och Ladda ner" : "Save and Download")}
             </button>
           </div>
         </div>
