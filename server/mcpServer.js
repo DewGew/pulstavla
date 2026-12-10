@@ -557,6 +557,200 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
         },
       );
 
+
+      const canWrite = scopes.includes("pulstavla:write");
+      const canEdit = ["user", "admin", "suAdmin"].includes(user.role);
+      const logMcpChange = (action, area, entityType, entityId, entityLabel, details = []) => new Promise((resolve) => {
+        if (!auditLogDB) return resolve();
+        auditLogDB.insert({
+          timestamp: Date.now(),
+          actor: user.name || user.username || "MCP",
+          actorId: user.id,
+          actorRole: user.role,
+          action,
+          area,
+          entityType,
+          entityId: entityId || null,
+          entityLabel: entityLabel || "",
+          details,
+          changedFields: [],
+          endpoint: "/mcp",
+          method: "POST",
+          statusCode: 200,
+        }, () => resolve());
+      });
+      const writeDenied = () => ({
+        content: [{ type: "text", text: "Åtkomst nekad: anslutningen saknar pulstavla:write eller användarkontot saknar redigeringsbehörighet." }],
+        isError: true,
+      });
+
+      server.registerTool(
+        "save_measuring_protocol",
+        {
+          description: "Skapa eller uppdatera ett mätprotokoll. Kräver pulstavla:write och redigeringsbehörighet. Ange matprotokollId, hela form-objektet och measurements som en array. Hämta befintligt protokoll först. Endast egna protokoll får ändras av vanliga användare; administratörer får ändra alla. Arkivstatus och kvalitetsregistermetadata kan inte ändras via MCP.",
+          inputSchema: z.object({
+            matprotokollId: z.string().trim().min(1).max(200),
+            form: z.record(z.string(), z.unknown()),
+            measurements: z.array(z.unknown()).max(2000),
+          }),
+        },
+        async ({ matprotokollId, form, measurements }) => {
+          if (!canWrite || !canEdit) return writeDenied();
+          if (!String(form.ordernr || form.orderNumber || "").trim() ||
+              !String(form.artikelnummer || form.articleNumber || "").trim()) {
+            return { content: [{ type: "text", text: "Ordernummer och artikelnummer måste anges i formuläret." }], isError: true };
+          }
+          const existing = await findOne(matprotokollDB, { matprotokollId });
+          if (existing && !isProtocolVisibleTo(existing, user)) {
+            return { content: [{ type: "text", text: "Mätprotokollet saknas eller användaren saknar behörighet." }], isError: true };
+          }
+          const now = Date.now();
+          const actor = user.name || user.username || "";
+          const doc = {
+            matprotokollId,
+            form,
+            measurements,
+            updatedBy: actor,
+            updatedById: user.id,
+            createdById: existing?.createdById || user.id,
+            updatedAt: now,
+            createdAt: existing?.createdAt || now,
+            pdfSaved: Boolean(existing?.pdfSaved),
+            ...(existing?.qualityRecordId ? { qualityRecordId: existing.qualityRecordId } : {}),
+            ...(existing?.qualityRecordCreatedAt ? { qualityRecordCreatedAt: existing.qualityRecordCreatedAt } : {}),
+          };
+          await new Promise((resolve, reject) => matprotokollDB.update(
+            { matprotokollId }, { $set: doc }, { upsert: true },
+            (err) => err ? reject(err) : resolve()
+          ));
+          await logMcpChange(existing ? "Uppdaterade mätprotokoll via MCP" : "Skapade mätprotokoll via MCP",
+            "matprotokoll", "Mätprotokoll", matprotokollId, matprotokollId,
+            [`Ordernummer: ${form.ordernr || form.orderNumber || ""}`, `Antal mätvärden: ${measurements.length}`]);
+          return textResult({ success: true, matprotokollId, created: !existing, updatedAt: now });
+        },
+      );
+
+      server.registerTool(
+        "save_checklist_record",
+        {
+          description: "Skapa eller uppdatera en sparad checklista för en maskin och vecka, inklusive utförda uppgifter och kommentar. Kräver pulstavla:write och redigeringsbehörighet. Ändrar endast den sparade checklistposten, aldrig mallar eller maskinlistan.",
+          inputSchema: z.object({
+            machine: z.string().trim().min(1).max(200),
+            week: z.string().trim().min(1).max(40),
+            items: z.record(z.string(), z.unknown()).optional(),
+            comment: z.string().max(5000).optional(),
+            machineNumber: z.string().max(100).optional(),
+          }).refine((data) => data.items !== undefined || data.comment !== undefined, {
+            message: "Ange items och/eller comment att spara.",
+          }),
+        },
+        async ({ machine, week, items, comment, machineNumber }) => {
+          if (!canWrite || !canEdit) return writeDenied();
+          const existing = await findOne(checklistDB, { machine, week });
+          const record = {
+            machine,
+            machineNumber: machineNumber ?? existing?.machineNumber ?? "",
+            week,
+            items: items ?? existing?.items ?? {},
+            comment: comment ?? existing?.comment ?? "",
+            updatedBy: user.name || user.username || "",
+            updatedAt: Date.now(),
+          };
+          await new Promise((resolve, reject) => checklistDB.update(
+            { machine, week }, { $set: record }, { upsert: true },
+            (err) => err ? reject(err) : resolve()
+          ));
+          io?.emit("checklistUpdated", record);
+          await logMcpChange(existing ? "Uppdaterade checklista via MCP" : "Skapade checklista via MCP",
+            "checklist", "Checklista", null, machine,
+            [`Vecka: ${week}`, `Maskin: ${machine}`]);
+          return textResult({ success: true, checklist: record, created: !existing });
+        },
+      );
+
+      server.registerTool(
+        "checkout_measuring_tool",
+        {
+          description: "Låna ett tillgängligt mätverktyg. Kräver pulstavla:write och redigeringsbehörighet. Vanliga användare lånar till sig själva; administratörer kan ange borrowerId. Verktyg med spärrad/förfallen kontroll eller reservation för annan användare kan inte lånas.",
+          inputSchema: z.object({
+            toolId: z.string().trim().min(1).max(200),
+            borrowerId: z.string().trim().min(1).max(200).optional(),
+            dueDate: z.string().trim().max(40).optional(),
+            note: z.string().trim().max(1000).optional(),
+          }),
+        },
+        async ({ toolId, borrowerId, dueDate, note }) => {
+          if (!canWrite || !canEdit) return writeDenied();
+          const isAdmin = ["admin", "suAdmin"].includes(user.role);
+          if (borrowerId && !isAdmin) return { content: [{ type: "text", text: "Endast administratörer får låna ut till en annan användare." }], isError: true };
+          const borrower = await findOne(usersDB, { _id: isAdmin && borrowerId ? borrowerId : user.id });
+          if (!borrower || borrower.role === "view") return { content: [{ type: "text", text: "Låntagaren hittades inte eller saknar lånebehörighet." }], isError: true };
+          const tool = await findOne(measuringToolsDB, { _id: toolId });
+          if (!tool) return { content: [{ type: "text", text: "Mätverktyget hittades inte." }], isError: true };
+          const overdue = Boolean(isMeasuringToolControlOverdue?.(tool));
+          if (tool.controlBlocked || overdue) return { content: [{ type: "text", text: overdue ? "Verktyget är spärrat eftersom kontrollen har förfallit." : "Verktyget är spärrat efter underkänd kontroll." }], isError: true };
+          if (tool.status !== "Disponibel" || tool.activeLoan) return { content: [{ type: "text", text: "Verktyget är inte tillgängligt." }], isError: true };
+          if (tool.reservation && tool.reservation.userId !== borrower._id) return { content: [{ type: "text", text: `Verktyget är reserverat för ${tool.reservation.userName}.` }], isError: true };
+          const now = Date.now();
+          const loan = {
+            borrowerId: borrower._id,
+            borrowerName: borrower.name || borrower.username,
+            borrowerUsername: borrower.username,
+            checkedOutAt: now,
+            dueDate: dueDate || "",
+            checkedOutBy: user.id,
+            checkedOutByName: user.name || user.username,
+            note: note || "",
+          };
+          const count = await new Promise((resolve, reject) => measuringToolsDB.update({
+            _id: tool._id, status: "Disponibel", activeLoan: null, controlBlocked: { $ne: true },
+          }, {
+            $set: { status: "Utlånad", activeLoan: loan, updatedAt: now },
+            $push: { loanHistory: { ...loan, action: "checkout" } },
+          }, {}, (err, updated) => err ? reject(err) : resolve(updated)));
+          if (!count) return { content: [{ type: "text", text: "Verktyget hann ändras eller lånas ut av någon annan." }], isError: true };
+          io?.emit("measuringToolsUpdated");
+          await logMcpChange("Lånade mätverktyg via MCP", "measuring-tools", "Mätverktyg", tool._id, tool.toolNumber || tool.description, [`Låntagare: ${loan.borrowerName}`]);
+          return textResult({ success: true, toolId, toolNumber: tool.toolNumber, loan });
+        },
+      );
+
+      server.registerTool(
+        "return_measuring_tool",
+        {
+          description: "Registrera återlämning av ett mätverktyg. Kräver pulstavla:write och redigeringsbehörighet. Endast låntagaren eller administratör får återlämna verktyget.",
+          inputSchema: z.object({
+            toolId: z.string().trim().min(1).max(200),
+            note: z.string().trim().max(1000).optional(),
+          }),
+        },
+        async ({ toolId, note }) => {
+          if (!canWrite || !canEdit) return writeDenied();
+          const tool = await findOne(measuringToolsDB, { _id: toolId });
+          if (!tool?.activeLoan) return { content: [{ type: "text", text: "Ingen aktiv utlåning hittades." }], isError: true };
+          const isAdmin = ["admin", "suAdmin"].includes(user.role);
+          if (!isAdmin && tool.activeLoan.borrowerId !== user.id) {
+            return { content: [{ type: "text", text: "Endast låntagaren eller administratör kan registrera återlämning." }], isError: true };
+          }
+          const now = Date.now();
+          const returnEntry = {
+            ...tool.activeLoan, action: "return", returnedAt: now,
+            returnedBy: user.id, returnedByName: user.name || user.username,
+            returnNote: note || "",
+          };
+          const count = await new Promise((resolve, reject) => measuringToolsDB.update({
+            _id: tool._id, "activeLoan.borrowerId": tool.activeLoan.borrowerId,
+          }, {
+            $set: { status: "Disponibel", activeLoan: null, updatedAt: now },
+            $push: { loanHistory: returnEntry },
+          }, {}, (err, updated) => err ? reject(err) : resolve(updated)));
+          if (!count) return { content: [{ type: "text", text: "Utlåningen har redan ändrats." }], isError: true };
+          io?.emit("measuringToolsUpdated");
+          await logMcpChange("Återlämnade mätverktyg via MCP", "measuring-tools", "Mätverktyg", tool._id, tool.toolNumber || tool.description, [`Återlämnare: ${tool.activeLoan.borrowerName || tool.activeLoan.borrowerUsername}`]);
+          return textResult({ success: true, toolId, toolNumber: tool.toolNumber, returnedAt: now });
+        },
+      );
+
       const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);
