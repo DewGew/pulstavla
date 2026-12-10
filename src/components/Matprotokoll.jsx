@@ -562,9 +562,11 @@ export default function Matprotokoll() {
         const updated = { ...row, [field]: value };
 
         if (field === "dimensionskrav") {
-          // Gängbeteckningar som M5, M10 och M10x1,5 använder tolkbedömning.
-          const isMetricThread = /^M\s*\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?)?(?:\s*[- ]\s*[0-9A-Za-z]+)?$/i.test(String(value ?? "").trim());
-          if (isMetricThread) {
+          // M-gängor och G-rörgängor (t.ex. M10x1,5, G1/2 och G1 1/2) använder tolkbedömning.
+          const designation = String(value ?? "").trim();
+          const isMetricThread = /^M\s*\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?)?(?:\s*[- ]\s*[0-9A-Za-z]+)?$/i.test(designation);
+          const isPipeThread = /^G\s*(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+)(?:\s*[- ]\s*[A-Za-z0-9]+)?$/i.test(designation);
+          if (isMetricThread || isPipeThread) {
             updated.plustolerans = "tolk";
           } else if (String(row.plustolerans ?? "").trim().toLowerCase() === "tolk") {
             updated.plustolerans = "";
