@@ -45,7 +45,7 @@ const protocolSummary = (doc) => ({
   pdfSaved: Boolean(doc.pdfSaved),
 });
 
-export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, presenceDB, usersDB, ordersDB, productionOrdersDB, greenCrossDB, isMeasuringToolControlOverdue, io }) {
+export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, presenceDB, usersDB, ordersDB, productionOrdersDB, greenCrossDB, auditLogDB, isMeasuringToolControlOverdue, io }) {
   if (!oauth?.verifyAccessToken || !oauth?.issuer) {
     throw new Error("MCP-servern kräver en giltig OAuth-konfiguration.");
   }
