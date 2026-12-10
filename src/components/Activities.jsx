@@ -153,6 +153,7 @@ export default function Activities() {
   const startEdit = (task) => {
     if (!canEdit) return;
     setEditTask({ ...task });
+    setAttachmentFiles([]);
     setShowModal(true);
   };
 
@@ -236,7 +237,7 @@ export default function Activities() {
   /* ---------------- UPDATE TASK ---------------- */
   const updateTask = async (id, changes) => {
     try {
-      await apiFetch(`/activities/${id}`, {
+      const response = await apiFetch(`/activities/${id}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -244,9 +245,15 @@ export default function Activities() {
         },
         body: JSON.stringify(changes),
       });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "Kunde inte uppdatera uppgiften.");
+      }
       loadTasks();
-    } catch {
-      setError("Kunde inte uppdatera uppgiften");
+      return true;
+    } catch (updateError) {
+      setError(updateError.message || "Kunde inte uppdatera uppgiften");
+      return false;
     }
   };
 
@@ -592,10 +599,11 @@ export default function Activities() {
                     try {
                       if (editTask) {
                         const newAttachments = await uploadActivityAttachments(attachmentFiles);
-                        await updateTask(editTask._id, {
+                        const updated = await updateTask(editTask._id, {
                           ...editTask,
                           attachments: [...(editTask.attachments || []), ...newAttachments],
                         });
+                        if (!updated) return;
                       } else {
                         await addTask();
                       }
