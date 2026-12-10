@@ -840,10 +840,15 @@ export default function Activities() {
                       <p>{comment.text}</p>
                     </div>
                   ))}
-                  <div className="activity-comment-form">
-                    <textarea rows={2} maxLength={3000} placeholder="Skriv en kommentar…" value={commentDrafts[task._id] || ""} onChange={(e) => setCommentDrafts((previous) => ({ ...previous, [task._id]: e.target.value }))} />
-                    <button type="button" className="btn-secondary" disabled={!String(commentDrafts[task._id] || "").trim()} onClick={() => submitComment(task._id)}>Kommentera</button>
-                  </div>
+                  {!task.sticky && (
+                    <div className="activity-comment-form">
+                      <textarea rows={2} maxLength={3000} placeholder="Skriv en kommentar…" value={commentDrafts[task._id] || ""} onChange={(e) => setCommentDrafts((previous) => ({ ...previous, [task._id]: e.target.value }))} />
+                      <button type="button" className="btn-secondary" disabled={!String(commentDrafts[task._id] || "").trim()} onClick={() => submitComment(task._id)}>Kommentera</button>
+                    </div>
+                  )}
+                  {task.sticky && (
+                    <small className="activity-comments-disabled">Kommentarer är avstängda för fastnålad aktivitet.</small>
+                  )}
                 </div>
               </div>
 
