@@ -1410,8 +1410,7 @@ export default function Matprotokoll() {
         <button
           className="btn-primary"
           onClick={generatePdfPreview}
-          disabled={!allMeasurementsHaveInstrument || protocolNumberLoading}
-          title={!allMeasurementsHaveInstrument ? t.fillInstrument : ""}
+          disabled={protocolNumberLoading}
         >
           {t.savePdf}
         </button>
