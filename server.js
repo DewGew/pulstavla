@@ -2817,14 +2817,28 @@ app.put("/activities/:id", requireAuth, requireEditor, (req, res) => {
 			});
 		}
 
+    const changes = { ...req.body };
+    delete changes._id;
+    delete changes.comments;
+    const oldAttachmentNames = new Set((task.attachments || []).map((item) => item.filename).filter(Boolean));
+    const newAttachmentNames = new Set((Array.isArray(changes.attachments) ? changes.attachments : task.attachments || []).map((item) => item.filename).filter(Boolean));
+    const removedAttachmentNames = [...oldAttachmentNames].filter((name) => !newAttachmentNames.has(name));
+
 		activitiesDB.update(
 			{ _id: id },
-			{ $set: req.body },
+			{ $set: changes },
 			{},
 			(err) => {
 				if (err)
 					return res.status(500).json({ error: "Kunde inte uppdatera" });
 
+        removedAttachmentNames.forEach((name) => {
+          const safeName = path.basename(name);
+          if (safeName === name) fs.unlink(path.join(uploadDir, safeName), (unlinkErr) => {
+            if (unlinkErr && unlinkErr.code !== "ENOENT") console.error("Kunde inte ta bort aktivitetsbilaga:", unlinkErr);
+          });
+        });
+        req.auditEvent = { entityLabel: task.title, action: "Uppdaterade aktivitet" };
 				io.emit("activitiesUpdated");
 				res.json({ success: true });
 			}
