@@ -112,6 +112,7 @@ const T = {
     fillArtikelnummer: "Fyll i Artikelnummer först",
     fillOrdernr: "Fyll i Ordernummer först",
     fillInstrument: "Välj ett mätinstrument för varje mätpunkt innan du sparar som PDF.",
+    unevaluatedMeasurement: "Alla mätpunkter måste ha en bedömning. Kontrollera att ingen visar ”Ej bedömd” innan du sparar PDF.",
     draftSaved: "✔️ Mätprotokoll utkast sparat.",
     saveError: "❌ Kunde inte spara mätprotokollet.",
     listError: "❌ Kunde inte hämta sparade mätprotokoll.",
@@ -191,6 +192,7 @@ const T = {
     fillArtikelnummer: "Please fill in Article number first",
     fillOrdernr: "Please fill in Order number first",
     fillInstrument: "Select a measuring instrument for every measurement point before saving as PDF.",
+    unevaluatedMeasurement: "Every measurement point must have an assessment. Make sure none shows “Not assessed” before saving the PDF.",
     draftSaved: "✔️ Measurement report draft saved.",
     saveError: "❌ Could not save the measurement report.",
     listError: "❌ Could not fetch saved measurement reports.",
@@ -459,6 +461,12 @@ export default function Matprotokoll() {
     measurements.every((row) =>
       String(row.matinstrumentId || row.matinstrument || "").trim()
     );
+  const getUnevaluatedMeasurementIndex = () => measurements.findIndex((row) => {
+    const resultFields = ["resultat_1", "resultat_2", "resultat_3", "resultat_4", "resultat_5"];
+    const enteredFields = resultFields.filter((field) => String(row[field] ?? "").trim());
+    // En mätpunkt utan några mätvärden visas också som "Ej bedömd" i PDF:en.
+    return enteredFields.length === 0 || enteredFields.some((field) => !getMeasurementStatus(row, field));
+  });
   const [activeRecordId, setActiveRecordId] = useState(null);
   const [measuringTools, setMeasuringTools] = useState([]);
 
@@ -665,6 +673,15 @@ export default function Matprotokoll() {
   };
 
   const generatePdfPreview = async () => {
+    const unevaluatedIndex = getUnevaluatedMeasurementIndex();
+    if (unevaluatedIndex !== -1) {
+      const point = measurements[unevaluatedIndex]?.mätpunkt || unevaluatedIndex + 1;
+      setMsg({
+        type: "error",
+        text: `${t.unevaluatedMeasurement} (${lang === "sv" ? "Mätpunkt" : "Measurement point"} ${point})`,
+      });
+      return;
+    }
     if (!validateRequired()) return;
 
     const missingInstrumentIndex = measurements.findIndex(
