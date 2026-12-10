@@ -2658,6 +2658,112 @@ app.post("/greenCross", requireAuth, requireEditor, (req, res) => {
 
 /* ---------------- ACTIVITIES ENDPOINTS ---------------- */
 
+// Kommentarer på aktiviteter. Alla inloggade användare får kommentera.
+app.post("/activities/:id/comments", requireAuth, (req, res) => {
+  const text = String(req.body?.text || "").trim();
+  if (!text) return res.status(400).json({ error: "Kommentaren får inte vara tom." });
+  if (text.length > 3000) return res.status(400).json({ error: "Kommentaren får vara högst 3000 tecken." });
+
+  activitiesDB.findOne({ _id: req.params.id }, (findErr, activity) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa aktiviteten." });
+    if (!activity) return res.status(404).json({ error: "Aktiviteten hittades inte." });
+    if (activity.sticky) return res.status(403).json({ error: "Kommentarer är avstängda för fastnålad aktivitet." });
+
+    const comment = {
+      id: randomUUID(),
+      text,
+      author: req.user.name || req.user.username || "Användare",
+      authorId: req.user.id,
+      createdAt: Date.now(),
+    };
+    activitiesDB.update({ _id: activity._id }, { $push: { comments: comment } }, {}, (updateErr) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte spara kommentaren." });
+      req.auditEvent = { entityLabel: activity.title, action: "Kommenterade aktivitet" };
+      io.emit("activitiesUpdated");
+      res.status(201).json({ success: true, comment });
+    });
+  });
+});
+
+// Ladda upp flera bilagor till en aktivitet (max 10 filer, 10 MB per fil).
+const activityAttachmentTypes = {
+  ...documentFileTypes,
+  webp: true,
+  gif: true,
+  csv: true,
+};
+const activityAttachmentUpload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024, files: 10 },
+}).array("files", 10);
+
+app.post("/activities/attachments/upload", requireAuth, requireEditor, (req, res) => {
+  activityAttachmentUpload(req, res, (uploadErr) => {
+    if (uploadErr) {
+      const status = uploadErr.code === "LIMIT_FILE_SIZE" || uploadErr.code === "LIMIT_FILE_COUNT" ? 413 : 400;
+      return res.status(status).json({
+        error: uploadErr.code === "LIMIT_FILE_SIZE"
+          ? "Varje bilaga får vara högst 10 MB."
+          : uploadErr.code === "LIMIT_FILE_COUNT"
+            ? "Du kan ladda upp högst 10 bilagor åt gången."
+            : uploadErr.message,
+      });
+    }
+    const files = req.files || [];
+    if (!files.length) return res.status(400).json({ error: "Välj minst en bilaga." });
+
+    const signatures = {
+      png: (h) => h.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])),
+      jpg: (h) => h[0] === 0xff && h[1] === 0xd8 && h[2] === 0xff,
+      jpeg: (h) => h[0] === 0xff && h[1] === 0xd8 && h[2] === 0xff,
+      webp: (h) => h.toString("ascii", 0, 4) === "RIFF" && h.toString("ascii", 8, 12) === "WEBP",
+      gif: (h) => h.toString("ascii", 0, 3) === "GIF",
+      pdf: (h) => h.toString("ascii", 0, 5) === "%PDF-",
+      docx: (h) => h[0] === 0x50 && h[1] === 0x4b,
+      xlsx: (h) => h[0] === 0x50 && h[1] === 0x4b,
+      doc: (h) => h.subarray(0, 8).equals(Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1])),
+      xls: (h) => h.subarray(0, 8).equals(Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1])),
+      csv: (h) => !h.includes(0),
+    };
+
+    const metadata = [];
+    let invalid = false;
+    for (const file of files) {
+      const ext = path.extname(file.originalname || file.filename).slice(1).toLowerCase();
+      const header = Buffer.alloc(16);
+      let fd;
+      try {
+        fd = fs.openSync(file.path, "r");
+        fs.readSync(fd, header, 0, header.length, 0);
+      } catch {
+        invalid = true;
+        break;
+      } finally {
+        if (fd !== undefined) fs.closeSync(fd);
+      }
+      if (!activityAttachmentTypes[ext] || !signatures[ext]?.(header)) {
+        invalid = true;
+        break;
+      }
+      const originalName = Buffer.from(file.originalname || file.filename, "latin1").toString("utf8");
+      metadata.push({
+        id: randomUUID(),
+        name: path.basename(originalName),
+        filename: file.filename,
+        url: `/uploads/${encodeURIComponent(file.filename)}`,
+        mimeType: file.mimetype || "application/octet-stream",
+        size: file.size,
+      });
+    }
+
+    if (invalid) {
+      files.forEach((file) => fs.unlink(file.path, () => {}));
+      return res.status(415).json({ error: "En eller flera bilagor har en filtyp eller ett filinnehåll som inte tillåts." });
+    }
+    res.status(201).json({ attachments: metadata });
+  });
+});
+
 // Hämta alla aktiviteter
 app.get("/activities", requireAuth, (req, res) => {
   activitiesDB.find({})
@@ -2670,7 +2776,7 @@ app.get("/activities", requireAuth, (req, res) => {
 
 // Skapa aktivitet (nu med responsible)
 app.post("/activities", requireAuth, requireEditor, (req, res) => {
-	const { title, category, deadline, responsible, description, image, flag, crossId, sticky } = req.body;
+	const { title, category, deadline, responsible, description, image, attachments, flag, crossId, sticky } = req.body;
 
 	if (!title) return res.status(400).json({ error: "Titel krävs" });
 
@@ -2681,6 +2787,7 @@ app.post("/activities", requireAuth, requireEditor, (req, res) => {
 		responsible,
 		description: description || "",
 		image: image || null,
+    attachments: Array.isArray(attachments) ? attachments : [],
 		flag,
 		crossId,
 		 sticky: sticky || false,
@@ -2711,14 +2818,28 @@ app.put("/activities/:id", requireAuth, requireEditor, (req, res) => {
 			});
 		}
 
+    const changes = { ...req.body };
+    delete changes._id;
+    delete changes.comments;
+    const oldAttachmentNames = new Set((task.attachments || []).map((item) => item.filename).filter(Boolean));
+    const newAttachmentNames = new Set((Array.isArray(changes.attachments) ? changes.attachments : task.attachments || []).map((item) => item.filename).filter(Boolean));
+    const removedAttachmentNames = [...oldAttachmentNames].filter((name) => !newAttachmentNames.has(name));
+
 		activitiesDB.update(
 			{ _id: id },
-			{ $set: req.body },
+			{ $set: changes },
 			{},
 			(err) => {
 				if (err)
 					return res.status(500).json({ error: "Kunde inte uppdatera" });
 
+        removedAttachmentNames.forEach((name) => {
+          const safeName = path.basename(name);
+          if (safeName === name) fs.unlink(path.join(uploadDir, safeName), (unlinkErr) => {
+            if (unlinkErr && unlinkErr.code !== "ENOENT") console.error("Kunde inte ta bort aktivitetsbilaga:", unlinkErr);
+          });
+        });
+        req.auditEvent = { entityLabel: task.title, action: "Uppdaterade aktivitet" };
 				io.emit("activitiesUpdated");
 				res.json({ success: true });
 			}

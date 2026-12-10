@@ -112,6 +112,14 @@ const T = {
     fillArtikelnummer: "Fyll i Artikelnummer först",
     fillOrdernr: "Fyll i Ordernummer först",
     fillInstrument: "Välj ett mätinstrument för varje mätpunkt innan du sparar som PDF.",
+    unevaluatedMeasurement: "PDF kan inte sparas eftersom en mätpunkt saknar bedömning.",
+    measurementIssues: {
+      noValues: "Ange minst ett mätvärde.",
+      nominal: "Nominellt mått saknas eller är ogiltigt. Ange ett numeriskt mått, till exempel 25 eller Ø25.",
+      tolerance: "Toleransen saknas eller kan inte tolkas. Kontrollera formatet, till exempel ±0,05 eller +0,10/-0,05. För ISO 286 kan du ange H6–H9 eller h6–h9.",
+      measured: "Mätvärdet är inte ett giltigt numeriskt värde.",
+      gauge: "För tolk måste bedömningen vara OK eller Ej OK."
+    },
     draftSaved: "✔️ Mätprotokoll utkast sparat.",
     saveError: "❌ Kunde inte spara mätprotokollet.",
     listError: "❌ Kunde inte hämta sparade mätprotokoll.",
@@ -191,6 +199,14 @@ const T = {
     fillArtikelnummer: "Please fill in Article number first",
     fillOrdernr: "Please fill in Order number first",
     fillInstrument: "Select a measuring instrument for every measurement point before saving as PDF.",
+    unevaluatedMeasurement: "The PDF cannot be saved because a measurement point has no assessment.",
+    measurementIssues: {
+      noValues: "Enter at least one measurement value.",
+      nominal: "The nominal dimension is missing or invalid. Enter a numeric dimension, for example 25 or Ø25.",
+      tolerance: "The tolerance is missing or cannot be interpreted. Check the format, for example ±0.05 or +0.10/-0.05. For ISO 286, you can enter H6–H9 or h6–h9.",
+      measured: "The measured value is not a valid number.",
+      gauge: "For a gauge, the assessment must be OK or Not OK."
+    },
     draftSaved: "✔️ Measurement report draft saved.",
     saveError: "❌ Could not save the measurement report.",
     listError: "❌ Could not fetch saved measurement reports.",
@@ -459,6 +475,43 @@ export default function Matprotokoll() {
     measurements.every((row) =>
       String(row.matinstrumentId || row.matinstrument || "").trim()
     );
+  const getUnevaluatedMeasurementIssue = () => {
+    const resultFields = ["resultat_1", "resultat_2", "resultat_3", "resultat_4", "resultat_5"];
+
+    for (let index = 0; index < measurements.length; index += 1) {
+      const row = measurements[index];
+      const enteredFields = resultFields.filter((field) => String(row[field] ?? "").trim());
+
+      if (enteredFields.length === 0) {
+        return { index, detail: null, reason: "noValues" };
+      }
+
+      for (let i = 0; i < enteredFields.length; i += 1) {
+        const field = enteredFields[i];
+        if (getMeasurementStatus(row, field)) continue;
+
+        if (isGaugeTolerance(row.plustolerans)) {
+          return { index, detail: resultFields.indexOf(field) + 1, reason: "gauge" };
+        }
+
+        if (parseMeasurementNumber(row.dimensionskrav) === null) {
+          return { index, detail: resultFields.indexOf(field) + 1, reason: "nominal" };
+        }
+
+        if (!getRowTolerance(row)) {
+          return { index, detail: resultFields.indexOf(field) + 1, reason: "tolerance" };
+        }
+
+        if (parseMeasurementNumber(row[field]) === null) {
+          return { index, detail: resultFields.indexOf(field) + 1, reason: "measured" };
+        }
+
+        return { index, detail: resultFields.indexOf(field) + 1, reason: "tolerance" };
+      }
+    }
+
+    return null;
+  };
   const [activeRecordId, setActiveRecordId] = useState(null);
   const [measuringTools, setMeasuringTools] = useState([]);
 
@@ -504,7 +557,24 @@ export default function Matprotokoll() {
 
   const updateMeasurement = (index, field, value) => {
     setMeasurements((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, [field]: value } : row))
+      prev.map((row, i) => {
+        if (i !== index) return row;
+        const updated = { ...row, [field]: value };
+
+        if (field === "dimensionskrav") {
+          // M-gängor och G-rörgängor (t.ex. M10x1,5, G1/2 och G1 1/2) använder tolkbedömning.
+          const designation = String(value ?? "").trim();
+          const isMetricThread = /^M\s*\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?)?(?:\s*[- ]\s*[0-9A-Za-z]+)?$/i.test(designation);
+          const isPipeThread = /^G\s*(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+)(?:\s*[- ]\s*[A-Za-z0-9]+)?$/i.test(designation);
+          if (isMetricThread || isPipeThread) {
+            updated.plustolerans = "tolk";
+          } else if (String(row.plustolerans ?? "").trim().toLowerCase() === "tolk") {
+            updated.plustolerans = "";
+          }
+        }
+
+        return updated;
+      })
     );
   };
 
@@ -556,7 +626,13 @@ export default function Matprotokoll() {
     return true;
   };
 
-  const saveToDb = async ({ silent = false, pdfSaved = false, matprotokollId = null } = {}) => {
+  const saveToDb = async ({
+    silent = false,
+    pdfSaved,
+    matprotokollId = null,
+    formData = form,
+    measurementData = measurements,
+  } = {}) => {
     if (!validateRequired()) return false;
 
     const token = localStorage.getItem("token");
@@ -565,20 +641,32 @@ export default function Matprotokoll() {
 
     setIsSavingDb(true);
     try {
+      const payload = { form: formData, measurements: measurementData };
+      if (pdfSaved !== undefined) payload.pdfSaved = pdfSaved;
       const res = await apiFetch(`/matprotokoll/${encodeURIComponent(id)}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ form, measurements, pdfSaved }),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) throw new Error();
 
-      if (!silent) {
-        setMsg({ type: "success", text: t.draftSaved });
-      }
+      setSavedList((previous) => {
+        const updated = {
+          matprotokollId: id,
+          form: formData,
+          pdfSaved: !!pdfSaved,
+          updatedAt: Date.now(),
+          updatedBy: currentUser?.name || "",
+        };
+        return previous.some((item) => item.matprotokollId === id)
+          ? previous.map((item) => item.matprotokollId === id ? { ...item, ...updated, pdfSaved: item.pdfSaved || !!pdfSaved } : item)
+          : [updated, ...previous];
+      });
+      if (!silent) setMsg({ type: "success", text: t.draftSaved });
       return true;
     } catch {
       setMsg({ type: "error", text: t.saveError });
@@ -665,6 +753,18 @@ export default function Matprotokoll() {
   };
 
   const generatePdfPreview = async () => {
+    const unevaluatedIssue = getUnevaluatedMeasurementIssue();
+    if (unevaluatedIssue) {
+      const point = measurements[unevaluatedIssue.index]?.mätpunkt || unevaluatedIssue.index + 1;
+      const detail = unevaluatedIssue.detail
+        ? `, ${lang === "sv" ? "Detalj" : "Piece"} ${unevaluatedIssue.detail}`
+        : "";
+      setMsg({
+        type: "error",
+        text: `${t.unevaluatedMeasurement} (${lang === "sv" ? "Mätpunkt" : "Measurement point"} ${point}${detail}): ${t.measurementIssues[unevaluatedIssue.reason]}`,
+      });
+      return;
+    }
     if (!validateRequired()) return;
 
     const missingInstrumentIndex = measurements.findIndex(
@@ -702,6 +802,14 @@ export default function Matprotokoll() {
 
     const recordId = getRecordId();
     setActiveRecordId(recordId);
+    const draftSaved = await saveToDb({
+      silent: true,
+      matprotokollId: recordId,
+      formData: formForPdf,
+      measurementData: measurements,
+    });
+    if (!draftSaved) return;
+
     const doc = new jsPDF({
       orientation: "landscape",
       unit: "mm",
@@ -1393,8 +1501,7 @@ export default function Matprotokoll() {
         <button
           className="btn-primary"
           onClick={generatePdfPreview}
-          disabled={!allMeasurementsHaveInstrument || protocolNumberLoading}
-          title={!allMeasurementsHaveInstrument ? t.fillInstrument : ""}
+          disabled={protocolNumberLoading}
         >
           {t.savePdf}
         </button>
