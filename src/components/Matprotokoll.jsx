@@ -112,7 +112,14 @@ const T = {
     fillArtikelnummer: "Fyll i Artikelnummer först",
     fillOrdernr: "Fyll i Ordernummer först",
     fillInstrument: "Välj ett mätinstrument för varje mätpunkt innan du sparar som PDF.",
-    unevaluatedMeasurement: "Alla mätpunkter måste ha en bedömning. Kontrollera att ingen visar ”Ej bedömd” innan du sparar PDF.",
+    unevaluatedMeasurement: "PDF kan inte sparas eftersom en mätpunkt saknar bedömning.",
+    measurementIssues: {
+      noValues: "Ange minst ett mätvärde.",
+      nominal: "Nominellt mått saknas eller är ogiltigt. Ange ett numeriskt mått, till exempel 25 eller Ø25.",
+      tolerance: "Toleransen saknas eller kan inte tolkas. Kontrollera formatet, till exempel ±0,05 eller +0,10/-0,05. För ISO 286 kan du ange H6–H9 eller h6–h9.",
+      measured: "Mätvärdet är inte ett giltigt numeriskt värde.",
+      gauge: "För tolk måste bedömningen vara OK eller Ej OK."
+    },
     draftSaved: "✔️ Mätprotokoll utkast sparat.",
     saveError: "❌ Kunde inte spara mätprotokollet.",
     listError: "❌ Kunde inte hämta sparade mätprotokoll.",
@@ -192,7 +199,14 @@ const T = {
     fillArtikelnummer: "Please fill in Article number first",
     fillOrdernr: "Please fill in Order number first",
     fillInstrument: "Select a measuring instrument for every measurement point before saving as PDF.",
-    unevaluatedMeasurement: "Every measurement point must have an assessment. Make sure none shows “Not assessed” before saving the PDF.",
+    unevaluatedMeasurement: "The PDF cannot be saved because a measurement point has no assessment.",
+    measurementIssues: {
+      noValues: "Enter at least one measurement value.",
+      nominal: "The nominal dimension is missing or invalid. Enter a numeric dimension, for example 25 or Ø25.",
+      tolerance: "The tolerance is missing or cannot be interpreted. Check the format, for example ±0.05 or +0.10/-0.05. For ISO 286, you can enter H6–H9 or h6–h9.",
+      measured: "The measured value is not a valid number.",
+      gauge: "For a gauge, the assessment must be OK or Not OK."
+    },
     draftSaved: "✔️ Measurement report draft saved.",
     saveError: "❌ Could not save the measurement report.",
     listError: "❌ Could not fetch saved measurement reports.",
@@ -461,12 +475,43 @@ export default function Matprotokoll() {
     measurements.every((row) =>
       String(row.matinstrumentId || row.matinstrument || "").trim()
     );
-  const getUnevaluatedMeasurementIndex = () => measurements.findIndex((row) => {
+  const getUnevaluatedMeasurementIssue = () => {
     const resultFields = ["resultat_1", "resultat_2", "resultat_3", "resultat_4", "resultat_5"];
-    const enteredFields = resultFields.filter((field) => String(row[field] ?? "").trim());
-    // En mätpunkt utan några mätvärden visas också som "Ej bedömd" i PDF:en.
-    return enteredFields.length === 0 || enteredFields.some((field) => !getMeasurementStatus(row, field));
-  });
+
+    for (let index = 0; index < measurements.length; index += 1) {
+      const row = measurements[index];
+      const enteredFields = resultFields.filter((field) => String(row[field] ?? "").trim());
+
+      if (enteredFields.length === 0) {
+        return { index, detail: null, reason: "noValues" };
+      }
+
+      for (let i = 0; i < enteredFields.length; i += 1) {
+        const field = enteredFields[i];
+        if (getMeasurementStatus(row, field)) continue;
+
+        if (isGaugeTolerance(row.plustolerans)) {
+          return { index, detail: resultFields.indexOf(field) + 1, reason: "gauge" };
+        }
+
+        if (parseMeasurementNumber(row.dimensionskrav) === null) {
+          return { index, detail: resultFields.indexOf(field) + 1, reason: "nominal" };
+        }
+
+        if (!getRowTolerance(row)) {
+          return { index, detail: resultFields.indexOf(field) + 1, reason: "tolerance" };
+        }
+
+        if (parseMeasurementNumber(row[field]) === null) {
+          return { index, detail: resultFields.indexOf(field) + 1, reason: "measured" };
+        }
+
+        return { index, detail: resultFields.indexOf(field) + 1, reason: "tolerance" };
+      }
+    }
+
+    return null;
+  };
   const [activeRecordId, setActiveRecordId] = useState(null);
   const [measuringTools, setMeasuringTools] = useState([]);
 
@@ -673,12 +718,15 @@ export default function Matprotokoll() {
   };
 
   const generatePdfPreview = async () => {
-    const unevaluatedIndex = getUnevaluatedMeasurementIndex();
-    if (unevaluatedIndex !== -1) {
-      const point = measurements[unevaluatedIndex]?.mätpunkt || unevaluatedIndex + 1;
+    const unevaluatedIssue = getUnevaluatedMeasurementIssue();
+    if (unevaluatedIssue) {
+      const point = measurements[unevaluatedIssue.index]?.mätpunkt || unevaluatedIssue.index + 1;
+      const detail = unevaluatedIssue.detail
+        ? `, ${lang === "sv" ? "Detalj" : "Piece"} ${unevaluatedIssue.detail}`
+        : "";
       setMsg({
         type: "error",
-        text: `${t.unevaluatedMeasurement} (${lang === "sv" ? "Mätpunkt" : "Measurement point"} ${point})`,
+        text: `${t.unevaluatedMeasurement} (${lang === "sv" ? "Mätpunkt" : "Measurement point"} ${point}${detail}): ${t.measurementIssues[unevaluatedIssue.reason]}`,
       });
       return;
     }
