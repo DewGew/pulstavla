@@ -599,8 +599,11 @@ export default function Activities() {
                     try {
                       if (editTask) {
                         const newAttachments = await uploadActivityAttachments(attachmentFiles);
+                        const editableTask = { ...editTask };
+                        delete editableTask._id;
+                        delete editableTask.comments;
                         const updated = await updateTask(editTask._id, {
-                          ...editTask,
+                          ...editableTask,
                           attachments: [...(editTask.attachments || []), ...newAttachments],
                         });
                         if (!updated) return;
