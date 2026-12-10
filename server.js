@@ -2667,6 +2667,7 @@ app.post("/activities/:id/comments", requireAuth, (req, res) => {
   activitiesDB.findOne({ _id: req.params.id }, (findErr, activity) => {
     if (findErr) return res.status(500).json({ error: "Kunde inte läsa aktiviteten." });
     if (!activity) return res.status(404).json({ error: "Aktiviteten hittades inte." });
+    if (activity.sticky) return res.status(403).json({ error: "Kommentarer är avstängda för fastnålad aktivitet." });
 
     const comment = {
       id: randomUUID(),
