@@ -2775,7 +2775,7 @@ app.get("/activities", requireAuth, (req, res) => {
 
 // Skapa aktivitet (nu med responsible)
 app.post("/activities", requireAuth, requireEditor, (req, res) => {
-	const { title, category, deadline, responsible, description, image, flag, crossId, sticky } = req.body;
+	const { title, category, deadline, responsible, description, image, attachments, flag, crossId, sticky } = req.body;
 
 	if (!title) return res.status(400).json({ error: "Titel krävs" });
 
@@ -2786,6 +2786,7 @@ app.post("/activities", requireAuth, requireEditor, (req, res) => {
 		responsible,
 		description: description || "",
 		image: image || null,
+    attachments: Array.isArray(attachments) ? attachments : [],
 		flag,
 		crossId,
 		 sticky: sticky || false,
