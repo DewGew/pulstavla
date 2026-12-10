@@ -596,10 +596,6 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
         },
         async ({ matprotokollId, form, measurements }) => {
           if (!canWrite || !canEdit) return writeDenied();
-          if (!String(form.ordernr || form.orderNumber || "").trim() ||
-              !String(form.artikelnummer || form.articleNumber || "").trim()) {
-            return { content: [{ type: "text", text: "Ordernummer och artikelnummer måste anges i formuläret." }], isError: true };
-          }
           const existing = await findOne(matprotokollDB, { matprotokollId });
           if (existing && !isProtocolVisibleTo(existing, user)) {
             return { content: [{ type: "text", text: "Mätprotokollet saknas eller användaren saknar behörighet." }], isError: true };
