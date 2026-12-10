@@ -11,7 +11,7 @@ import "./Matprotokoll.css";
 // är alltid svenska — engelsk text visas bara i UI:t via MATINSTRUMENT_LABELS_EN)
 const MATINSTRUMENT_OPTIONS = [
   "Pinntolk",
-  "Tolk",
+  "Specialtolk",
   "CMM/3D-Taster",
   "Bladmått",
   "Passbit",
@@ -20,7 +20,7 @@ const MATINSTRUMENT_OPTIONS = [
 
 const MATINSTRUMENT_LABELS_EN = {
   "Pinntolk": "Pin gauge",
-  "Tolk": "Gauge",
+  "Specialtolk": "Special gauge",
   "CMM/3D-Taster": "CMM/3D probe",
   "Bladmått": "Feeler gauge",
   "Passbit": "Gauge block",
