@@ -25,7 +25,8 @@ export default function Activities() {
   const [responsibleFilter, setResponsibleFilter] = useState("Alla");
   const [showModal, setShowModal] = useState(false);
   const [hideDone, setHideDone] = useState(true);
-  const [imageFile, setImageFile] = useState(null);
+  const [attachmentFiles, setAttachmentFiles] = useState([]);
+  const [commentDrafts, setCommentDrafts] = useState({});
   const [imageModal, setImageModal] = useState(null);
   const [imageUrls, setImageUrls] = useState({});
 
@@ -155,36 +156,67 @@ export default function Activities() {
     setShowModal(true);
   };
 
+  const uploadActivityAttachments = async (files) => {
+    if (!files?.length) return [];
+    const formData = new FormData();
+    files.forEach((file) => formData.append("files", file));
+    const response = await apiFetch("/activities/attachments/upload", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: formData,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Kunde inte ladda upp bilagorna.");
+    return Array.isArray(data.attachments) ? data.attachments : [];
+  };
+
+  const downloadAttachment = async (attachment) => {
+    try {
+      const response = await apiFetch(attachment.url, { headers: { Authorization: "Bearer " + token } });
+      if (!response.ok) throw new Error("Kunde inte hämta bilagan.");
+      const blobUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = attachment.name || "bilaga";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch (downloadError) {
+      setError(downloadError.message || "Kunde inte ladda ner bilagan.");
+    }
+  };
+
+  const submitComment = async (taskId) => {
+    const text = String(commentDrafts[taskId] || "").trim();
+    if (!text) return;
+    try {
+      const response = await apiFetch("/activities/" + taskId + "/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ text }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Kunde inte spara kommentaren.");
+      setCommentDrafts((previous) => ({ ...previous, [taskId]: "" }));
+      loadTasks();
+    } catch (commentError) {
+      setError(commentError.message || "Kunde inte spara kommentaren.");
+    }
+  };
+
   /* ---------------- CREATE TASK ---------------- */
   const addTask = async () => {
     if (!newTask.title.trim()) return;
-
-    let imageUrl = null;
-
     try {
-      if (imageFile) {
-        const formData = new FormData();
-        formData.append("image", imageFile);
-
-        const uploadRes = await apiFetch(`/activities/upload`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          body: formData,
-        });
-
-        const data = await uploadRes.json();
-        imageUrl = data.url;
-      }
-
-      await apiFetch(`/activities`, {
+      const attachments = await uploadActivityAttachments(attachmentFiles);
+      const response = await apiFetch("/activities", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ ...newTask, image: imageUrl }),
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ ...newTask, image: null, attachments }),
       });
-
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Kunde inte spara aktiviteten.");
       setNewTask({
         title: "",
         category: "Övrigt",
@@ -193,10 +225,11 @@ export default function Activities() {
         description: "",
         sticky: false,
       });
-      setImageFile(null);
+      setAttachmentFiles([]);
       loadTasks();
-    } catch {
-      setError("Kunde inte spara aktiviteten");
+    } catch (saveError) {
+      setError(saveError.message || "Kunde inte spara aktiviteten");
+      throw saveError;
     }
   };
 
@@ -441,6 +474,7 @@ export default function Activities() {
               description: "",
               sticky: false,
             });
+            setAttachmentFiles([]);
             setShowModal(true);
           }}
         >
@@ -480,11 +514,12 @@ export default function Activities() {
                 rows={4}
               />
 
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => setImageFile(e.target.files[0])}
-              />
+              <label className="activity-attachment-picker">
+                <span>Bilagor (max 10 filer, 10 MB per fil)</span>
+                <input type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.gif" onChange={(e) => setAttachmentFiles(Array.from(e.target.files || []))} />
+                {attachmentFiles.length > 0 && <small>{attachmentFiles.map((file) => file.name).join(", ")}</small>}
+                {editTask?.attachments?.length > 0 && <small>Befintliga bilagor: {editTask.attachments.map((file) => file.name).join(", ")}</small>}
+              </label>
 
               <select
                 value={editTask ? editTask.category : newTask.category}
@@ -554,32 +589,22 @@ export default function Activities() {
                   onClick={async () => {
                     if (!canEdit) return;
 
-                    if (editTask) {
-                      let imageUrl = editTask.image;
-                      if (imageFile) {
-                        const formData = new FormData();
-                        formData.append("image", imageFile);
-                        const uploadRes = await apiFetch(
-                          `/activities/upload`,
-                          {
-                            method: "POST",
-                            headers: { Authorization: `Bearer ${token}` },
-                            body: formData,
-                          }
-                        );
-                        const data = await uploadRes.json();
-                        imageUrl = data.url;
+                    try {
+                      if (editTask) {
+                        const newAttachments = await uploadActivityAttachments(attachmentFiles);
+                        await updateTask(editTask._id, {
+                          ...editTask,
+                          attachments: [...(editTask.attachments || []), ...newAttachments],
+                        });
+                      } else {
+                        await addTask();
                       }
-                      await updateTask(editTask._id, {
-                        ...editTask,
-                        image: imageUrl,
-                      });
-                    } else {
-                      await addTask();
+                      setAttachmentFiles([]);
+                      setEditTask(null);
+                      setShowModal(false);
+                    } catch (saveError) {
+                      setError(saveError.message || "Kunde inte spara aktiviteten.");
                     }
-
-                    setEditTask(null);
-                    setShowModal(false);
                   }}
                 >
                   {editTask ? "Spara ändringar" : "Lägg till"}
@@ -723,6 +748,20 @@ export default function Activities() {
                   />
                 )}
 
+                {Array.isArray(task.attachments) && task.attachments.length > 0 && (
+                  <div className="activity-attachments">
+                    <strong>Bilagor ({task.attachments.length})</strong>
+                    <ul>
+                      {task.attachments.map((attachment) => (
+                        <li key={attachment.id || attachment.filename}>
+                          <span>{attachment.name} <small>({Math.max(1, Math.round((attachment.size || 0) / 1024))} kB)</small></span>
+                          <button type="button" className="btn-secondary" onClick={() => downloadAttachment(attachment)}>Ladda ner</button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 <div className="task-meta">
                   <span className={`task-category ${task.category}`}>
                     {task.category}
@@ -764,6 +803,23 @@ export default function Activities() {
                       )}
                     </span>
                   )}
+                </div>
+
+                <div className="activity-comments">
+                  <strong>Kommentarer ({task.comments?.length || 0})</strong>
+                  {(task.comments || []).map((comment) => (
+                    <div className="activity-comment" key={comment.id || String(comment.createdAt) + "-" + comment.author}>
+                      <div className="activity-comment-meta">
+                        <strong>{comment.author || "Användare"}</strong>
+                        <time>{comment.createdAt ? new Date(comment.createdAt).toLocaleString("sv-SE") : ""}</time>
+                      </div>
+                      <p>{comment.text}</p>
+                    </div>
+                  ))}
+                  <div className="activity-comment-form">
+                    <textarea rows={2} maxLength={3000} placeholder="Skriv en kommentar…" value={commentDrafts[task._id] || ""} onChange={(e) => setCommentDrafts((previous) => ({ ...previous, [task._id]: e.target.value }))} />
+                    <button type="button" className="btn-secondary" disabled={!String(commentDrafts[task._id] || "").trim()} onClick={() => submitComment(task._id)}>Kommentera</button>
+                  </div>
                 </div>
               </div>
 
