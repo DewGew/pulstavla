@@ -626,7 +626,13 @@ export default function Matprotokoll() {
     return true;
   };
 
-  const saveToDb = async ({ silent = false, pdfSaved = false, matprotokollId = null } = {}) => {
+  const saveToDb = async ({
+    silent = false,
+    pdfSaved,
+    matprotokollId = null,
+    formData = form,
+    measurementData = measurements,
+  } = {}) => {
     if (!validateRequired()) return false;
 
     const token = localStorage.getItem("token");
@@ -635,20 +641,32 @@ export default function Matprotokoll() {
 
     setIsSavingDb(true);
     try {
+      const payload = { form: formData, measurements: measurementData };
+      if (pdfSaved !== undefined) payload.pdfSaved = pdfSaved;
       const res = await apiFetch(`/matprotokoll/${encodeURIComponent(id)}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ form, measurements, pdfSaved }),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) throw new Error();
 
-      if (!silent) {
-        setMsg({ type: "success", text: t.draftSaved });
-      }
+      setSavedList((previous) => {
+        const updated = {
+          matprotokollId: id,
+          form: formData,
+          pdfSaved: !!pdfSaved,
+          updatedAt: Date.now(),
+          updatedBy: currentUser?.name || "",
+        };
+        return previous.some((item) => item.matprotokollId === id)
+          ? previous.map((item) => item.matprotokollId === id ? { ...item, ...updated, pdfSaved: item.pdfSaved || !!pdfSaved } : item)
+          : [updated, ...previous];
+      });
+      if (!silent) setMsg({ type: "success", text: t.draftSaved });
       return true;
     } catch {
       setMsg({ type: "error", text: t.saveError });
@@ -784,6 +802,14 @@ export default function Matprotokoll() {
 
     const recordId = getRecordId();
     setActiveRecordId(recordId);
+    const draftSaved = await saveToDb({
+      silent: true,
+      matprotokollId: recordId,
+      formData: formForPdf,
+      measurementData: measurements,
+    });
+    if (!draftSaved) return;
+
     const doc = new jsPDF({
       orientation: "landscape",
       unit: "mm",
