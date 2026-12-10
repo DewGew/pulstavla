@@ -387,3 +387,21 @@
     align-items: stretch;
   }
 }
+
+
+.activity-edit-attachments {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--cell-radius);
+  background: var(--bg-cell);
+}
+
+.activity-edit-attachments > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
