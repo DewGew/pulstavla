@@ -557,7 +557,22 @@ export default function Matprotokoll() {
 
   const updateMeasurement = (index, field, value) => {
     setMeasurements((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, [field]: value } : row))
+      prev.map((row, i) => {
+        if (i !== index) return row;
+        const updated = { ...row, [field]: value };
+
+        if (field === "dimensionskrav") {
+          // Gängbeteckningar som M5, M10 och M10x1,5 använder tolkbedömning.
+          const isMetricThread = /^M\s*\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?)?(?:\s*[- ]\s*[0-9A-Za-z]+)?$/i.test(String(value ?? "").trim());
+          if (isMetricThread) {
+            updated.plustolerans = "tolk";
+          } else if (String(row.plustolerans ?? "").trim().toLowerCase() === "tolk") {
+            updated.plustolerans = "";
+          }
+        }
+
+        return updated;
+      })
     );
   };
 
