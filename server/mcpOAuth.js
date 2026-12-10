@@ -296,7 +296,7 @@ export function registerMcpOAuth(app, { usersDB, settingsDB, dbDir, bcrypt }) {
         ...(transaction.scope.split(/\\s+/).includes("pulstavla:read")
           ? ["Läsa information som ditt Pulstavla-konto har rätt att se"] : []),
         ...(transaction.scope.split(/\\s+/).includes("pulstavla:write")
-          ? ["Skapa aktiviteter i Pulstavlan"] : []),
+          ? ["Skapa och redigera aktiviteter, mätprotokoll och sparade checklistor samt låna och återlämna mätverktyg i Pulstavlan"] : []),
       ];
       const permissionList = requestedPermissions.map((permission) => `<li>${escapeHtml(permission)}</li>`).join("");
       const body = `<p><strong>${escapeHtml(user.name || user.username)}</strong>, du är inloggad i Pulstavlan.</p>
