@@ -525,7 +525,20 @@ export default function Activities() {
                 <span>Bilagor (max 10 filer, 10 MB per fil)</span>
                 <input type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.gif" onChange={(e) => setAttachmentFiles(Array.from(e.target.files || []))} />
                 {attachmentFiles.length > 0 && <small>{attachmentFiles.map((file) => file.name).join(", ")}</small>}
-                {editTask?.attachments?.length > 0 && <small>Befintliga bilagor: {editTask.attachments.map((file) => file.name).join(", ")}</small>}
+                {editTask?.attachments?.length > 0 && (
+                  <div className="activity-edit-attachments">
+                    <strong>Befintliga bilagor</strong>
+                    {editTask.attachments.map((file) => (
+                      <div key={file.id || file.filename}>
+                        <span>{file.name}</span>
+                        <button type="button" className="btn-danger" onClick={() => setEditTask((previous) => ({
+                          ...previous,
+                          attachments: (previous.attachments || []).filter((item) => item.id !== file.id && item.filename !== file.filename),
+                        }))}>Ta bort</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </label>
 
               <select
