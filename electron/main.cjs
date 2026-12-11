@@ -1500,7 +1500,7 @@ app.whenReady().then(async () => {
 
       if (serviceMode) {
         try {
-          fs.writeFileSync(path.join(serviceDataPath, ".initial-admin-password-shown"), new Date().toISOString(), { flag: "wx" });
+          fs.writeFileSync(path.join(serviceDataPath, ".import-staging", ".initial-admin-password-shown"), new Date().toISOString(), { flag: "wx" });
         } catch (error) {
           if (error.code !== "EEXIST") writeServerStartupLog(`Kunde inte markera visad admininformation: ${error.message}`);
         }
