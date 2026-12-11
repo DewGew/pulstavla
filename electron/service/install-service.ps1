@@ -243,7 +243,10 @@ Start-Service -Name $serviceName
 $ready = $false
 for ($attempt = 0; $attempt -lt 60; $attempt++) {
     if (Test-Path -LiteralPath $readyLog) {
-        # Node skriver service.log som UTF-8 utan BOM. Windows PowerShell 5.1\n        # tolkar annars Get-Content som ANSI och gör om "är" till "Ã¤r".\n        $logText = [System.IO.File]::ReadAllText($readyLog, [System.Text.Encoding]::UTF8)\n        if ($logText -match "Pulstavlan är redo") { $ready = $true; break }
+        # Node skriver service.log som UTF-8 utan BOM. Windows PowerShell 5.1
+        # tolkar annars Get-Content som ANSI och gör om "är" till "Ã¤r".
+        $logText = [System.IO.File]::ReadAllText($readyLog, [System.Text.Encoding]::UTF8)
+        if ($logText -match "Pulstavlan är redo") { $ready = $true; break }
     }
     $currentService = Get-Service -Name $serviceName
     if ($currentService.Status -ne "Running") { throw "Pulstavlan-tjänsten avslutades under uppstart." }
