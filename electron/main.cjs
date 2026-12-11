@@ -457,7 +457,7 @@ async function startLocalServer() {
     if (!fs.existsSync(initialPasswordShownPath) && !hasExistingUsers(path.join(serviceDataPath, "db", "users.db"))) {
       try {
         const instructions = fs.readFileSync(initialPasswordPath, "utf8");
-        const match = instructions.match(/^Lösenord:\\s*(.+)$/m);
+        const match = instructions.match(/^Lösenord:\s*(.+)$/m);
         if (match && match[1].trim().length >= 12) {
           initialPassword = match[1].trim();
           firstRun = true;
@@ -980,7 +980,8 @@ async function importDatabaseBackup() {
   }
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const stagePath = path.join(appDataPath, `.import-stage-${stamp}`);
+  const stageRoot = serviceMode ? path.join(appDataPath, ".import-staging") : appDataPath;
+  const stagePath = path.join(stageRoot, `.import-stage-${stamp}`);
   const stageDirectories = DATA_DIRECTORIES;
   const livePaths = Object.fromEntries(stageDirectories.map((name) => [name, path.join(appDataPath, name)]));
   const backupDir = path.join(appDataPath, "backups");
