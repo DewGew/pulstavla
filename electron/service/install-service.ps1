@@ -86,7 +86,11 @@ if (-not (Test-HasUsers $DataDir)) {
         }
         $secretFrom = Join-Path $source ".jwt-secret"
         if (Test-Path -LiteralPath $secretFrom) {
-            Copy-Item -LiteralPath $secretFrom -Destination (Join-Path $DataDir ".jwt-secret") -ErrorAction Stop
+            $secretTo = Join-Path $DataDir ".jwt-secret"
+            if (Test-Path -LiteralPath $secretTo) {
+                throw "Målet innehåller redan .jwt-secret. Migreringen avbryts för att inte skriva över befintlig säkerhetsdata."
+            }
+            Copy-Item -LiteralPath $secretFrom -Destination $secretTo -ErrorAction Stop
         }
         Write-Host "Data har kopierats. Källdatan har inte flyttats eller raderats." -ForegroundColor Green
     } else {
