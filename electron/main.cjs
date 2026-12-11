@@ -860,7 +860,7 @@ async function setAutomaticBackupEnabled(enabled) {
       ? "Pulstavlan skapar nu en backup varje dag kl. 03.00."
       : "Schemalagd backup är avstängd.",
     detail: enabled
-      ? `Backupmapp: ${backupSchedule.directory}\nNästa backup: ${formatBackupDate(getNextAutomaticBackupDate())}\n\nMappen måste vara tillgänglig när backupen körs.`
+      ? `Backupmapp: ${backupSchedule.directory}\nNästa backup: ${formatBackupDate(getNextAutomaticBackupDate())}\n\nMappen måste vara tillgänglig när backupen körs.${serviceMode ? " Backupen körs som LocalSystem; använd inte en nätverksenhet som bara är ansluten i ditt användarkonto." : ""}`
       : "Befintliga backupfiler påverkas inte.",
     buttons: ["OK"],
     noLink: true,
@@ -1111,7 +1111,7 @@ async function setNetworkAccessEnabled(enabled) {
     const addresses = getLanAddresses();
     const details = enabled
       ? (addresses.length
-        ? `Andra enheter på nätverket kan använda:\n${addresses.map((address) => `https://${address}:${serverPort}`).join("\n")}\n\nInstallera först rotcertifikatet via Hjälp → Visa certifikat för mobil. Om Windows-brandväggen frågar, tillåt åtkomst på privata nätverk.`
+        ? `Andra enheter på nätverket kan använda:\n${addresses.map((address) => `https://${address}:${serverPort}`).join("\n")}\n\nInstallera först rotcertifikatet via Hjälp → Visa certifikat för mobil. ${serviceMode ? "En brandväggsregel för privata nätverk har skapats automatiskt." : "Om Windows-brandväggen frågar, tillåt åtkomst på privata nätverk."}`
         : "Ingen aktiv IPv4-adress hittades. Kontrollera att datorn är ansluten till nätverket.")
       : "Pulstavlan är nu endast tillgänglig från den här datorn.";
     await dialog.showMessageBox(mainWindow, {
