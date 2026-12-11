@@ -118,6 +118,8 @@ foreach ($identity in @("NT AUTHORITY\SYSTEM", "BUILTIN\Administrators")) {
     $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($identity, "FullControl", $inherit, $propagation, $allow)
     $acl.AddAccessRule($rule)
 }
+$currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUser, "Modify", $inherit, $propagation, $allow)))
 $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Traverse", "None", "None", $allow)))
 Set-Acl -LiteralPath $DataDir -AclObject $acl
 
@@ -127,7 +129,8 @@ $configAcl.SetAccessRuleProtection($true, $false)
 foreach ($identity in @("NT AUTHORITY\SYSTEM", "BUILTIN\Administrators")) {
     $configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($identity, "FullControl", $allow)))
 }
-$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Modify", $allow)))
+$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Read", $allow)))
+$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUser, "Modify", $allow)))
 Set-Acl -LiteralPath $configPath -AclObject $configAcl
 
 Write-Step "Konfigurerar WinSW-tjänsten"
@@ -138,7 +141,7 @@ $xml = @"
   <description>Pulstavlans webbserver. Startas automatiskt med Windows.</description>
   <executable>%BASE%\..\..\Pulstavlan.exe</executable>
   <arguments>"%BASE%\..\app.asar\electron\service-host.cjs"</arguments>
-  <workingdirectory>%BASE%\..\app.asar</workingdirectory>
+  <workingdirectory>%BASE%\..\..</workingdirectory>
   <env name="ELECTRON_RUN_AS_NODE" value="1" />
   <env name="PULSTAVLA_DATA_DIR" value="$($DataDir.Replace('\','\\'))" />
   <startmode>Automatic</startmode>
