@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, dialog, Menu, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, Menu, Tray, nativeImage, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -12,6 +12,7 @@ const tar = require("tar");
 
 let serverProcess;
 let mainWindow;
+let trayIcon = null;
 let shutdownRequested = false;
 let serverStopRequested = false;
 let appDataPath;
@@ -1335,6 +1336,71 @@ function installApplicationMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+function showControlPanel() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    if (serverOrigin) createWindow(serverOrigin);
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function buildTrayMenu() {
+  let state = "UNKNOWN";
+  try { state = getServiceState(); } catch {}
+  const running = state === "RUNNING";
+  const stopped = state === "STOPPED";
+  const refreshMenu = () => {
+    if (trayIcon && !trayIcon.isDestroyed()) trayIcon.setContextMenu(buildTrayMenu());
+  };
+  return Menu.buildFromTemplate([
+    { label: "Pulstavlan", enabled: false },
+    { label: "Tjänstestatus: " + ({
+      RUNNING: "Körs",
+      STOPPED: "Stoppad",
+      START_PENDING: "Startar",
+      STOP_PENDING: "Stoppar",
+      NOT_INSTALLED: "Inte installerad",
+    }[state] || "Okänd"), enabled: false },
+    { type: "separator" },
+    { label: "Öppna kontrollpanelen", click: showControlPanel },
+    { label: "Starta tjänsten", enabled: !running && state !== "START_PENDING" && state !== "STOP_PENDING" && state !== "NOT_INSTALLED", click: async () => {
+      try {
+        runElevatedServiceCommand("start");
+        await waitForServiceState("RUNNING");
+        refreshMenu();
+      } catch (error) {
+        dialog.showErrorBox("Kunde inte starta Pulstavlan Server", error.message);
+        refreshMenu();
+      }
+    } },
+    { label: "Stoppa tjänsten", enabled: running, click: async () => {
+      try {
+        await stopLocalServer();
+        refreshMenu();
+      } catch (error) {
+        dialog.showErrorBox("Kunde inte stoppa Pulstavlan Server", error.message);
+        refreshMenu();
+      }
+    } },
+    { type: "separator" },
+    { label: "Avsluta kontrollpanelen", click: () => app.quit() },
+  ]);
+}
+
+function createTrayIcon() {
+  if (!serviceMode || trayIcon) return;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7" fill="#174a72"/><path d="M9 25V7h8.2c5 0 7.8 2.5 7.8 6.7s-2.8 6.8-7.8 6.8h-3.1V25H9zm5.1-8.8h3c1.9 0 2.9-.8 2.9-2.5s-1-2.5-2.9-2.5h-3v5z" fill="#fff"/></svg>';
+  const icon = nativeImage.createFromDataURL("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
+  trayIcon = new Tray(icon.resize({ width: 16, height: 16 }));
+  trayIcon.setToolTip("Pulstavlan – kontrollpanel");
+  trayIcon.setContextMenu(buildTrayMenu());
+  trayIcon.on("click", showControlPanel);
+  trayIcon.on("double-click", showControlPanel);
+  trayIcon.on("right-click", () => trayIcon.setContextMenu(buildTrayMenu()));
+}
+
 function createWindow(url) {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -1351,6 +1417,12 @@ function createWindow(url) {
   });
 
   mainWindow.once("ready-to-show", () => mainWindow.show());
+  mainWindow.on("close", (event) => {
+    if (serviceMode && !shutdownRequested) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
+  });
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
@@ -1380,6 +1452,7 @@ app.whenReady().then(async () => {
   try {
     const { origin, firstRun, initialPassword } = await startLocalServer();
     createWindow(origin);
+    if (serviceMode) createTrayIcon();
     scheduleNextAutomaticBackup();
 
     if (firstRun) {
@@ -1428,5 +1501,9 @@ app.on("before-quit", () => {
 });
 
 app.on("window-all-closed", () => {
-  app.quit();
+  if (!serviceMode) app.quit();
+});
+
+app.on("activate", () => {
+  if (serviceMode) showControlPanel();
 });
