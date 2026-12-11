@@ -417,7 +417,7 @@ async function startLocalServer() {
     configuredServerPort = config.port;
     networkAccessEnabled = config.allowLan;
     serverPort = config.port;
-    serverOrigin = \`https://127.0.0.1:\${serverPort}\`;
+    serverOrigin = `https://127.0.0.1:${serverPort}`;
     appDataPath = serviceDataPath;
     mobileCertificatePath = path.join(serviceDataPath, "certificates", "pulstavla-root.cer");
     const state = getServiceState();
@@ -427,7 +427,7 @@ async function startLocalServer() {
     } else if (state !== "RUNNING") {
       await waitForServiceState("RUNNING");
     }
-    await waitForServer(\`\${serverOrigin}/health\`, { exitCode: null }, 45000);
+    await waitForServer(`${serverOrigin}/health`, { exitCode: null }, 45000);
     return { origin: serverOrigin, firstRun: false, initialPassword: null };
   }
   const appPath = app.getAppPath();
