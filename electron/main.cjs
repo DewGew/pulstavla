@@ -391,10 +391,11 @@ function reserveLocalPort(preferredPort = null) {
 
 function waitForServer(url, child, timeoutMs = 30000) {
   const startedAt = Date.now();
+  const serverLabel = serviceMode ? "Pulstavlans Windows-tjänst" : "Pulstavlans lokala server";
   return new Promise((resolve, reject) => {
     const check = () => {
       if (child.exitCode !== null) {
-        reject(new Error(`Pulstavlans lokala server avslutades under uppstart. Se serverloggen: ${serverStartupLogPath || "loggfilen kunde inte skapas"}`));
+        reject(new Error(`${serverLabel} avslutades under uppstart. Se serverloggen: ${serverStartupLogPath || "loggfilen kunde inte skapas"}`));
         return;
       }
       const request = https.get(url, { rejectUnauthorized: false }, (response) => {
@@ -406,7 +407,7 @@ function waitForServer(url, child, timeoutMs = 30000) {
       request.on("error", retry);
       function retry() {
         if (Date.now() - startedAt >= timeoutMs) {
-          reject(new Error(`Pulstavlans server svarade inte inom 30 sekunder. Se serverloggen: ${serverStartupLogPath || "loggfilen kunde inte skapas"}`));
+          reject(new Error(`${serverLabel} svarade inte inom tidsgränsen. Se serverloggen: ${serverStartupLogPath || "loggfilen kunde inte skapas"}`));
         } else {
           setTimeout(check, 350);
         }
