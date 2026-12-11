@@ -6,6 +6,21 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+$installLogDir = Join-Path $DataDir "logs"
+New-Item -ItemType Directory -Force -Path $installLogDir | Out-Null
+$installLogPath = Join-Path $installLogDir "service-install.log"
+try {
+    Start-Transcript -Path $installLogPath -Append -Force | Out-Null
+} catch {
+    Write-Warning "Installationsloggen kunde inte startas: $($_.Exception.Message)"
+}
+trap {
+    Write-Host ""
+    Write-Host "INSTALLATIONSFEL: $($_.Exception.Message)" -ForegroundColor Red
+    try { Stop-Transcript | Out-Null } catch { }
+    throw
+}
 $serviceName = "PulstavlanService"
 $serviceExe = Join-Path $PSScriptRoot "PulstavlaService.exe"
 $serviceXml = Join-Path $PSScriptRoot "PulstavlaService.xml"
@@ -233,3 +248,4 @@ if (Test-Path -LiteralPath $certificate) {
 }
 Write-Host "Om en ny administratör skapades finns lösenordet i: $(Join-Path $DataDir 'initial-admin-password.txt')"
 Write-Host "Den gamla datakällan har endast kopierats och har inte raderats."
+try { Stop-Transcript | Out-Null } catch { }
