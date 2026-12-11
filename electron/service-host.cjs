@@ -106,14 +106,15 @@ function ensureCertificates(addresses) {
   const script = path.join(resourcesDir, "service", "create-certificates.ps1");
   const pfxPath = path.join(certificateDir, "server.pfx");
   const cerPath = path.join(certificateDir, "pulstavla-root.cer");
+  log("Uppdaterar TLS-certifikat för tjänstekontot och aktuella nätverksadresser.");
+  execFileSync("powershell.exe", [
+    "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
+    "-CertificateDir", certificateDir,
+    "-IpAddresses", ["127.0.0.1", ...addresses].join(","),
+    "-Passphrase", passphrase,
+  ], { windowsHide: true, stdio: "pipe" });
   if (!fs.existsSync(pfxPath) || !fs.existsSync(cerPath)) {
-    log("Skapar TLS-certifikat för tjänstekontot.");
-    execFileSync("powershell.exe", [
-      "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
-      "-CertificateDir", certificateDir,
-      "-IpAddresses", ["127.0.0.1", ...addresses].join(","),
-      "-Passphrase", passphrase,
-    ], { windowsHide: true, stdio: "pipe" });
+    throw new Error("TLS-certifikaten kunde inte skapas.");
   }
   return { pfxPath, passphrase };
 }
