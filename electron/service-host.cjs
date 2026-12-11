@@ -32,7 +32,7 @@ function loadConfig() {
     mcpPublicBaseUrl: process.env.MCP_PUBLIC_BASE_URL || "",
   };
   try {
-    const saved = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
+    const saved = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8").replace(/^\\uFEFF/, ""));
     const port = Number(saved.port);
     return {
       ...defaults,
