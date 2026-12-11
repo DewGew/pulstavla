@@ -62,8 +62,14 @@ if (-not (Test-HasUsers $DataDir)) {
         $choice = Read-Host "Ange numret för den data som ska kopieras, eller lämna tomt för att inte migrera"
         if ($choice -match '^\d+$' -and [int]$choice -lt $sources.Count) { $source = $sources[[int]$choice] }
     } else {
-        $manual = Read-Host "Ange sökvägen till befintlig Pulstavla-data (mappen som innehåller db), eller lämna tomt för ny installation"
-        if ($manual -and (Test-HasUsers $manual)) { $source = (Resolve-Path -LiteralPath $manual).Path }
+        Add-Type -AssemblyName System.Windows.Forms
+        $picker = New-Object System.Windows.Forms.FolderBrowserDialog
+        $picker.Description = "Välj befintlig Pulstavla-datakatalog (mappen som innehåller db). Avbryt för ny installation."
+        $picker.ShowNewFolderButton = $false
+        if ($picker.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK -and (Test-HasUsers $picker.SelectedPath)) {
+            $source = $picker.SelectedPath
+        }
+        $picker.Dispose()
     }
 
     if ($source) {
@@ -92,12 +98,13 @@ if (-not (Test-HasUsers $DataDir)) {
 
 $configPath = Join-Path $DataDir "service-config.json"
 if (-not (Test-Path -LiteralPath $configPath)) {
-    @{
+    $defaultConfig = @{
         port = 3000
         allowLan = $false
         automaticBackupEnabled = $false
         backupDirectory = (Join-Path $DataDir "backups")
-    } | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
+    } | ConvertTo-Json
+    [IO.File]::WriteAllText($configPath, $defaultConfig, [Text.UTF8Encoding]::new($false))
 }
 
 # Begränsa datakatalogen till SYSTEM och lokala administratörer.
