@@ -717,11 +717,24 @@ async function stopLocalServer() {
 }
 
 async function createVerifiedDataBackup(backupDir, stamp) {
+  // I tjänsteläge ska säkerhetskopian alltid utgå från den gemensamma
+  // datakatalogen, inte från kontrollpanelens eventuella lokala datakatalog.
+  const dataRoot = serviceMode ? serviceDataPath : appDataPath;
+  if (!dataRoot) throw new Error("Pulstavlans datakatalog kunde inte fastställas.");
+
+  const directories = DATA_DIRECTORIES.filter((name) =>
+    fs.existsSync(path.join(dataRoot, name)) &&
+    fs.statSync(path.join(dataRoot, name)).isDirectory()
+  );
+  if (!directories.includes("db")) {
+    throw new Error(
+      `Kan inte skapa säkerhetskopia: databasmappen saknas i "${dataRoot}".`
+    );
+  }
+
   fs.mkdirSync(backupDir, { recursive: true });
-  const directories = DATA_DIRECTORIES
-    .filter((name) => fs.existsSync(path.join(appDataPath, name)));
   const archivePath = path.join(backupDir, `pulstavla-before-import-${stamp}.tar.gz`);
-  await tar.c({ gzip: true, file: archivePath, cwd: appDataPath }, directories);
+  await tar.c({ gzip: true, file: archivePath, cwd: dataRoot }, directories);
   await tar.t({ file: archivePath, strict: true });
   const checksum = sha256File(archivePath);
   fs.writeFileSync(`${archivePath}.sha256`, `${checksum}  ${path.basename(archivePath)}\n`, { flag: "wx" });
