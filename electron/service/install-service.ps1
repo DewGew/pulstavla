@@ -1,0 +1,180 @@
+#Requires -RunAsAdministrator
+[CmdletBinding()]
+param(
+    [string]$InstallDir = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
+    [string]$DataDir = (Join-Path $env:ProgramData "Pulstavlan")
+)
+
+$ErrorActionPreference = "Stop"
+$serviceName = "PulstavlanService"
+$serviceExe = Join-Path $PSScriptRoot "PulstavlaService.exe"
+$serviceXml = Join-Path $PSScriptRoot "PulstavlaService.xml"
+$backupTaskName = "Pulstavlan-AutomaticBackup"
+$backupScript = Join-Path $PSScriptRoot "service-backup.ps1"
+
+function Write-Step([string]$Message) {
+    Write-Host ""
+    Write-Host "== $Message ==" -ForegroundColor Cyan
+}
+function Test-HasUsers([string]$Path) {
+    $usersFile = Join-Path $Path "db\users.db"
+    if (-not (Test-Path -LiteralPath $usersFile -PathType Leaf)) { return $false }
+    foreach ($line in [IO.File]::ReadLines($usersFile)) {
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        try {
+            $record = $line | ConvertFrom-Json -ErrorAction Stop
+            if ($record.username -and $record.password) { return $true }
+        } catch { }
+    }
+    return $false
+}
+
+if (-not (Test-Path -LiteralPath $serviceExe -PathType Leaf)) {
+    throw "WinSW saknas. Kör först npm run prepare:windows-service och bygg om installationsprogrammet."
+}
+if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "Pulstavlan.exe") -PathType Leaf)) {
+    throw "Pulstavlan.exe hittades inte i installationsmappen: $InstallDir"
+}
+if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "resources\app.asar") -PathType Leaf)) {
+    throw "app.asar saknas i installationsmappen. Installationspaketet behöver byggas om."
+}
+
+Write-Step "Förbereder gemensam datakatalog"
+New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+foreach ($folder in @("db", "docs", "uploads", "quality-records", "logs", "certificates", "backups")) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $DataDir $folder) | Out-Null
+}
+
+# Migrera endast när målmiljön saknar användare. Källan kopieras, den gamla datan rörs aldrig.
+if (-not (Test-HasUsers $DataDir)) {
+    $candidates = @(
+        (Join-Path $env:APPDATA "pulstavla\data"),
+        (Join-Path $env:APPDATA "Pulstavlan\data"),
+        (Join-Path $env:APPDATA "pulstavlan\data")
+    ) | Select-Object -Unique
+    $sources = @($candidates | Where-Object { Test-HasUsers $_ })
+    $source = $null
+    if ($sources.Count -eq 1) {
+        $source = $sources[0]
+    } elseif ($sources.Count -gt 1) {
+        Write-Host "Flera befintliga Pulstavla-datakataloger hittades:"
+        for ($i = 0; $i -lt $sources.Count; $i++) { Write-Host "[$i] $($sources[$i])" }
+        $choice = Read-Host "Ange numret för den data som ska kopieras, eller lämna tomt för att inte migrera"
+        if ($choice -match '^\d+$' -and [int]$choice -lt $sources.Count) { $source = $sources[[int]$choice] }
+    } else {
+        $manual = Read-Host "Ange sökvägen till befintlig Pulstavla-data (mappen som innehåller db), eller lämna tomt för ny installation"
+        if ($manual -and (Test-HasUsers $manual)) { $source = (Resolve-Path -LiteralPath $manual).Path }
+    }
+
+    if ($source) {
+        Write-Step "Kopierar befintliga data från $source"
+        foreach ($folder in @("db", "docs", "uploads", "quality-records")) {
+            $from = Join-Path $source $folder
+            $to = Join-Path $DataDir $folder
+            if (Test-Path -LiteralPath $from) {
+                if ((Get-ChildItem -LiteralPath $to -Force -ErrorAction SilentlyContinue | Measure-Object).Count -gt 0) {
+                    throw "Målmappen $to innehåller redan filer. Migreringen avbryts utan att skriva över data."
+                }
+                Get-ChildItem -LiteralPath $from -Force | Copy-Item -Destination $to -Recurse -Force
+            }
+        }
+        $secretFrom = Join-Path $source ".jwt-secret"
+        if (Test-Path -LiteralPath $secretFrom) {
+            Copy-Item -LiteralPath $secretFrom -Destination (Join-Path $DataDir ".jwt-secret") -ErrorAction Stop
+        }
+        Write-Host "Data har kopierats. Källdatan har inte flyttats eller raderats." -ForegroundColor Green
+    } else {
+        Write-Host "Ingen befintlig data migrerades. En ny Pulstavla-databas skapas vid första start." -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "Befintliga användare finns redan i ProgramData. Ingen migrering görs."
+}
+
+$configPath = Join-Path $DataDir "service-config.json"
+if (-not (Test-Path -LiteralPath $configPath)) {
+    @{
+        port = 3000
+        allowLan = $false
+        automaticBackupEnabled = $false
+        backupDirectory = (Join-Path $DataDir "backups")
+    } | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
+}
+
+# Begränsa datakatalogen till SYSTEM och lokala administratörer.
+$acl = New-Object System.Security.AccessControl.DirectorySecurity
+$acl.SetAccessRuleProtection($true, $false)
+$acl.SetOwner([System.Security.Principal.NTAccount]::new("BUILTIN\Administrators"))
+$inherit = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
+$propagation = [System.Security.AccessControl.PropagationFlags]::None
+$allow = [System.Security.AccessControl.AccessControlType]::Allow
+foreach ($identity in @("NT AUTHORITY\SYSTEM", "BUILTIN\Administrators")) {
+    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($identity, "FullControl", $inherit, $propagation, $allow)
+    $acl.AddAccessRule($rule)
+}
+$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Traverse", "None", "None", $allow)))
+Set-Acl -LiteralPath $DataDir -AclObject $acl
+
+# Tjänstekonfigurationen kan läsas av kontrollpanelen; övriga data förblir skyddade.
+$configAcl = New-Object System.Security.AccessControl.FileSecurity
+$configAcl.SetAccessRuleProtection($true, $false)
+foreach ($identity in @("NT AUTHORITY\SYSTEM", "BUILTIN\Administrators")) {
+    $configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($identity, "FullControl", $allow)))
+}
+$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Read", $allow)))
+Set-Acl -LiteralPath $configPath -AclObject $configAcl
+
+Write-Step "Konfigurerar WinSW-tjänsten"
+$xml = @"
+<service>
+  <id>$serviceName</id>
+  <name>Pulstavlan Server</name>
+  <description>Pulstavlans webbserver. Startas automatiskt med Windows.</description>
+  <executable>%BASE%\..\..\Pulstavlan.exe</executable>
+  <arguments>"%BASE%\..\app.asar\electron\service-host.cjs"</arguments>
+  <workingdirectory>%BASE%\..\app.asar</workingdirectory>
+  <env name="ELECTRON_RUN_AS_NODE" value="1" />
+  <env name="PULSTAVLA_DATA_DIR" value="$($DataDir.Replace('\','\\'))" />
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="10 sec" />
+  <logpath>$($DataDir.Replace('\','\\'))\logs\service-wrapper</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>
+"@
+Set-Content -LiteralPath $serviceXml -Value $xml -Encoding UTF8
+
+$existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+if ($existing) {
+    if ($existing.Status -ne "Stopped") {
+        Stop-Service -Name $serviceName -Force
+        (Get-Service -Name $serviceName).WaitForStatus("Stopped", [TimeSpan]::FromSeconds(45))
+    }
+    & $serviceExe uninstall
+    if ($LASTEXITCODE -ne 0) { throw "Den tidigare Pulstavlan-tjänsten kunde inte avinstalleras (kod $LASTEXITCODE)." }
+}
+& $serviceExe install
+if ($LASTEXITCODE -ne 0) { throw "Pulstavlan-tjänsten kunde inte registreras (kod $LASTEXITCODE)." }
+
+Write-Step "Installerar daglig backupkörning"
+$actionArgs = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $backupScript + '" -DataDir "' + $DataDir + '" -ServiceName "' + $serviceName + '"'
+$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $actionArgs
+$trigger = New-ScheduledTaskTrigger -Daily -At 3:00AM
+$principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+Register-ScheduledTask -TaskName $backupTaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+
+Write-Step "Startar Pulstavlan Server"
+Start-Service -Name $serviceName
+(Get-Service -Name $serviceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(45))
+
+Write-Host ""
+Write-Host "Pulstavlan Server är installerad och startad." -ForegroundColor Green
+Write-Host "Tjänst: $serviceName"
+Write-Host "Data: $DataDir"
+Write-Host "Inställningar: $configPath"
+Write-Host "Backup körs dagligen kl. 03.00 när automaticBackupEnabled är true."
+Write-Host "Om en ny administratör skapades finns lösenordet i: $(Join-Path $DataDir 'initial-admin-password.txt')"
+Write-Host "Den gamla datakällan har endast kopierats och har inte raderats."
