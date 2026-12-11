@@ -68,7 +68,9 @@
       "server/**/*",
       "electron/**/*",
       "package.json",
-      "node_modules/**/*"
+      "node_modules/**/*",
+      "!electron/service/**/*",
+      "!electron/installer.nsh"
     ],
     "asar": true,
     "asarUnpack": [
