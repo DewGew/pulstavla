@@ -180,6 +180,26 @@ Write-Step "Startar Pulstavlan Server"
 Start-Service -Name $serviceName
 (Get-Service -Name $serviceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(45))
 
+$readyLog = Join-Path $DataDir "logs\service.log"
+$ready = $false
+for ($attempt = 0; $attempt -lt 60; $attempt++) {
+    if (Test-Path -LiteralPath $readyLog) {
+        $logText = Get-Content -LiteralPath $readyLog -Raw -ErrorAction SilentlyContinue
+        if ($logText -match "Pulstavlan är redo") { $ready = $true; break }
+    }
+    $currentService = Get-Service -Name $serviceName
+    if ($currentService.Status -ne "Running") { throw "Pulstavlan-tjänsten avslutades under uppstart." }
+    Start-Sleep -Seconds 1
+}
+if (-not $ready) { throw "Pulstavlan startade som Windows-tjänst men webbservern blev inte redo inom 60 sekunder. Se $readyLog." }
+
+$adminPasswordFile = Join-Path $DataDir "initial-admin-password.txt"
+if (Test-Path -LiteralPath $adminPasswordFile) {
+    $passwordAcl = Get-Acl -LiteralPath $adminPasswordFile
+    $passwordAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUser, "Read", "Allow")))
+    Set-Acl -LiteralPath $adminPasswordFile -AclObject $passwordAcl
+}
+
 Write-Host ""
 Write-Host "Pulstavlan Server är installerad och startad." -ForegroundColor Green
 Write-Host "Tjänst: $serviceName"
