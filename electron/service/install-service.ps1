@@ -57,10 +57,14 @@ if (-not (Test-HasUsers $DataDir)) {
     if ($sources.Count -eq 1) {
         $source = $sources[0]
     } elseif ($sources.Count -gt 1) {
-        Write-Host "Flera befintliga Pulstavla-datakataloger hittades:"
-        for ($i = 0; $i -lt $sources.Count; $i++) { Write-Host "[$i] $($sources[$i])" }
-        $choice = Read-Host "Ange numret för den data som ska kopieras, eller lämna tomt för att inte migrera"
-        if ($choice -match '^\d+$' -and [int]$choice -lt $sources.Count) { $source = $sources[[int]$choice] }
+        Add-Type -AssemblyName System.Windows.Forms
+        $picker = New-Object System.Windows.Forms.FolderBrowserDialog
+        $picker.Description = "Flera datakataloger hittades. Välj den Pulstavla-datakatalog som ska kopieras (mappen som innehåller db)."
+        $picker.ShowNewFolderButton = $false
+        if ($picker.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK -and (Test-HasUsers $picker.SelectedPath)) {
+            $source = $picker.SelectedPath
+        }
+        $picker.Dispose()
     } else {
         Add-Type -AssemblyName System.Windows.Forms
         $picker = New-Object System.Windows.Forms.FolderBrowserDialog
@@ -151,7 +155,7 @@ $xml = @"
   <startmode>Automatic</startmode>
   <delayedAutoStart>true</delayedAutoStart>
   <onfailure action="restart" delay="10 sec" />
-  <logpath>$($DataDir.Replace('\','\\'))\logs\service-wrapper</logpath>
+  <logpath>$DataDir\logs\service-wrapper</logpath>
   <log mode="roll-by-size">
     <sizeThreshold>10240</sizeThreshold>
     <keepFiles>8</keepFiles>
