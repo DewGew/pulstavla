@@ -73,6 +73,8 @@ function getServiceState() {
     const output = execFileSync("sc.exe", ["query", SERVICE_NAME], { windowsHide: true, stdio: "pipe", encoding: "utf8" });
     if (/STATE\s*:\s*4\s+RUNNING/i.test(output)) return "RUNNING";
     if (/STATE\s*:\s*1\s+STOPPED/i.test(output)) return "STOPPED";
+    if (/STATE\s*:\s*2\s+START_PENDING/i.test(output)) return "START_PENDING";
+    if (/STATE\s*:\s*3\s+STOP_PENDING/i.test(output)) return "STOP_PENDING";
     return "PENDING";
   } catch (error) {
     const output = String(error.stdout || "") + String(error.stderr || "");
@@ -420,8 +422,13 @@ async function startLocalServer() {
     serverOrigin = `https://127.0.0.1:${serverPort}`;
     appDataPath = serviceDataPath;
     mobileCertificatePath = path.join(serviceDataPath, "certificates", "pulstavla-root.cer");
-    const state = getServiceState();
+    let state = getServiceState();
+    if (state === "NOT_INSTALLED") throw new Error("Pulstavlan-tjänsten är inte installerad.");
     if (state === "STOPPED") {
+      runElevatedServiceCommand("start");
+      await waitForServiceState("RUNNING");
+    } else if (state === "STOP_PENDING") {
+      await waitForServiceState("STOPPED");
       runElevatedServiceCommand("start");
       await waitForServiceState("RUNNING");
     } else if (state !== "RUNNING") {
@@ -628,8 +635,16 @@ function validateDatabaseFiles(dbPath) {
 
 async function stopLocalServer() {
   if (serviceMode) {
-    if (getServiceState() === "RUNNING") {
+    let state = getServiceState();
+    if (state === "NOT_INSTALLED") throw new Error("Pulstavlan-tjänsten är inte installerad.");
+    if (state === "START_PENDING") {
+      await waitForServiceState("RUNNING", 45000);
+      state = "RUNNING";
+    }
+    if (state === "RUNNING") {
       runElevatedServiceCommand("stop");
+      await waitForServiceState("STOPPED", 45000);
+    } else if (state === "STOP_PENDING" || state === "PENDING") {
       await waitForServiceState("STOPPED", 45000);
     }
     return;
