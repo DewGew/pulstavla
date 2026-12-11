@@ -94,6 +94,10 @@
       {
         "from": "electron/service/PulstavlaService.exe",
         "to": "service/PulstavlaService.exe"
+      },
+      {
+        "from": "electron/service/WinSW-LICENSE.txt",
+        "to": "service/WinSW-LICENSE.txt"
       }
     ],
     "win": {
@@ -108,11 +112,13 @@
     },
     "nsis": {
       "oneClick": false,
-      "perMachine": false,
+      "perMachine": true,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Pulstavlan"
+      "shortcutName": "Pulstavlan",
+      "allowElevation": true,
+      "include": "electron/installer.nsh"
     },
     "electronVersion": "39.2.7"
   }
