@@ -454,7 +454,10 @@ async function startLocalServer() {
     const initialPasswordShownPath = path.join(serviceDataPath, ".import-staging", ".initial-admin-password-shown");
     let firstRun = false;
     let initialPassword = null;
-    if (!fs.existsSync(initialPasswordShownPath) && hasExistingUsers(path.join(serviceDataPath, "db", "users.db"))) {
+    // Kontrollpanelen körs som den inloggade användaren, inte som LocalSystem.
+    // Läs därför inte users.db här: databasen är avsiktligt skyddad för tjänsten.
+    // Den separata instruktionfilen får en uttrycklig läsregel i installationsskriptet.
+    if (!fs.existsSync(initialPasswordShownPath)) {
       try {
         const instructions = fs.readFileSync(initialPasswordPath, "utf8");
         const match = instructions.match(/^Lösenord:\s*(.+)$/m);
