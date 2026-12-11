@@ -1175,7 +1175,7 @@ function installApplicationMenu() {
         { type: "separator" },
         {
           label: "Öppna Windows Tjänster",
-          click: () => spawn("services.msc", [], { detached: true, stdio: "ignore", windowsHide: true }).unref(),
+          click: () => spawn("mmc.exe", ["services.msc"], { detached: true, stdio: "ignore", windowsHide: true }).unref(),
         },
       ],
     }] : []),
