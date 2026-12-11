@@ -12,10 +12,25 @@ const LOG_PATH = path.join(LOG_DIR, "service.log");
 let serverProcess = null;
 let stopping = false;
 
+function rotateServiceLog() {
+  try {
+    if (!fs.existsSync(LOG_PATH) || fs.statSync(LOG_PATH).size < 5 * 1024 * 1024) return;
+    for (let index = 5; index >= 1; index--) {
+      const source = index === 1 ? LOG_PATH : LOG_PATH + "." + (index - 1);
+      const target = LOG_PATH + "." + index;
+      if (fs.existsSync(source)) {
+        if (fs.existsSync(target)) fs.unlinkSync(target);
+        fs.renameSync(source, target);
+      }
+    }
+  } catch {}
+}
+
 function log(message) {
   const line = `[${new Date().toISOString()}] ${message}`;
   try {
     fs.mkdirSync(LOG_DIR, { recursive: true });
+    rotateServiceLog();
     fs.appendFileSync(LOG_PATH, line + "\r\n", "utf8");
   } catch (error) {
     process.stderr.write(line + " (loggfel: " + error.message + ")\r\n");
