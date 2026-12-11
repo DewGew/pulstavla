@@ -1350,7 +1350,6 @@ function buildTrayMenu() {
   let state = "UNKNOWN";
   try { state = getServiceState(); } catch {}
   const running = state === "RUNNING";
-  const stopped = state === "STOPPED";
   const refreshMenu = () => {
     if (trayIcon && !trayIcon.isDestroyed()) trayIcon.setContextMenu(buildTrayMenu());
   };
@@ -1391,8 +1390,7 @@ function buildTrayMenu() {
 
 function createTrayIcon() {
   if (!serviceMode || trayIcon) return;
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7" fill="#174a72"/><path d="M9 25V7h8.2c5 0 7.8 2.5 7.8 6.7s-2.8 6.8-7.8 6.8h-3.1V25H9zm5.1-8.8h3c1.9 0 2.9-.8 2.9-2.5s-1-2.5-2.9-2.5h-3v5z" fill="#fff"/></svg>';
-  const icon = nativeImage.createFromDataURL("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
+  const icon = nativeImage.createFromDataURL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdElEQVR4nO3OWw7AIAhEUXbRPbkc95+0/z5GaADRMAl/tfcQRd5T6qtxW6K/MNZxiPCKTxFhAaOpA9CHMwCaGCEFcHc3gPsmAQm4F8AZ+u/ZgBVsFVYBaFwCEhAHgBBWAGoXFmB1HcATMYx7IWDcCiOKeu8DQw2MyOWTrikAAAAASUVORK5CYII=");
   trayIcon = new Tray(icon.resize({ width: 16, height: 16 }));
   trayIcon.setToolTip("Pulstavlan – kontrollpanel");
   trayIcon.on("click", showControlPanel);
