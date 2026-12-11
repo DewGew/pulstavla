@@ -90,6 +90,19 @@ function runElevatedServiceCommand(command) {
   });
 }
 
+function configureServiceFirewall(enabled, port = configuredServerPort || 3000) {
+  if (!serviceMode) return;
+  const deleteRule = "Start-Process -FilePath 'netsh.exe' -ArgumentList 'advfirewall firewall delete rule name=PulstavlanServer' -Verb RunAs -Wait -PassThru | Out-Null";
+  const addRule = "Start-Process -FilePath 'netsh.exe' -ArgumentList 'advfirewall firewall add rule name=PulstavlanServer dir=in action=allow protocol=TCP localport=" + port + " profile=private' -Verb RunAs -Wait -PassThru";
+  const ps = enabled
+    ? deleteRule + "; $p = " + addRule + "; if ($p.ExitCode -ne 0) { exit $p.ExitCode }"
+    : deleteRule;
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
+    windowsHide: true,
+    stdio: "pipe",
+  });
+}
+
 async function waitForServiceState(expected, timeoutMs = 30000) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
@@ -1027,6 +1040,7 @@ async function setServerPort(port) {
   try {
     saveServerPortSetting(port);
     await stopLocalServer();
+    if (serviceMode && networkAccessEnabled) configureServiceFirewall(true, port || 3000);
     const result = await startLocalServer();
     if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(result.origin);
     const addresses = networkAccessEnabled ? getLanAddresses() : [];
@@ -1036,6 +1050,7 @@ async function setServerPort(port) {
     try {
       await stopLocalServer();
       saveServerPortSetting(previous);
+      if (serviceMode && networkAccessEnabled) configureServiceFirewall(true, previous || 3000);
       const restored = await startLocalServer();
       if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(restored.origin);
     } catch (restoreError) {
@@ -1090,6 +1105,7 @@ async function setNetworkAccessEnabled(enabled) {
   try {
     saveNetworkAccessSetting(enabled);
     await stopLocalServer();
+    if (serviceMode) configureServiceFirewall(enabled, configuredServerPort || 3000);
     const { origin } = await startLocalServer();
     if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(origin);
     const addresses = getLanAddresses();
@@ -1110,6 +1126,7 @@ async function setNetworkAccessEnabled(enabled) {
     try {
       await stopLocalServer();
       saveNetworkAccessSetting(previous);
+      if (serviceMode) configureServiceFirewall(previous, configuredServerPort || 3000);
       const { origin } = await startLocalServer();
       if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(origin);
     } catch (restoreError) {
