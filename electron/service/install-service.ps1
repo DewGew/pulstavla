@@ -153,6 +153,17 @@ $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRul
 $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usersSid, ([System.Security.AccessControl.FileSystemRights]::Traverse -bor [System.Security.AccessControl.FileSystemRights]::CreateDirectories), [System.Security.AccessControl.InheritanceFlags]::None, [System.Security.AccessControl.PropagationFlags]::None, $allow)))
 Set-Acl -LiteralPath $DataDir -AclObject $acl
 
+# Säkerställ att befintliga databasfiler också ärver tjänstekontots rättigheter.
+# Äldre/migrerade filer kan ha skyddade ACL:er som annars blockerar LocalSystem.
+$dbPath = Join-Path $DataDir "db"
+if (Test-Path -LiteralPath $dbPath -PathType Container) {
+    $icacls = Join-Path $env:SystemRoot "System32\\icacls.exe"
+    & $icacls $dbPath /reset /T /C | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Kunde inte återställa behörigheterna för databasfilerna (icacls /reset, kod $LASTEXITCODE)." }
+    & $icacls $dbPath /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" /T /C | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Kunde inte ge Windows-tjänsten åtkomst till databasfilerna (icacls /grant, kod $LASTEXITCODE)." }
+}
+
 # Kontrollpanelen får endast skriva importens temporära filer i en separat katalog.
 $stagingPath = Join-Path $DataDir ".import-staging"
 $stagingAcl = New-Object System.Security.AccessControl.DirectorySecurity
