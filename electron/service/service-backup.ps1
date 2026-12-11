@@ -25,8 +25,10 @@ try {
     $backupDir = [string]$config.backupDirectory
     if ([string]::IsNullOrWhiteSpace($backupDir)) { throw "Ingen backupmapp har angetts." }
     $backupDir = [IO.Path]::GetFullPath($backupDir)
-    $dataFull = [IO.Path]::GetFullPath($DataDir).TrimEnd('\') + '\'
-    if ($backupDir.StartsWith($dataFull, [StringComparison]::OrdinalIgnoreCase)) {
+    $dataRoot = [IO.Path]::GetFullPath($DataDir).TrimEnd('\')
+    $dataFull = $dataRoot + '\'
+    if ($backupDir.Equals($dataRoot, [StringComparison]::OrdinalIgnoreCase) -or
+        $backupDir.StartsWith($dataFull, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Backupmappen får inte ligga inuti Pulstavlans datakatalog."
     }
     $dbDir = Join-Path $DataDir "db"
