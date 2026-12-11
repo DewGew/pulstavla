@@ -34,6 +34,21 @@ import jwt from "jsonwebtoken";
 import { load } from "cheerio"; // ESM-kompatibel
 
 const app = express();
+
+// Privat avstängningsväg som endast används av Windows-tjänstens lokala wrapper.
+// Den är inte tillgänglig från nätverket och kräver en hemlig engångsnyckel.
+const serviceControlToken = process.env.PULSTAVLA_SERVICE_CONTROL_TOKEN;
+app.post("/_internal/service-shutdown", (req, res) => {
+  const remoteAddress = req.socket?.remoteAddress || "";
+  const isLoopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remoteAddress);
+  const suppliedToken = req.get("x-pulstavla-service-token") || "";
+  if (!serviceControlToken || !isLoopback || suppliedToken !== serviceControlToken) {
+    return res.sendStatus(404);
+  }
+  res.status(202).json({ success: true });
+  setTimeout(() => shutdown("SERVICE_SHUTDOWN"), 75);
+});
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Standardläge behåller projektets nuvarande katalogstruktur. Desktop-versionen
