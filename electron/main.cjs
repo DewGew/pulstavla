@@ -47,7 +47,9 @@ function readServiceConfig() {
     backupDirectory: typeof saved.backupDirectory === "string" && saved.backupDirectory.trim()
       ? saved.backupDirectory.trim()
       : path.join(serviceDataPath, "backups"),
-    mcpPublicBaseUrl: typeof saved.mcpPublicBaseUrl === "string" ? saved.mcpPublicBaseUrl : "",
+    mcpPublicBaseUrl: typeof saved.mcpPublicBaseUrl === "string" && saved.mcpPublicBaseUrl.trim()
+      ? saved.mcpPublicBaseUrl.trim()
+      : (process.env.MCP_PUBLIC_BASE_URL || ""),
   };
 }
 
