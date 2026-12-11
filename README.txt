@@ -47,7 +47,10 @@ kommer från den betrodda Pulstavla-publiceringen innan du väljer att fortsätt
 Vid första starten skapas ett administratörskonto automatiskt.
 
 - Användarnamn: admin
-- Lösenord: genereras automatiskt och visas i ett dialogfönster vid första start.
+- Fristående läge: lösenordet visas i ett dialogfönster.
+- Tjänsteläge: lösenordet sparas i C:\ProgramData\Pulstavlan\initial-admin-password.txt.
+  Filen är skyddad och avsedd för den Windows-användare som installerade tjänsten.
+  Logga in, byt lösenord och radera sedan filen.
 
 VIKTIGT:
 Spara lösenordet på en säker plats innan dialogfönstret stängs. Lösenordet visas
@@ -64,18 +67,24 @@ Byt inte namn på, flytta eller radera Pulstavlans datakatalog manuellt när app
 4. VAR LAGRAS DATA?
 -------------------
 
-Windows-versionens data sparas i Electron-appens användarspecifika datakatalog,
-under Windows-profilen. Det är en annan plats än installationsmappen.
+Fristående läge: data sparas i Electron-appens användarspecifika datakatalog
+under Windows-profilen.
+
+Tjänsteläge: data sparas gemensamt i C:\ProgramData\Pulstavlan. Det är en annan
+plats än installationsmappen och gör att servern kan starta före användarinloggning.
 
 Datakatalogen innehåller bland annat:
 
-- data\db\             Pulstavlans databaser.
-- data\docs\           Dokument.
-- data\uploads\        Uppladdade filer och bilagor.
-- data\quality-records\ Kvalitetsregisterfiler.
-- data\.jwt-secret      Lokal hemlighet som används för inloggning/token.
+- db\                  Pulstavlans databaser.
+- docs\                Dokument.
+- uploads\             Uppladdade filer och bilagor.
+- quality-records\     Kvalitetsregisterfiler.
+- .jwt-secret           Lokal hemlighet som används för inloggning/token.
 - certificates\        Lokala HTTPS-certifikat.
 - logs\                Server- och backup-loggar.
+
+I fristående läge ligger dessa mappar under appens userData\data. I tjänsteläge
+ligger de direkt under C:\ProgramData\Pulstavlan.
 
 Den exakta sökvägen bestäms av Electron och Windows användarprofil. Den kan
 öppnas genom att skriva %APPDATA% i Utforskaren och leta efter Pulstavlans
@@ -105,10 +114,13 @@ Skapa backup...
 Automatisk backup kl. 03.00
 - Aktiverar eller inaktiverar daglig automatisk backup.
 - Vid aktivering väljer du en målmapp.
-- Backupen körs varje dag kl. 03.00 medan Pulstavlan-appen är igång.
+- Fristående läge: backupen körs kl. 03.00 medan Pulstavlan-appen är igång.
+- Tjänsteläge: Windows Schemaläggaren kör backupen kl. 03.00 även när
+  kontrollpanelen är stängd och ingen användare är inloggad.
 - Automatiska backuper äldre än 60 dagar rensas bort efter en lyckad backup.
-- Om målmappen är en nätverksenhet måste den vara ansluten och tillgänglig när
-  backupen körs.
+- Tjänstelägets backup körs som LocalSystem. Välj en lokal mapp eller en
+  nätverksplats som Windows SYSTEM-kontot har rätt att skriva till. En
+  nätverksenhet som bara är ansluten i ditt användarkonto fungerar normalt inte.
 
 Välj backupmapp...
 - Byter mapp för den automatiska backupen.
@@ -116,7 +128,8 @@ Välj backupmapp...
 Visa backupstatus
 - Visar om automatisk backup är aktiverad.
 - Visar vald mapp, nästa körning, senaste lyckade backup och eventuellt fel.
-- Backup-loggen finns i appens datakatalog under logs\automatic-backup.log.
+- Backup-loggen finns under logs\automatic-backup.log i datakatalogen.
+  I tjänsteläge är sökvägen C:\ProgramData\Pulstavlan\logs\automatic-backup.log.
 
 Importera backup...
 - Importerar en tidigare Pulstavla-backup (.tar.gz eller .tgz).
@@ -129,7 +142,8 @@ INSTÄLLNINGAR
 Välj serverport...
 - Väljer vilken nätverksport den lokala webbservern ska använda.
 - Det går att ange en port mellan 1024 och 65535.
-- Lämna portfältet tomt för att låta appen välja en ledig port automatiskt.
+- Fristående läge: lämna portfältet tomt för automatisk port.
+- Tjänsteläge: standardporten är 3000; ett tomt fält återgår till 3000.
 - Om porten redan används av ett annat program kan Pulstavlan inte starta på
   den porten. Välj då en annan port.
 
@@ -137,8 +151,10 @@ Tillåt åtkomst från lokalt nätverk
 - Avstängd som standard.
 - När funktionen aktiveras kan andra enheter i samma lokala nätverk ansluta.
 - Appen visar HTTPS-adresser som kan användas från andra datorer och mobiler.
-- Windows-brandväggen kan fråga om åtkomst. Tillåt endast på privata nätverk
-  som du litar på.
+- I tjänsteläge skapas eller tas en brandväggsregel bort automatiskt för
+  privata nätverk. Ändringen kräver administratörsgodkännande.
+- I fristående läge kan Windows-brandväggen fråga om åtkomst. Tillåt endast på
+  privata nätverk som du litar på.
 - Stäng av funktionen om åtkomst från andra enheter inte behövs.
 
 HJÄLP
@@ -218,10 +234,10 @@ AUTOMATISK BACKUP
 3. Välj Arkiv > Automatisk backup kl. 03.00 för att aktivera funktionen.
 4. Kontrollera resultatet via Arkiv > Visa backupstatus.
 
-Viktigt: Den automatiska backupen körs av Windows-appen. Appen måste därför
-vara igång vid den schemalagda tiden. Om datorn är avstängd, sover eller
-backupmappen inte är tillgänglig kan backupen utebli. Kontrollera alltid
-backupstatus efteråt.
+Viktigt: I fristående läge måste appen vara igång vid den schemalagda tiden.
+I tjänsteläge körs backupen av Windows Schemaläggaren oberoende av kontrollpanelen.
+Om datorn är avstängd eller backupmappen inte är tillgänglig kan backupen
+utebli. Kontrollera alltid backupstatus efteråt.
 
 ÅTERSTÄLLNING / IMPORT
 1. Säkerställ att backupfilen kommer från en betrodd Pulstavla-installation.
@@ -340,3 +356,63 @@ installation. Data flyttas genom Pulstavlans backup- och importfunktion.
 Den här instruktionen avser den fristående Windows-versionen. Funktioner och
 menynamn kan ändras i senare versioner. Om instruktionen skiljer sig från
 gränssnittet i den installerade versionen gäller det faktiska gränssnittet.
+
+
+12. WINDOWS-TJÄNSTLÄGE
+----------------------
+
+Den nya Windows-installationen kan köra Pulstavlans server som en riktig
+Windows-tjänst. Tjänsten startar automatiskt med Windows, även om ingen användare
+är inloggad. Electron-fönstret fungerar då som kontrollpanel och öppnar
+webbgränssnittet på den redan startade servern.
+
+INSTALLATION
+- Installationen kräver administratörsbehörighet.
+- Tjänsten heter Pulstavlan Server och körs som LocalSystem.
+- Tjänstens data lagras i C:\ProgramData\Pulstavlan.
+- Vid installationen försöker installationsprogrammet hitta befintliga data
+  under den aktuella Windows-profilen. Om flera eller inga datakataloger hittas
+  kan du välja datakällan manuellt.
+- Befintliga data kopieras. Källdatan flyttas eller raderas inte.
+- Om ingen datakälla väljs skapas en ny installation med ett nytt admin-konto.
+- Installationen skapar en daglig backupaktivitet i Windows Schemaläggaren.
+  Den är inaktiverad tills automatisk backup aktiveras i Pulstavlans meny.
+
+KONTROLLPANEL
+Menyn Pulstavlan Server innehåller:
+- Visa tjänstestatus.
+- Starta server.
+- Stoppa server.
+- Öppna Windows Tjänster.
+
+Start och stopp av tjänsten kan visa en UAC-fråga där Windows begär
+administratörsgodkännande. Servern fortsätter att köras även om kontrollpanelen
+stängs.
+
+BACKUP I TJÄNSTELÄGE
+- Windows Schemaläggaren startar backupjobbet varje dag kl. 03.00.
+- Backupjobbet stoppar tjänsten kontrollerat, skapar och verifierar arkivet och
+  startar sedan tjänsten igen.
+- Automatiska backuper äldre än 60 dagar rensas efter en lyckad backup.
+- Standardmappen är C:\ProgramData\Pulstavlan\backups.
+- Backupen är avstängd som standard och aktiveras via Arkiv-menyn.
+- Backupjobbet körs som LocalSystem. Använd inte en nätverksenhet som endast är
+  mappad i den inloggade användarens session.
+
+DATA OCH AVINSTALLATION
+- Avinstallation av programmet tar bort Windows-tjänsten och dess schemalagda
+  backupjobb, men lämnar C:\ProgramData\Pulstavlan orörd.
+- Radera inte datakatalogen om du vill behålla databaser, dokument eller filer.
+- Den gamla fristående datakatalogen lämnas kvar efter migrering; radera den
+  först när du har verifierat att tjänsteläget fungerar och att en separat
+  backup har skapats.
+
+FELSÖKNING
+- Tjänstelogg: C:\ProgramData\Pulstavlan\logs\service.log.
+- Backup-logg: C:\ProgramData\Pulstavlan\logs\automatic-backup.log.
+- Tjänstens inställningar: C:\ProgramData\Pulstavlan\service-config.json.
+- Första admin-lösenordet (endast vid ny installation):
+  C:\ProgramData\Pulstavlan\initial-admin-password.txt.
+
+Tjänsteläget använder WinSW som Windows Service Wrapper. WinSW är licensierat
+under MIT. Licenstexten finns i installationsresursen service\WinSW-LICENSE.txt.
