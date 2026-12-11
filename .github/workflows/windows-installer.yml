@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - development
+      - feature/windows-service
     paths:
       - "package.json"
       - "package-lock.json"
