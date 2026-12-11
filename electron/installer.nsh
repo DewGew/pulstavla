@@ -13,7 +13,7 @@
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File "$INSTDIR\resources\service\install-service.ps1" -InstallDir "$INSTDIR"'
   Pop $0
   StrCmp $0 "0" serviceInstallDone
-  MessageBox MB_ICONEXCLAMATION|MB_OK "Pulstavlan installerades, men Windows-tjänsten kunde inte startas automatiskt. Du kan köra install-service.ps1 som administratör i mappen resources\service."
+  MessageBox MB_ICONEXCLAMATION|MB_OK "Pulstavlan installerades, men Windows-tjänsten kunde inte startas automatiskt. Installationsloggen finns i C:\\ProgramData\\Pulstavlan\\logs\\service-install.log. Kontrollera loggen innan du försöker installera tjänsten manuellt."
 serviceInstallDone:
 !macroend
 
