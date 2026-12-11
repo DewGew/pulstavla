@@ -159,7 +159,7 @@ $configAcl.SetAccessRuleProtection($true, $false)
 foreach ($identitySid in @($systemSid, $administratorsSid)) {
     $configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($identitySid, [System.Security.AccessControl.FileSystemRights]::FullControl, $allow)))
 }
-$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usersSid, [System.Security.AccessControl.FileSystemRights]::Read, $allow)))
+$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usersSid, [System.Security.AccessControl.FileSystemRights]::Modify, $allow)))
 $configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUserSid, [System.Security.AccessControl.FileSystemRights]::Modify, $allow)))
 Set-Acl -LiteralPath $configPath -AclObject $configAcl
 
