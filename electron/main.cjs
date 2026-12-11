@@ -447,7 +447,27 @@ async function startLocalServer() {
       await waitForServiceState("RUNNING");
     }
     await waitForServer(`${serverOrigin}/health`, { exitCode: null }, 45000);
-    return { origin: serverOrigin, firstRun: false, initialPassword: null };
+
+    // Tjänstevärden skapar lösenordsfilen vid första uppstarten.
+    // Läs den här så att kontrollpanelen kan visa samma engångsdialog som desktopläget.
+    const initialPasswordPath = path.join(serviceDataPath, "initial-admin-password.txt");
+    const initialPasswordShownPath = path.join(serviceDataPath, ".initial-admin-password-shown");
+    let firstRun = false;
+    let initialPassword = null;
+    if (!fs.existsSync(initialPasswordShownPath) && !hasExistingUsers(path.join(serviceDataPath, "db", "users.db"))) {
+      try {
+        const instructions = fs.readFileSync(initialPasswordPath, "utf8");
+        const match = instructions.match(/^Lösenord:\\s*(.+)$/m);
+        if (match && match[1].trim().length >= 12) {
+          initialPassword = match[1].trim();
+          firstRun = true;
+        }
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+    }
+
+    return { origin: serverOrigin, firstRun, initialPassword };
   }
   const appPath = app.getAppPath();
   const dataPath = path.join(app.getPath("userData"), "data");
@@ -1473,6 +1493,14 @@ app.whenReady().then(async () => {
         cancelId: 1,
         noLink: true,
       });
+
+      if (serviceMode) {
+        try {
+          fs.writeFileSync(path.join(serviceDataPath, ".initial-admin-password-shown"), new Date().toISOString(), { flag: "wx" });
+        } catch (error) {
+          if (error.code !== "EEXIST") writeServerStartupLog(`Kunde inte markera visad admininformation: ${error.message}`);
+        }
+      }
 
       if (result.response === 0) {
         try {
