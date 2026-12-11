@@ -111,6 +111,7 @@ if (-not (Test-Path -LiteralPath $configPath)) {
         allowLan = $false
         automaticBackupEnabled = $false
         backupDirectory = (Join-Path $DataDir "backups")
+        mcpPublicBaseUrl = [string]$env:MCP_PUBLIC_BASE_URL
     } | ConvertTo-Json
     [IO.File]::WriteAllText($configPath, $defaultConfig, [Text.UTF8Encoding]::new($false))
 }
