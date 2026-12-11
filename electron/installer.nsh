@@ -1,4 +1,7 @@
 !macro customInit
+  DetailPrint "Stoppar eventuell pågående automatisk backup..."
+  nsExec::ExecToLog '"$SYSDIR\schtasks.exe" /End /TN Pulstavlan-AutomaticBackup'
+  Pop $0
   DetailPrint "Stoppar Pulstavlan Server inför installation eller uppdatering..."
   IfFileExists "$INSTDIR\resources\service\PulstavlaService.exe" 0 +3
   nsExec::ExecToLog '"$INSTDIR\resources\service\PulstavlaService.exe" stop'
