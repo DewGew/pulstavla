@@ -228,7 +228,7 @@ function writeInitialAdminInstructions(password) {
     "",
   ].join("\r\n");
   fs.writeFileSync(filePath, content, "utf8");
-  log("Första administratörskontot skapades. Inloggningsuppgifter finns i initial-admin-password.txt.");
+  log("Första administratörens inloggningsuppgifter har sparats i initial-admin-password.txt.");
 }
 
 async function start() {
@@ -264,6 +264,7 @@ async function start() {
     env.MCP_PUBLIC_BASE_URL = config.mcpPublicBaseUrl.trim();
   }
   if (firstRun) {
+    writeInitialAdminInstructions(initialPassword);
     env.INITIAL_ADMIN_USERNAME = "admin";
     env.INITIAL_ADMIN_PASSWORD = initialPassword;
     env.INITIAL_ADMIN_NAME = "Administratör";
@@ -296,7 +297,6 @@ async function start() {
   });
 
   await waitForServer(`${origin}/health`);
-  if (firstRun) writeInitialAdminInstructions(initialPassword);
   log(`Pulstavlan är redo: ${origin}`);
 }
 
