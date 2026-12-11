@@ -407,8 +407,11 @@ async function startLocalServer() {
     serverOrigin = \`https://127.0.0.1:\${serverPort}\`;
     appDataPath = serviceDataPath;
     mobileCertificatePath = path.join(serviceDataPath, "certificates", "pulstavla-root.cer");
-    if (getServiceState() !== "RUNNING") {
+    const state = getServiceState();
+    if (state === "STOPPED") {
       runElevatedServiceCommand("start");
+      await waitForServiceState("RUNNING");
+    } else if (state !== "RUNNING") {
       await waitForServiceState("RUNNING");
     }
     await waitForServer(\`\${serverOrigin}/health\`, { exitCode: null }, 45000);
@@ -1127,6 +1130,55 @@ function getPreferredAccessOrigin() {
 
 function installApplicationMenu() {
   const template = [
+    ...(serviceMode ? [{
+      label: "Pulstavlan Server",
+      submenu: [
+        {
+          label: "Visa tjänstestatus",
+          click: () => dialog.showMessageBox(mainWindow, {
+            type: "info",
+            title: "Pulstavlan Server",
+            message: "Tjänstestatus: " + getServiceState(),
+            detail: "Tjänsten körs oberoende av att kontrollpanelen är öppen.",
+            buttons: ["OK"],
+            noLink: true,
+          }),
+        },
+        {
+          label: "Starta server",
+          click: async () => {
+            try {
+              const { origin } = await startLocalServer();
+              if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(origin);
+            } catch (error) {
+              dialog.showErrorBox("Kunde inte starta Pulstavlan Server", error.message);
+            }
+          },
+        },
+        {
+          label: "Stoppa server",
+          click: async () => {
+            try {
+              await stopLocalServer();
+              await dialog.showMessageBox(mainWindow, {
+                type: "info",
+                title: "Pulstavlan Server stoppad",
+                message: "Servern är stoppad. Kontrollpanelen är fortfarande öppen.",
+                buttons: ["OK"],
+                noLink: true,
+              });
+            } catch (error) {
+              dialog.showErrorBox("Kunde inte stoppa Pulstavlan Server", error.message);
+            }
+          },
+        },
+        { type: "separator" },
+        {
+          label: "Öppna Windows Tjänster",
+          click: () => spawn("services.msc", [], { detached: true, stdio: "ignore", windowsHide: true }).unref(),
+        },
+      ],
+    }] : []),
     {
       label: "Arkiv",
       submenu: [
