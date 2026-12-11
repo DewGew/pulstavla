@@ -1038,8 +1038,14 @@ async function importDatabaseBackup() {
 async function setServerPort(port) {
   const previous = configuredServerPort;
   try {
-    saveServerPortSetting(port);
-    await stopLocalServer();
+    if (serviceMode) {
+      // Tjänstens stop-kommando måste använda den gamla porten tills servern har stängts.
+      await stopLocalServer();
+      saveServerPortSetting(port);
+    } else {
+      saveServerPortSetting(port);
+      await stopLocalServer();
+    }
     if (serviceMode && networkAccessEnabled) configureServiceFirewall(true, port || 3000);
     const result = await startLocalServer();
     if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(result.origin);
