@@ -82,9 +82,14 @@ try {
         Remove-Item -LiteralPath $archivePath -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath "$archivePath.sha256" -Force -ErrorAction SilentlyContinue
     }
+    $previousStatus = @{}
+    $previousStatusPath = Join-Path $DataDir "backup-status.json"
+    if (Test-Path -LiteralPath $previousStatusPath) {
+        try { $previousStatus = Get-Content -LiteralPath $previousStatusPath -Raw | ConvertFrom-Json } catch { }
+    }
     $status = @{
-        lastBackupAt = $null
-        lastBackupPath = $null
+        lastBackupAt = $previousStatus.lastBackupAt
+        lastBackupPath = $previousStatus.lastBackupPath
         lastBackupError = $_.Exception.Message
     } | ConvertTo-Json
     $statusPath = Join-Path $DataDir "backup-status.json"
