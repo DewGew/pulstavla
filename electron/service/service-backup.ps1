@@ -72,7 +72,7 @@ try {
     $statusPath = Join-Path $DataDir "backup-status.json"
     [IO.File]::WriteAllText($statusPath, $status, [Text.UTF8Encoding]::new($false))
     $statusAcl = Get-Acl -LiteralPath $statusPath
-    $statusAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Read", "Allow")))
+    $statusAcl.SetAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Read", "Allow")))
     Set-Acl -LiteralPath $statusPath -AclObject $statusAcl
     Write-BackupLog "Backup skapad och verifierad: $archivePath"
 } catch {
@@ -88,7 +88,7 @@ try {
     $statusPath = Join-Path $DataDir "backup-status.json"
     [IO.File]::WriteAllText($statusPath, $status, [Text.UTF8Encoding]::new($false))
     $statusAcl = Get-Acl -LiteralPath $statusPath
-    $statusAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Read", "Allow")))
+    $statusAcl.SetAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Read", "Allow")))
     Set-Acl -LiteralPath $statusPath -AclObject $statusAcl
     Write-BackupLog "BACKUPFEL: $($_.Exception.Message)"
     throw
