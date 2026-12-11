@@ -1367,8 +1367,8 @@ function buildTrayMenu() {
     { label: "Öppna kontrollpanelen", click: showControlPanel },
     { label: "Starta tjänsten", enabled: !running && state !== "START_PENDING" && state !== "STOP_PENDING" && state !== "NOT_INSTALLED", click: async () => {
       try {
-        runElevatedServiceCommand("start");
-        await waitForServiceState("RUNNING");
+        const { origin } = await startLocalServer();
+        if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(origin);
         refreshMenu();
       } catch (error) {
         dialog.showErrorBox("Kunde inte starta Pulstavlan Server", error.message);
@@ -1395,10 +1395,9 @@ function createTrayIcon() {
   const icon = nativeImage.createFromDataURL("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
   trayIcon = new Tray(icon.resize({ width: 16, height: 16 }));
   trayIcon.setToolTip("Pulstavlan – kontrollpanel");
-  trayIcon.setContextMenu(buildTrayMenu());
   trayIcon.on("click", showControlPanel);
   trayIcon.on("double-click", showControlPanel);
-  trayIcon.on("right-click", () => trayIcon.setContextMenu(buildTrayMenu()));
+  trayIcon.on("right-click", () => trayIcon.popUpContextMenu(buildTrayMenu()));
 }
 
 function createWindow(url) {
