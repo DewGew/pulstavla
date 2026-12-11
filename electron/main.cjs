@@ -372,7 +372,7 @@ function ensureTlsCertificates(addresses) {
   const pfxPath = path.join(dir, "server.pfx");
   mobileCertificatePath = path.join(dir, "pulstavla-root.cer");
   const script = app.isPackaged
-    ? path.join(process.resourcesPath, "electron", "create-certificates.ps1")
+    ? path.join(process.resourcesPath, "service", "create-certificates.ps1")
     : path.join(app.getAppPath(), "electron", "create-certificates.ps1");
   execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-CertificateDir", dir, "-IpAddresses", ["127.0.0.1", ...addresses].join(","), "-Passphrase", passphrase], { windowsHide: true, stdio: "pipe" });
   return { pfxPath, passphrase };
