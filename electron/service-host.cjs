@@ -51,6 +51,62 @@ function loadConfig() {
   }
 }
 
+function ensureServiceControlToken() {
+  const tokenPath = path.join(DATA_DIR, ".service-control-token");
+  try {
+    const existing = fs.readFileSync(tokenPath, "utf8").trim();
+    if (existing.length >= 32) return existing;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const token = crypto.randomBytes(48).toString("hex");
+  fs.writeFileSync(tokenPath, token, { mode: 0o600 });
+  return token;
+}
+
+function requestGracefulShutdown() {
+  const config = loadConfig();
+  const tokenPath = path.join(DATA_DIR, ".service-control-token");
+  const token = fs.readFileSync(tokenPath, "utf8").trim();
+  const markerPath = path.join(DATA_DIR, ".service-stop-requested");
+  fs.writeFileSync(markerPath, JSON.stringify({ token, requestedAt: Date.now() }), "utf8");
+  return new Promise((resolve, reject) => {
+    const request = https.request({
+      hostname: "127.0.0.1",
+      port: config.port,
+      path: "/_internal/service-shutdown",
+      method: "POST",
+      rejectUnauthorized: false,
+      headers: { "x-pulstavla-service-token": token },
+    }, (response) => {
+      response.resume();
+      if (response.statusCode === 202) resolve();
+      else {
+        try { fs.unlinkSync(markerPath); } catch {}
+        reject(new Error("Servern accepterade inte den kontrollerade avstängningen (HTTP " + response.statusCode + ")."));
+      }
+    });
+    request.setTimeout(8000, () => request.destroy(new Error("Timeout vid kontrollerad avstängning.")));
+    request.once("error", (error) => {
+      try { fs.unlinkSync(markerPath); } catch {}
+      reject(error);
+    });
+    request.end();
+  });
+}
+
+function consumeGracefulStopMarker() {
+  const markerPath = path.join(DATA_DIR, ".service-stop-requested");
+  try {
+    const marker = JSON.parse(fs.readFileSync(markerPath, "utf8"));
+    const token = fs.readFileSync(path.join(DATA_DIR, ".service-control-token"), "utf8").trim();
+    fs.unlinkSync(markerPath);
+    return marker.token === token && Date.now() - Number(marker.requestedAt) < 60000;
+  } catch {
+    return false;
+  }
+}
+
 function ensureSecret() {
   const secretPath = path.join(DATA_DIR, ".jwt-secret");
   try {
@@ -185,6 +241,7 @@ async function start() {
   const certificates = ensureCertificates(addresses);
   const firstRun = !hasExistingUsers();
   const initialPassword = firstRun ? getInitialAdminPassword() : null;
+  const serviceControlToken = ensureServiceControlToken();
   const origin = \`https://127.0.0.1:\${config.port}\`;
   const allowedOrigins = [origin, ...addresses.map((address) => \`https://\${address}:\${config.port}\`)];
   const serverPath = path.join(path.dirname(process.execPath), "resources", "app.asar", "server.js");
@@ -200,6 +257,7 @@ async function start() {
     CORS_ORIGINS: allowedOrigins.join(","),
     TLS_PFX_PATH: certificates.pfxPath,
     TLS_PFX_PASSPHRASE: certificates.passphrase,
+    PULSTAVLA_SERVICE_CONTROL_TOKEN: serviceControlToken,
   };
   if (firstRun) {
     env.INITIAL_ADMIN_USERNAME = "admin";
@@ -223,7 +281,12 @@ async function start() {
   serverProcess.once("exit", (code, signal) => {
     log(\`Serverprocessen avslutades. Kod=\${code}, signal=\${signal || "ingen"}\`);
     if (!stopping) {
-      process.exitCode = code && code !== 0 ? code : 1;
+      if (consumeGracefulStopMarker()) {
+        stopping = true;
+        process.exitCode = 0;
+      } else {
+        process.exitCode = code && code !== 0 ? code : 1;
+      }
       setImmediate(() => process.exit(process.exitCode));
     }
   });
@@ -261,7 +324,14 @@ process.on("uncaughtException", (error) => {
   void stop("uncaughtException", 1);
 });
 
-start().catch((error) => {
-  log("Tjänsten kunde inte starta: " + (error.stack || error.message));
-  void stop("startup-failure", 1);
-});
+if (process.argv.includes("--stop")) {
+  requestGracefulShutdown().then(() => process.exit(0)).catch((error) => {
+    process.stderr.write("Kontrollerad avstängning misslyckades: " + error.message + "\r\n");
+    process.exit(1);
+  });
+} else {
+  start().catch((error) => {
+    log("Tjänsten kunde inte starta: " + (error.stack || error.message));
+    void stop("startup-failure", 1);
+  });
+}
