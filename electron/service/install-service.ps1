@@ -56,7 +56,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "resources\app.asar") -P
 
 Write-Step "Förbereder gemensam datakatalog"
 New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
-foreach ($folder in @("db", "docs", "uploads", "quality-records", "logs", "certificates", "backups")) {
+foreach ($folder in @("db", "docs", "uploads", "quality-records", "logs", "certificates", "backups", ".import-staging")) {
     New-Item -ItemType Directory -Force -Path (Join-Path $DataDir $folder) | Out-Null
 }
 
@@ -150,8 +150,20 @@ foreach ($identitySid in @($systemSid, $administratorsSid)) {
     $acl.AddAccessRule($rule)
 }
 $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUserSid, [System.Security.AccessControl.FileSystemRights]::Modify, $inherit, $propagation, $allow)))
-$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usersSid, [System.Security.AccessControl.FileSystemRights]::Traverse, [System.Security.AccessControl.InheritanceFlags]::None, [System.Security.AccessControl.PropagationFlags]::None, $allow)))
+$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usersSid, ([System.Security.AccessControl.FileSystemRights]::Traverse -bor [System.Security.AccessControl.FileSystemRights]::CreateDirectories), [System.Security.AccessControl.InheritanceFlags]::None, [System.Security.AccessControl.PropagationFlags]::None, $allow)))
 Set-Acl -LiteralPath $DataDir -AclObject $acl
+
+# Kontrollpanelen får endast skriva importens temporära filer i en separat katalog.
+$stagingPath = Join-Path $DataDir ".import-staging"
+$stagingAcl = New-Object System.Security.AccessControl.DirectorySecurity
+$stagingAcl.SetAccessRuleProtection($true, $false)
+$stagingAcl.SetOwner($administratorsSid)
+foreach ($identitySid in @($systemSid, $administratorsSid)) {
+    $stagingAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($identitySid, [System.Security.AccessControl.FileSystemRights]::FullControl, $inherit, $propagation, $allow)))
+}
+$stagingAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usersSid, [System.Security.AccessControl.FileSystemRights]::Modify, $inherit, $propagation, $allow)))
+$stagingAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUserSid, [System.Security.AccessControl.FileSystemRights]::Modify, $inherit, $propagation, $allow)))
+Set-Acl -LiteralPath $stagingPath -AclObject $stagingAcl
 
 # Tjänstekonfigurationen kan läsas av kontrollpanelen; övriga data förblir skyddade.
 $configAcl = New-Object System.Security.AccessControl.FileSecurity
