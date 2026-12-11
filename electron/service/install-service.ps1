@@ -161,10 +161,7 @@ $xml = @"
   <delayedAutoStart>true</delayedAutoStart>
   <onfailure action="restart" delay="10 sec" />
   <logpath>$DataDir\logs\service-wrapper</logpath>
-  <log mode="roll-by-size">
-    <sizeThreshold>10240</sizeThreshold>
-    <keepFiles>8</keepFiles>
-  </log>
+  <log mode="roll" />
 </service>
 "@
 Set-Content -LiteralPath $serviceXml -Value $xml -Encoding UTF8
