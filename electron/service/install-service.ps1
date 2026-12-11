@@ -190,10 +190,14 @@ $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit
 Register-ScheduledTask -TaskName $backupTaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 
 Write-Step "Startar Pulstavlan Server"
+$readyLog = Join-Path $DataDir "logs\service.log"
+if (Test-Path -LiteralPath $readyLog) {
+    $oldLogPath = Join-Path $DataDir ("logs\service-previous-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".log")
+    Move-Item -LiteralPath $readyLog -Destination $oldLogPath
+}
 Start-Service -Name $serviceName
 (Get-Service -Name $serviceName).WaitForStatus("Running", [TimeSpan]::FromSeconds(45))
 
-$readyLog = Join-Path $DataDir "logs\service.log"
 $ready = $false
 for ($attempt = 0; $attempt -lt 60; $attempt++) {
     if (Test-Path -LiteralPath $readyLog) {
