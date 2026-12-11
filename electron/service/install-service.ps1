@@ -148,8 +148,13 @@ $xml = @"
   <name>Pulstavlan Server</name>
   <description>Pulstavlans webbserver. Startas automatiskt med Windows.</description>
   <executable>%BASE%\..\..\Pulstavlan.exe</executable>
-  <arguments>"%BASE%\..\app.asar\electron\service-host.cjs"</arguments>
+  <startarguments>"%BASE%\..\app.asar\electron\service-host.cjs"</startarguments>
+  <stoparguments>"%BASE%\..\app.asar\electron\service-host.cjs" --stop</stoparguments>
+  <stoptimeout>30sec</stoptimeout>
   <workingdirectory>%BASE%\..\..</workingdirectory>
+  <serviceaccount>
+    <user>LocalSystem</user>
+  </serviceaccount>
   <env name="ELECTRON_RUN_AS_NODE" value="1" />
   <env name="PULSTAVLA_DATA_DIR" value="$DataDir" />
   <startmode>Automatic</startmode>
