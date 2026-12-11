@@ -2,7 +2,7 @@
   DetailPrint "Stoppar Pulstavlan Server inför installation eller uppdatering..."
   nsExec::ExecToLog '"$SYSDIR\sc.exe" stop PulstavlanService'
   Pop $0
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Start-Sleep -Seconds 10"'
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Start-Sleep -Seconds 15"'
   Pop $0
 !macroend
 
