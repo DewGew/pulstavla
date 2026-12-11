@@ -257,6 +257,10 @@ if (-not $ready) { throw "Pulstavlan startade som Windows-tjänst men webbserver
 $adminPasswordFile = Join-Path $DataDir "initial-admin-password.txt"
 if (Test-Path -LiteralPath $adminPasswordFile) {
     $passwordAcl = Get-Acl -LiteralPath $adminPasswordFile
+    # Kontrollpanelen kan köras som en standardanvändare som inte är samma
+    # konto som användes för UAC-installationen. Ge därför läsrätt endast
+    # till den separata engångsfilen, aldrig till databasmappen.
+    $passwordAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usersSid, [System.Security.AccessControl.FileSystemRights]::Read, [System.Security.AccessControl.AccessControlType]::Allow)))
     $passwordAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUserSid, [System.Security.AccessControl.FileSystemRights]::Read, [System.Security.AccessControl.AccessControlType]::Allow)))
     Set-Acl -LiteralPath $adminPasswordFile -AclObject $passwordAcl
 }
