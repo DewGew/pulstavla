@@ -1,4 +1,4 @@
-#Requires -RunAsAdministrator
+﻿#Requires -RunAsAdministrator
 [CmdletBinding()]
 param(
     [string]$InstallDir = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
