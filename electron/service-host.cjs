@@ -146,9 +146,20 @@ function waitForServer(url, timeoutMs = 45000) {
   });
 }
 
+function getInitialAdminPassword() {
+  const filePath = path.join(DATA_DIR, "initial-admin-password.txt");
+  try {
+    const content = fs.readFileSync(filePath, "utf8");
+    const match = content.match(/^Lösenord:\s*(.+)$/m);
+    if (match && match[1].trim().length >= 12) return match[1].trim();
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  return crypto.randomBytes(18).toString("base64url");
+}
+
 function writeInitialAdminInstructions(password) {
   const filePath = path.join(DATA_DIR, "initial-admin-password.txt");
-  if (fs.existsSync(filePath)) return;
   const content = [
     "Pulstavlan – första inloggningen",
     "",
@@ -159,7 +170,7 @@ function writeInitialAdminInstructions(password) {
     "Filen är avsedd att endast vara åtkomlig för Windows-administratörer.",
     "",
   ].join("\r\n");
-  fs.writeFileSync(filePath, content, { flag: "wx", mode: 0o600 });
+  fs.writeFileSync(filePath, content, "utf8");
   log("Första administratörskontot skapades. Inloggningsuppgifter finns i initial-admin-password.txt.");
 }
 
@@ -173,7 +184,7 @@ async function start() {
   const addresses = config.allowLan ? getLanAddresses() : [];
   const certificates = ensureCertificates(addresses);
   const firstRun = !hasExistingUsers();
-  const initialPassword = firstRun ? crypto.randomBytes(18).toString("base64url") : null;
+  const initialPassword = firstRun ? getInitialAdminPassword() : null;
   const origin = \`https://127.0.0.1:\${config.port}\`;
   const allowedOrigins = [origin, ...addresses.map((address) => \`https://\${address}:\${config.port}\`)];
   const serverPath = path.join(path.dirname(process.execPath), "resources", "app.asar", "server.js");
@@ -222,7 +233,7 @@ async function start() {
   log(\`Pulstavlan är redo: \${origin}\`);
 }
 
-async function stop(signal) {
+async function stop(signal, exitCode = 0) {
   if (stopping) return;
   stopping = true;
   log(\`Mottog \${signal}. Stänger Pulstavlans server.\`);
@@ -240,17 +251,17 @@ async function stop(signal) {
       try { child.kill("SIGTERM"); } catch { resolve(); }
     });
   }
-  process.exit(0);
+  process.exit(exitCode);
 }
 
 process.on("SIGTERM", () => { void stop("SIGTERM"); });
 process.on("SIGINT", () => { void stop("SIGINT"); });
 process.on("uncaughtException", (error) => {
   log("Ohanterat fel i tjänsteprocessen: " + (error.stack || error.message));
-  void stop("uncaughtException").finally(() => process.exit(1));
+  void stop("uncaughtException", 1);
 });
 
 start().catch((error) => {
   log("Tjänsten kunde inte starta: " + (error.stack || error.message));
-  process.exit(1);
+  void stop("startup-failure", 1);
 });
