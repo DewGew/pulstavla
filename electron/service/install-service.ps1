@@ -143,7 +143,7 @@ $xml = @"
   <arguments>"%BASE%\..\app.asar\electron\service-host.cjs"</arguments>
   <workingdirectory>%BASE%\..\..</workingdirectory>
   <env name="ELECTRON_RUN_AS_NODE" value="1" />
-  <env name="PULSTAVLA_DATA_DIR" value="$($DataDir.Replace('\','\\'))" />
+  <env name="PULSTAVLA_DATA_DIR" value="$DataDir" />
   <startmode>Automatic</startmode>
   <delayedAutoStart>true</delayedAutoStart>
   <onfailure action="restart" delay="10 sec" />
