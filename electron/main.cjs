@@ -146,6 +146,10 @@ const DATABASE_FILES = [
   "kpiValues.db",
 ];
 
+// Auditloggen infördes senare och kan saknas i äldre backuper.
+const OPTIONAL_DATABASE_FILES = ["auditLog.db"];
+const ALLOWED_DATABASE_FILES = [...DATABASE_FILES, ...OPTIONAL_DATABASE_FILES];
+
 const DATA_DIRECTORIES = ["db", "docs", "uploads", "quality-records"];
 
 function loadOrCreateSecret(dataPath) {
@@ -589,7 +593,7 @@ async function inspectBackupArchive(archivePath) {
           if (!isDirectory) throw new Error("Ogiltig katalogpost i backupen.");
           seenDbDirectory = true;
         } else {
-          if (parts.length !== 2 || isDirectory || !DATABASE_FILES.includes(parts[1])) {
+          if (parts.length !== 2 || isDirectory || !ALLOWED_DATABASE_FILES.includes(parts[1])) {
             throw new Error(`Otillåten databasfil i backupen: ${entryPath}`);
           }
           if (seenDatabaseFiles.has(parts[1])) {
@@ -616,9 +620,15 @@ async function inspectBackupArchive(archivePath) {
   }
 }
 function validateDatabaseFiles(dbPath) {
-  for (const name of DATABASE_FILES) {
+  for (const name of ALLOWED_DATABASE_FILES) {
     const filePath = path.join(dbPath, name);
-    const stat = fs.lstatSync(filePath);
+    let stat;
+    try {
+      stat = fs.lstatSync(filePath);
+    } catch (error) {
+      if (error.code === "ENOENT" && OPTIONAL_DATABASE_FILES.includes(name)) continue;
+      throw error;
+    }
     if (!stat.isFile() || stat.isSymbolicLink()) {
       throw new Error(`Databasfilen är inte en vanlig fil: ${name}`);
     }
