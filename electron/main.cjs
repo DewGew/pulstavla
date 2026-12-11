@@ -71,8 +71,8 @@ function detectInstalledService() {
 function getServiceState() {
   try {
     const output = execFileSync("sc.exe", ["query", SERVICE_NAME], { windowsHide: true, stdio: "pipe", encoding: "utf8" });
-    if (/STATE\\s*:\\s*4\\s+RUNNING/i.test(output)) return "RUNNING";
-    if (/STATE\\s*:\\s*1\\s+STOPPED/i.test(output)) return "STOPPED";
+    if (/STATE\s*:\s*4\s+RUNNING/i.test(output)) return "RUNNING";
+    if (/STATE\s*:\s*1\s+STOPPED/i.test(output)) return "STOPPED";
     return "PENDING";
   } catch (error) {
     const output = String(error.stdout || "") + String(error.stderr || "");
