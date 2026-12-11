@@ -411,6 +411,9 @@ FELSÖKNING
 - Tjänstelogg: C:\ProgramData\Pulstavlan\logs\service.log.
 - Backup-logg: C:\ProgramData\Pulstavlan\logs\automatic-backup.log.
 - Tjänstens inställningar: C:\ProgramData\Pulstavlan\service-config.json.
+  Filen innehåller port, LAN-åtkomst, backupmapp och valfri mcpPublicBaseUrl.
+  Om MCP används och MCP_PUBLIC_BASE_URL tidigare var satt som användarvariabel
+  kopieras värdet vid installationen. Det kan även anges i service-config.json.
 - Första admin-lösenordet (endast vid ny installation):
   C:\ProgramData\Pulstavlan\initial-admin-password.txt.
 
