@@ -181,6 +181,11 @@ function getLanAddresses() {
 }
 
 function loadServerPortSetting() {
+  if (serviceMode) {
+    try { configuredServerPort = readServiceConfig().port; }
+    catch (error) { console.error("Kunde inte läsa tjänstens portinställning:", error); configuredServerPort = 3000; }
+    return;
+  }
   const settingPath = path.join(app.getPath("userData"), "server-port.json");
   try {
     const parsed = JSON.parse(fs.readFileSync(settingPath, "utf8"));
@@ -193,31 +198,56 @@ function loadServerPortSetting() {
 }
 
 function saveServerPortSetting(port) {
-  const settingPath = path.join(app.getPath("userData"), "server-port.json");
-  fs.writeFileSync(settingPath, JSON.stringify({ port }), { mode: 0o600 });
+  if (serviceMode) writeServiceConfig({ port: port || 3000 });
+  else {
+    const settingPath = path.join(app.getPath("userData"), "server-port.json");
+    fs.writeFileSync(settingPath, JSON.stringify({ port }), { mode: 0o600 });
+  }
   configuredServerPort = port;
 }
 
 function loadNetworkAccessSetting() {
+  if (serviceMode) {
+    try { networkAccessEnabled = readServiceConfig().allowLan; }
+    catch (error) { console.error("Kunde inte läsa tjänstens nätverksinställning:", error); networkAccessEnabled = false; }
+    return;
+  }
   const settingPath = path.join(app.getPath("userData"), "network-access.json");
   try {
     const parsed = JSON.parse(fs.readFileSync(settingPath, "utf8"));
     networkAccessEnabled = parsed.enabled === true;
   } catch (error) {
-    if (error.code !== "ENOENT") {
-      console.error("Kunde inte läsa nätverksinställningen:", error);
-    }
+    if (error.code !== "ENOENT") console.error("Kunde inte läsa nätverksinställningen:", error);
     networkAccessEnabled = false;
   }
 }
 
 function saveNetworkAccessSetting(enabled) {
-  const settingPath = path.join(app.getPath("userData"), "network-access.json");
-  fs.writeFileSync(settingPath, JSON.stringify({ enabled }), { mode: 0o600 });
+  if (serviceMode) writeServiceConfig({ allowLan: enabled });
+  else {
+    const settingPath = path.join(app.getPath("userData"), "network-access.json");
+    fs.writeFileSync(settingPath, JSON.stringify({ enabled }), { mode: 0o600 });
+  }
   networkAccessEnabled = enabled;
 }
 
 function loadBackupScheduleSetting() {
+  if (serviceMode) {
+    try {
+      const config = readServiceConfig();
+      const statusPath = path.join(serviceDataPath, "backup-status.json");
+      let status = {};
+      try { status = JSON.parse(fs.readFileSync(statusPath, "utf8")); } catch {}
+      backupSchedule = {
+        enabled: config.automaticBackupEnabled,
+        directory: config.backupDirectory,
+        lastBackupAt: typeof status.lastBackupAt === "string" ? status.lastBackupAt : null,
+        lastBackupPath: typeof status.lastBackupPath === "string" ? status.lastBackupPath : null,
+        lastBackupError: typeof status.lastBackupError === "string" ? status.lastBackupError : null,
+      };
+    } catch (error) { console.error("Kunde inte läsa tjänstens backupinställning:", error); }
+    return;
+  }
   const settingPath = path.join(app.getPath("userData"), "backup-schedule.json");
   try {
     const parsed = JSON.parse(fs.readFileSync(settingPath, "utf8"));
@@ -234,6 +264,13 @@ function loadBackupScheduleSetting() {
 }
 
 function saveBackupScheduleSetting() {
+  if (serviceMode) {
+    writeServiceConfig({
+      automaticBackupEnabled: backupSchedule.enabled,
+      backupDirectory: backupSchedule.directory || path.join(serviceDataPath, "backups"),
+    });
+    return;
+  }
   const settingPath = path.join(app.getPath("userData"), "backup-schedule.json");
   fs.writeFileSync(settingPath, JSON.stringify(backupSchedule, null, 2), { mode: 0o600 });
 }
