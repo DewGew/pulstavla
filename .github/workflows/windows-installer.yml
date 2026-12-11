@@ -46,8 +46,11 @@ jobs:
       - name: Install dependencies from lockfile
         run: npm ci --no-audit --no-fund
 
-      - name: Check Electron main-process syntax
-        run: node --check electron/main.cjs
+      - name: Check Electron and Windows service scripts
+        run: |
+          node --check electron/main.cjs
+          node --check electron/service-host.cjs
+          node --check electron/service/prepare-winsw.cjs
 
       - name: Build Windows installer
         run: npm run dist:win
