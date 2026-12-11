@@ -147,7 +147,7 @@ const DATABASE_FILES = [
 ];
 
 // Auditloggen infördes senare och kan saknas i äldre backuper.
-const OPTIONAL_DATABASE_FILES = ["auditLog.db", "qualityRecords.db"];
+const OPTIONAL_DATABASE_FILES = ["auditLog.db", "qualityRecords.db", "mcpOAuth.db"];
 const ALLOWED_DATABASE_FILES = [...DATABASE_FILES, ...OPTIONAL_DATABASE_FILES];
 
 const DATA_DIRECTORIES = ["db", "docs", "uploads", "quality-records"];
