@@ -399,6 +399,21 @@ function waitForServer(url, child, timeoutMs = 30000) {
 }
 
 async function startLocalServer() {
+  if (serviceMode) {
+    const config = readServiceConfig();
+    configuredServerPort = config.port;
+    networkAccessEnabled = config.allowLan;
+    serverPort = config.port;
+    serverOrigin = \`https://127.0.0.1:\${serverPort}\`;
+    appDataPath = serviceDataPath;
+    mobileCertificatePath = path.join(serviceDataPath, "certificates", "pulstavla-root.cer");
+    if (getServiceState() !== "RUNNING") {
+      runElevatedServiceCommand("start");
+      await waitForServiceState("RUNNING");
+    }
+    await waitForServer(\`\${serverOrigin}/health\`, { exitCode: null }, 45000);
+    return { origin: serverOrigin, firstRun: false, initialPassword: null };
+  }
   const appPath = app.getAppPath();
   const dataPath = path.join(app.getPath("userData"), "data");
   appDataPath = dataPath;
@@ -596,6 +611,13 @@ function validateDatabaseFiles(dbPath) {
 }
 
 async function stopLocalServer() {
+  if (serviceMode) {
+    if (getServiceState() === "RUNNING") {
+      runElevatedServiceCommand("stop");
+      await waitForServiceState("STOPPED", 45000);
+    }
+    return;
+  }
   const child = serverProcess;
   if (!child || child.exitCode !== null) {
     serverProcess = null;
@@ -774,6 +796,7 @@ async function performAutomaticBackup() {
 }
 
 function scheduleNextAutomaticBackup() {
+  if (serviceMode) return;
   if (backupScheduleTimer) {
     clearTimeout(backupScheduleTimer);
     backupScheduleTimer = null;
@@ -1245,6 +1268,14 @@ app.on("certificate-error", (event, webContents, url, error, certificate, callba
 });
 
 app.whenReady().then(async () => {
+  try {
+    serviceMode = detectInstalledService();
+    if (serviceMode) serviceDataPath = path.join(process.env.ProgramData || "C:\\ProgramData", "Pulstavlan");
+  } catch (error) {
+    dialog.showErrorBox("Kunde inte kontrollera Pulstavlan-tjänsten", error.message);
+    app.quit();
+    return;
+  }
   loadNetworkAccessSetting();
   loadServerPortSetting();
   loadBackupScheduleSetting();
