@@ -13,7 +13,7 @@ let serverProcess = null;
 let stopping = false;
 
 function log(message) {
-  const line = \`[\${new Date().toISOString()}] \${message}\`;
+  const line = `[${new Date().toISOString()}] ${message}`;
   try {
     fs.mkdirSync(LOG_DIR, { recursive: true });
     fs.appendFileSync(LOG_PATH, line + "\r\n", "utf8");
@@ -220,7 +220,7 @@ function writeInitialAdminInstructions(password) {
     "Pulstavlan – första inloggningen",
     "",
     "Användarnamn: admin",
-    \`Lösenord: \${password}\`,
+    `Lösenord: ${password}`,
     "",
     "Logga in och byt lösenord. Radera sedan denna fil.",
     "Filen är avsedd att endast vara åtkomlig för Windows-administratörer.",
@@ -242,8 +242,8 @@ async function start() {
   const firstRun = !hasExistingUsers();
   const initialPassword = firstRun ? getInitialAdminPassword() : null;
   const serviceControlToken = ensureServiceControlToken();
-  const origin = \`https://127.0.0.1:\${config.port}\`;
-  const allowedOrigins = [origin, ...addresses.map((address) => \`https://\${address}:\${config.port}\`)];
+  const origin = `https://127.0.0.1:${config.port}`;
+  const allowedOrigins = [origin, ...addresses.map((address) => `https://${address}:${config.port}`)];
   const serverPath = path.join(path.dirname(process.execPath), "resources", "app.asar", "server.js");
   if (!fs.existsSync(serverPath)) throw new Error("server.js saknas i den installerade Pulstavlan-versionen: " + serverPath);
 
@@ -265,7 +265,7 @@ async function start() {
     env.INITIAL_ADMIN_NAME = "Administratör";
   }
 
-  log(\`Startar Pulstavlan Server. Port=\${config.port}, LAN=\${config.allowLan ? "på" : "av"}, datakatalog=\${DATA_DIR}\`);
+  log(`Startar Pulstavlan Server. Port=${config.port}, LAN=${config.allowLan ? "på" : "av"}, datakatalog=${DATA_DIR}`);
   serverProcess = spawn(process.execPath, [serverPath], {
     cwd: DATA_DIR,
     env,
@@ -279,7 +279,7 @@ async function start() {
     if (!stopping) process.exitCode = 1;
   });
   serverProcess.once("exit", (code, signal) => {
-    log(\`Serverprocessen avslutades. Kod=\${code}, signal=\${signal || "ingen"}\`);
+    log(`Serverprocessen avslutades. Kod=${code}, signal=${signal || "ingen"}`);
     if (!stopping) {
       if (consumeGracefulStopMarker()) {
         stopping = true;
@@ -291,15 +291,15 @@ async function start() {
     }
   });
 
-  await waitForServer(\`\${origin}/health\`);
+  await waitForServer(`${origin}/health`);
   if (firstRun) writeInitialAdminInstructions(initialPassword);
-  log(\`Pulstavlan är redo: \${origin}\`);
+  log(`Pulstavlan är redo: ${origin}`);
 }
 
 async function stop(signal, exitCode = 0) {
   if (stopping) return;
   stopping = true;
-  log(\`Mottog \${signal}. Stänger Pulstavlans server.\`);
+  log(`Mottog ${signal}. Stänger Pulstavlans server.`);
   const child = serverProcess;
   if (child && child.exitCode === null) {
     await new Promise((resolve) => {
