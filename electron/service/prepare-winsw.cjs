@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const VERSION = "2.14.2";
-const URL = \`https://github.com/winsw/winsw/releases/download/v\${VERSION}/WinSW-x64.exe\`;
+const URL = `https://github.com/winsw/winsw/releases/download/v${VERSION}/WinSW-x64.exe`;
 const SHA256 = "77bc980a0ad882ada588d7682ad4281fcdf4a540e6dd599e35d3a28d1f622448";
 const OUTPUT = path.join(__dirname, "PulstavlaService.exe");
 
