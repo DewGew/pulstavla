@@ -30,6 +30,74 @@ let backupSchedule = {
 };
 let backupScheduleTimer = null;
 let automaticBackupRunning = false;
+let serviceMode = false;
+let serviceDataPath = null;
+const SERVICE_NAME = "PulstavlanService";
+
+function getServiceConfigPath() {
+  return path.join(serviceDataPath || path.join(process.env.ProgramData || "C:\\ProgramData", "Pulstavlan"), "service-config.json");
+}
+
+function readServiceConfig() {
+  const saved = JSON.parse(fs.readFileSync(getServiceConfigPath(), "utf8"));
+  return {
+    port: Number.isInteger(Number(saved.port)) && Number(saved.port) >= 1024 && Number(saved.port) <= 65535 ? Number(saved.port) : 3000,
+    allowLan: saved.allowLan === true,
+    automaticBackupEnabled: saved.automaticBackupEnabled === true,
+    backupDirectory: typeof saved.backupDirectory === "string" && saved.backupDirectory.trim()
+      ? saved.backupDirectory.trim()
+      : path.join(serviceDataPath, "backups"),
+  };
+}
+
+function writeServiceConfig(patch) {
+  const next = { ...readServiceConfig(), ...patch };
+  fs.writeFileSync(getServiceConfigPath(), JSON.stringify(next, null, 2) + "\n", "utf8");
+  return next;
+}
+
+function detectInstalledService() {
+  if (process.platform !== "win32") return false;
+  try {
+    execFileSync("sc.exe", ["query", SERVICE_NAME], { windowsHide: true, stdio: "pipe", encoding: "utf8" });
+    return true;
+  } catch (error) {
+    const output = String(error.stdout || "") + String(error.stderr || "");
+    if (output.includes("1060") || output.toLowerCase().includes("does not exist")) return false;
+    throw error;
+  }
+}
+
+function getServiceState() {
+  try {
+    const output = execFileSync("sc.exe", ["query", SERVICE_NAME], { windowsHide: true, stdio: "pipe", encoding: "utf8" });
+    if (/STATE\\s*:\\s*4\\s+RUNNING/i.test(output)) return "RUNNING";
+    if (/STATE\\s*:\\s*1\\s+STOPPED/i.test(output)) return "STOPPED";
+    return "PENDING";
+  } catch (error) {
+    const output = String(error.stdout || "") + String(error.stderr || "");
+    if (output.includes("1060") || output.toLowerCase().includes("does not exist")) return "NOT_INSTALLED";
+    throw error;
+  }
+}
+
+function runElevatedServiceCommand(command) {
+  const ps = "$p = Start-Process -FilePath 'sc.exe' -ArgumentList '" + command + " " + SERVICE_NAME +
+    "' -Verb RunAs -Wait -PassThru; if ($p.ExitCode -ne 0) { exit $p.ExitCode }";
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
+    windowsHide: true,
+    stdio: "pipe",
+  });
+}
+
+async function waitForServiceState(expected, timeoutMs = 30000) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    if (getServiceState() === expected) return;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  throw new Error("Pulstavlan-tjänsten nådde inte status " + expected + " inom tidsgränsen.");
+}
 
 function writeServerStartupLog(message) {
   if (!serverStartupLogPath) return;
