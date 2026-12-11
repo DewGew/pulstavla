@@ -131,30 +131,36 @@ if (-not (Test-Path -LiteralPath $configPath)) {
     [IO.File]::WriteAllText($configPath, $defaultConfig, [Text.UTF8Encoding]::new($false))
 }
 
+# Använd SID i stället för lokaliserade gruppnamn (fungerar på alla Windows-språk).
+$systemSid = [System.Security.Principal.SecurityIdentifier]::new("S-1-5-18")
+$administratorsSid = [System.Security.Principal.SecurityIdentifier]::new("S-1-5-32-544")
+$usersSid = [System.Security.Principal.SecurityIdentifier]::new("S-1-5-32-545")
+$currentUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+if ($null -eq $currentUserSid) { throw "Kunde inte läsa SID för det upphöjda installationskontot." }
+
 # Begränsa datakatalogen till SYSTEM och lokala administratörer.
 $acl = New-Object System.Security.AccessControl.DirectorySecurity
 $acl.SetAccessRuleProtection($true, $false)
-$acl.SetOwner([System.Security.Principal.NTAccount]::new("BUILTIN\Administrators"))
+$acl.SetOwner($administratorsSid)
 $inherit = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
 $propagation = [System.Security.AccessControl.PropagationFlags]::None
 $allow = [System.Security.AccessControl.AccessControlType]::Allow
-foreach ($identity in @("NT AUTHORITY\SYSTEM", "BUILTIN\Administrators")) {
-    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($identity, "FullControl", $inherit, $propagation, $allow)
+foreach ($identitySid in @($systemSid, $administratorsSid)) {
+    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($identitySid, [System.Security.AccessControl.FileSystemRights]::FullControl, $inherit, $propagation, $allow)
     $acl.AddAccessRule($rule)
 }
-$currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUser, "Modify", $inherit, $propagation, $allow)))
-$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Traverse", "None", "None", $allow)))
+$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUserSid, [System.Security.AccessControl.FileSystemRights]::Modify, $inherit, $propagation, $allow)))
+$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usersSid, [System.Security.AccessControl.FileSystemRights]::Traverse, [System.Security.AccessControl.InheritanceFlags]::None, [System.Security.AccessControl.PropagationFlags]::None, $allow)))
 Set-Acl -LiteralPath $DataDir -AclObject $acl
 
 # Tjänstekonfigurationen kan läsas av kontrollpanelen; övriga data förblir skyddade.
 $configAcl = New-Object System.Security.AccessControl.FileSecurity
 $configAcl.SetAccessRuleProtection($true, $false)
-foreach ($identity in @("NT AUTHORITY\SYSTEM", "BUILTIN\Administrators")) {
-    $configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($identity, "FullControl", $allow)))
+foreach ($identitySid in @($systemSid, $administratorsSid)) {
+    $configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($identitySid, [System.Security.AccessControl.FileSystemRights]::FullControl, $allow)))
 }
-$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Read", $allow)))
-$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUser, "Modify", $allow)))
+$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usersSid, [System.Security.AccessControl.FileSystemRights]::Read, $allow)))
+$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUserSid, [System.Security.AccessControl.FileSystemRights]::Modify, $allow)))
 Set-Acl -LiteralPath $configPath -AclObject $configAcl
 
 Write-Step "Konfigurerar WinSW-tjänsten"
@@ -226,7 +232,7 @@ if (-not $ready) { throw "Pulstavlan startade som Windows-tjänst men webbserver
 $adminPasswordFile = Join-Path $DataDir "initial-admin-password.txt"
 if (Test-Path -LiteralPath $adminPasswordFile) {
     $passwordAcl = Get-Acl -LiteralPath $adminPasswordFile
-    $passwordAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUser, "Read", "Allow")))
+    $passwordAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($currentUserSid, [System.Security.AccessControl.FileSystemRights]::Read, [System.Security.AccessControl.AccessControlType]::Allow)))
     Set-Acl -LiteralPath $adminPasswordFile -AclObject $passwordAcl
 }
 
@@ -240,10 +246,10 @@ $certificateDir = Join-Path $DataDir "certificates"
 $certificate = Join-Path $certificateDir "pulstavla-root.cer"
 if (Test-Path -LiteralPath $certificate) {
     $certificateDirAcl = Get-Acl -LiteralPath $certificateDir
-    $certificateDirAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "ReadAndExecute", "None", "None", $allow)))
+    $certificateDirAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usersSid, [System.Security.AccessControl.FileSystemRights]::ReadAndExecute, [System.Security.AccessControl.InheritanceFlags]::None, [System.Security.AccessControl.PropagationFlags]::None, $allow)))
     Set-Acl -LiteralPath $certificateDir -AclObject $certificateDirAcl
     $certificateAcl = Get-Acl -LiteralPath $certificate
-    $certificateAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Read", $allow)))
+    $certificateAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usersSid, [System.Security.AccessControl.FileSystemRights]::Read, $allow)))
     Set-Acl -LiteralPath $certificate -AclObject $certificateAcl
 }
 Write-Host "Om en ny administratör skapades finns lösenordet i: $(Join-Path $DataDir 'initial-admin-password.txt')"
