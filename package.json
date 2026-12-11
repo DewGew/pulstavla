@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "start": "concurrently \"npm run server\" \"npm run dev\"",
     "electron": "npx --yes electron@39.2.7 .",
-    "dist:win": "npm run build && npx --yes electron-builder@26.0.12 --win nsis --x64 --publish never"
+    "dist:win": "npm run build && npm run prepare:windows-service && npx --yes electron-builder@26.0.12 --win nsis --x64 --publish never",
+    "prepare:windows-service": "node electron/service/prepare-winsw.cjs"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -76,7 +77,23 @@
     "extraResources": [
       {
         "from": "electron/create-certificates.ps1",
-        "to": "electron/create-certificates.ps1"
+        "to": "service/create-certificates.ps1"
+      },
+      {
+        "from": "electron/service/install-service.ps1",
+        "to": "service/install-service.ps1"
+      },
+      {
+        "from": "electron/service/uninstall-service.ps1",
+        "to": "service/uninstall-service.ps1"
+      },
+      {
+        "from": "electron/service/service-backup.ps1",
+        "to": "service/service-backup.ps1"
+      },
+      {
+        "from": "electron/service/PulstavlaService.exe",
+        "to": "service/PulstavlaService.exe"
       }
     ],
     "win": {
