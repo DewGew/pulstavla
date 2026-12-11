@@ -385,6 +385,12 @@ Menyn Pulstavlan Server innehåller:
 - Stoppa server.
 - Öppna Windows Tjänster.
 
+I tjänsteläge visas även en Pulstavlan-ikon i Windows meddelandefält vid klockan.
+- Enkelklick eller dubbelklick på ikonen öppnar kontrollpanelen.
+- Högerklick visar tjänstens status samt val för att starta eller stoppa tjänsten.
+- Avsluta kontrollpanelen stänger endast kontrollpanelen. Windows-tjänsten fortsätter.
+- Om ikonen inte syns direkt kan den finnas bland dolda ikoner (pilen ^) i aktivitetsfältet.
+
 Start och stopp av tjänsten kan visa en UAC-fråga där Windows begär
 administratörsgodkännande. Servern fortsätter att köras även om kontrollpanelen
 stängs.
