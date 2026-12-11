@@ -39,7 +39,7 @@ function getServiceConfigPath() {
 }
 
 function readServiceConfig() {
-  const saved = JSON.parse(fs.readFileSync(getServiceConfigPath(), "utf8").replace(/^\\uFEFF/, ""));
+  const saved = JSON.parse(fs.readFileSync(getServiceConfigPath(), "utf8").replace(/^\uFEFF/, ""));
   return {
     port: Number.isInteger(Number(saved.port)) && Number(saved.port) >= 1024 && Number(saved.port) <= 65535 ? Number(saved.port) : 3000,
     allowLan: saved.allowLan === true,
