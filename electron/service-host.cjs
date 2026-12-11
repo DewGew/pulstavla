@@ -29,6 +29,7 @@ function loadConfig() {
     allowLan: false,
     automaticBackupEnabled: false,
     backupDirectory: path.join(DATA_DIR, "backups"),
+    mcpPublicBaseUrl: process.env.MCP_PUBLIC_BASE_URL || "",
   };
   try {
     const saved = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
@@ -259,6 +260,9 @@ async function start() {
     TLS_PFX_PASSPHRASE: certificates.passphrase,
     PULSTAVLA_SERVICE_CONTROL_TOKEN: serviceControlToken,
   };
+  if (typeof config.mcpPublicBaseUrl === "string" && config.mcpPublicBaseUrl.trim()) {
+    env.MCP_PUBLIC_BASE_URL = config.mcpPublicBaseUrl.trim();
+  }
   if (firstRun) {
     env.INITIAL_ADMIN_USERNAME = "admin";
     env.INITIAL_ADMIN_PASSWORD = initialPassword;
