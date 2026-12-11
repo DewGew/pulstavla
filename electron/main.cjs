@@ -451,10 +451,10 @@ async function startLocalServer() {
     // Tjänstevärden skapar lösenordsfilen vid första uppstarten.
     // Läs den här så att kontrollpanelen kan visa samma engångsdialog som desktopläget.
     const initialPasswordPath = path.join(serviceDataPath, "initial-admin-password.txt");
-    const initialPasswordShownPath = path.join(serviceDataPath, ".initial-admin-password-shown");
+    const initialPasswordShownPath = path.join(serviceDataPath, ".import-staging", ".initial-admin-password-shown");
     let firstRun = false;
     let initialPassword = null;
-    if (!fs.existsSync(initialPasswordShownPath) && !hasExistingUsers(path.join(serviceDataPath, "db", "users.db"))) {
+    if (!fs.existsSync(initialPasswordShownPath) && hasExistingUsers(path.join(serviceDataPath, "db", "users.db"))) {
       try {
         const instructions = fs.readFileSync(initialPasswordPath, "utf8");
         const match = instructions.match(/^Lösenord:\s*(.+)$/m);
