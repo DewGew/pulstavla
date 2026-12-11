@@ -120,7 +120,7 @@ $configAcl.SetAccessRuleProtection($true, $false)
 foreach ($identity in @("NT AUTHORITY\SYSTEM", "BUILTIN\Administrators")) {
     $configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($identity, "FullControl", $allow)))
 }
-$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Read", $allow)))
+$configAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Modify", $allow)))
 Set-Acl -LiteralPath $configPath -AclObject $configAcl
 
 Write-Step "Konfigurerar WinSW-tjänsten"
@@ -176,5 +176,15 @@ Write-Host "Tjänst: $serviceName"
 Write-Host "Data: $DataDir"
 Write-Host "Inställningar: $configPath"
 Write-Host "Backup körs dagligen kl. 03.00 när automaticBackupEnabled är true."
+$certificateDir = Join-Path $DataDir "certificates"
+$certificate = Join-Path $certificateDir "pulstavla-root.cer"
+if (Test-Path -LiteralPath $certificate) {
+    $certificateDirAcl = Get-Acl -LiteralPath $certificateDir
+    $certificateDirAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "ReadAndExecute", "None", "None", $allow)))
+    Set-Acl -LiteralPath $certificateDir -AclObject $certificateDirAcl
+    $certificateAcl = Get-Acl -LiteralPath $certificate
+    $certificateAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule("BUILTIN\Users", "Read", $allow)))
+    Set-Acl -LiteralPath $certificate -AclObject $certificateAcl
+}
 Write-Host "Om en ny administratör skapades finns lösenordet i: $(Join-Path $DataDir 'initial-admin-password.txt')"
 Write-Host "Den gamla datakällan har endast kopierats och har inte raderats."
