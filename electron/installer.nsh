@@ -1,6 +1,6 @@
 !macro customInit
   DetailPrint "Stoppar Pulstavlan Server inför installation eller uppdatering..."
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$s=Get-Service -Name ''PulstavlanService'' -ErrorAction SilentlyContinue; if($s -and $s.Status -ne ''Stopped''){ Stop-Service -Name ''PulstavlanService'' -Force; $s.WaitForStatus(''Stopped'',[TimeSpan]::FromSeconds(60)) }"'
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$s=Get-Service PulstavlanService -ErrorAction SilentlyContinue; if($s -and $s.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped){ Stop-Service PulstavlanService -Force; $s.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Stopped,[TimeSpan]::FromSeconds(60)) }"'
   Pop $0
 !macroend
 
