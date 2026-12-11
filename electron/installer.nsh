@@ -1,8 +1,7 @@
 !macro customInit
   DetailPrint "Stoppar Pulstavlan Server inför installation eller uppdatering..."
-  nsExec::ExecToLog '"$SYSDIR\sc.exe" stop PulstavlanService'
-  Pop $0
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Start-Sleep -Seconds 15"'
+  IfFileExists "$INSTDIR\resources\service\PulstavlaService.exe" 0 +3
+  nsExec::ExecToLog '"$INSTDIR\resources\service\PulstavlaService.exe" stop'
   Pop $0
 !macroend
 
