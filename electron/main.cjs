@@ -987,7 +987,13 @@ async function importDatabaseBackup() {
   const stagePath = path.join(stageRoot, `.import-stage-${stamp}`);
   const stageDirectories = DATA_DIRECTORIES;
   const livePaths = Object.fromEntries(stageDirectories.map((name) => [name, path.join(appDataPath, name)]));
-  const backupDir = path.join(appDataPath, "backups");
+  // I tjänsteläge körs kontrollpanelen som den inloggade standardanvändaren,
+  // som avsiktligt saknar skrivbehörighet till den skyddade backups-mappen.
+  // Importens återställningskopior läggs därför i .import-staging, som har
+  // begränsad Modify-behörighet för lokala användare.
+  const backupDir = serviceMode
+    ? path.join(stageRoot, `.import-recovery-${stamp}`)
+    : path.join(appDataPath, "backups");
   const previousDir = path.join(backupDir, `data-before-import-${stamp}`);
   const failedDir = path.join(backupDir, `data-import-failed-${stamp}`);
   const previousMoved = [];
