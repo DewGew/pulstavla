@@ -9,7 +9,6 @@ import path from "path";
 import fs from "fs";
 import { randomUUID, createHash } from "node:crypto";
 import { fileURLToPath } from "url";
-import { randomUUID, createHash } from "node:crypto";
 import registerKpis from "./server/kpis.js";
 import { registerMcpOAuth } from "./server/mcpOAuth.js";
 import { registerMcpServer } from "./server/mcpServer.js";
