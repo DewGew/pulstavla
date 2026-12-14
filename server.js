@@ -848,12 +848,9 @@ app.get("/settings/:key", requireAuth, requireAdmin, (req, res) => {
   });
 });
 
-app.put("/settings/:key", requireAuth, requireAdmin, (req, res) => {
+app.put("/settings/:key", requireAuth, requireSuAdmin, (req, res) => {
   const { key } = req.params;
   if (key === "autoLogin" || key === "maintenanceMode") return res.sendStatus(410);
-  if (["company", "address", "email"].includes(key) && req.user.role !== "suAdmin") {
-    return res.status(403).json({ error: "Endast suAdmin får ändra företagsuppgifter." });
-  }
   const { value } = req.body;
 
   if (value === undefined) {
