@@ -3795,7 +3795,6 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
   // $set i uppdateringen.
   matprotokollDB.findOne({ matprotokollId }, (err, existing) => {
     if (err) return res.status(500).json({ error: "DB-fel" });
-    if (existing?.qualityRecordId) return res.status(409).json({ error: "Ett arkiverat mätprotokoll är låst. Rättelse ska göras separat och spårbart." });
 
     const doc = {
       matprotokollId,
