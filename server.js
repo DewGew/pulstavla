@@ -3099,7 +3099,7 @@ app.post("/document-control/documents/upload", requireAuth, requireAdmin, (req, 
             currentFileName: req.file.filename, fileStorage: "document-control",
             currentFileStorage: "document-control",
             originalFileName: Buffer.from(req.file.originalname, "latin1").toString("utf8"),
-            status: "needs-review", revision: "", createdAt: now, updatedAt: now,
+            status: "needs-review", revision: "00", createdAt: now, updatedAt: now,
             createdBy: req.user.name || req.user.username,
             updatedBy: req.user.name || req.user.username,
           };
@@ -3236,7 +3236,7 @@ app.post("/document-control/documents", requireAuth, requireAdmin, (req, res) =>
         initialFileName: fileName,
         currentFileName: fileName,
         status: "needs-review",
-        revision: "",
+        revision: "00",
         createdAt: now,
         updatedAt: now,
         createdBy: req.user.name,
@@ -3494,7 +3494,7 @@ app.post("/document-control/documents/:documentId/submit-review", requireAuth, r
       }
       const now = new Date().toISOString();
       const workflow = {
-        revision: doc.revision || "",
+        revision: doc.revision || "00",
         fileName: doc.currentFileName || doc.fileName,
         fileStorage: doc.currentFileStorage || doc.fileStorage || "documents",
         reviewerIds, approverIds, reviews: {}, approvals: {},
@@ -3502,7 +3502,7 @@ app.post("/document-control/documents/:documentId/submit-review", requireAuth, r
         submittedByName: req.user.name || req.user.username
       };
       documentControlDB.update({ documentId: doc.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, {
-        $set: { workflow, status: "in-review", updatedAt: now, updatedBy: req.user.name || req.user.username }
+        $set: { workflow, revision: workflow.revision, status: "in-review", updatedAt: now, updatedBy: req.user.name || req.user.username }
       }, {}, (updateErr) => {
         if (updateErr) return res.status(500).json({ error: "Kunde inte starta granskningsflödet." });
         documentControlEvent(doc.documentId, "submitted-for-review", { revision: workflow.revision, reviewerIds, approverIds }, req);
