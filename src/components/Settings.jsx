@@ -148,6 +148,7 @@ export default function Settings() {
   }, [canManageMcp, token]);
 
   async function saveMcpEnabled(enabled) {
+    if (!canEdit) return;
     setMcpToggleSaving(true);
     setMessage("");
     try {
@@ -172,6 +173,7 @@ export default function Settings() {
   }
 
   async function saveMcpAccess() {
+    if (!canEdit) return;
     setMcpSaving(true);
     setMessage("");
     try {
@@ -242,6 +244,7 @@ export default function Settings() {
 	}, [settings, machineGroups]);
 
   async function saveCompany() {
+    if (!canEdit) return;
     setSaving(true);
     setMessage("");
 
@@ -451,6 +454,12 @@ export default function Settings() {
 				
 			</div>
 
+      {!canEdit && !["machines", "checklistor"].includes(activeTab) && (
+        <p style={{ margin: "8px 0 14px", opacity: 0.75 }}>
+          Inställningarna visas i skrivskyddat läge. Endast suAdmin får ändra dem.
+        </p>
+      )}
+      <fieldset disabled={!canEdit && !["general", "system", "machines", "checklistor"].includes(activeTab)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {/* ALLMÄNT */}
       {activeTab === "general" && (
 				<section className="settings-section">
@@ -463,6 +472,7 @@ export default function Settings() {
 						<input
 							className="settings-input"
 							value={company}
+							disabled={!canEdit}
 							onChange={e => setCompany(e.target.value)}
 						/>
 						<small style={{ display: "block", opacity: 0.7, marginBottom: 4 }}>
@@ -482,6 +492,7 @@ export default function Settings() {
 					  <input
 						className="settings-input"
 						value={address}
+						disabled={!canEdit}
 						onChange={e => setAddress(e.target.value)}
 					  />
 					  <small style={{ display: "block", opacity: 0.7, marginBottom: 4 }}>
@@ -493,6 +504,7 @@ export default function Settings() {
 					  <input
 						className="settings-input"
 						value={email}
+						disabled={!canEdit}
 						onChange={e => setEmail(e.target.value)}
 					  />
 					  <small style={{ display: "block", opacity: 0.7, marginBottom: 4 }}>
@@ -500,9 +512,11 @@ export default function Settings() {
 					  </small>
 					</label>
 
-					<button className="btn-primary" onClick={saveCompany} disabled={saving}>
-						Spara
-					</button>
+					{canEdit && (
+						<button className="btn-primary" onClick={saveCompany} disabled={saving}>
+							Spara
+						</button>
+					)}
 
 					<div style={{ borderTop: "1px dashed var(--panel-border, #e5e7eb)", margin: "16px 0 10px" }}></div>
 					<h3>Extern länk</h3>
@@ -553,7 +567,7 @@ export default function Settings() {
 					<h3>System</h3>
 					<div style={{borderTop: '1px dashed var(--panel-border, #e5e7eb)', marginBottom: 10}}></div>
 
-                    {canEdit && (
+                    {canManageMcp && (
                       <div style={{ border: "1px solid var(--panel-border, #d1d5db)", borderRadius: 10, padding: 14, marginBottom: 18 }}>
                         <h3 style={{ marginTop: 0 }}>Underhåll och sessioner</h3>
                         <p style={{ marginTop: 0 }}>
@@ -561,29 +575,35 @@ export default function Settings() {
                             ? "Underhållsläget är aktivt. Endast suAdmin kan använda Pulstavlan."
                             : "Underhållsläget är avstängt. Alla användare kan använda Pulstavlan enligt sina vanliga behörigheter."}
                         </p>
-                        <button
-                          className={maintenanceEnabled ? "btn-primary" : "btn-danger"}
-                          onClick={() => {
-                            setMaintenanceModalError("");
-                            setMaintenanceConfirm(!maintenanceEnabled);
-                          }}
-                          disabled={maintenanceSaving}
-                        >
-                          {maintenanceSaving ? "Arbetar..." : maintenanceEnabled ? "Avsluta underhållsläge" : "Aktivera underhållsläge"}
-                        </button>
-                        <p style={{ margin: "16px 0 8px" }}>
-                          Loggar ut alla användare, inklusive ditt eget suAdmin-konto. Alla måste logga in igen.
-                        </p>
-                        <button
-                          className="btn-danger"
-                          onClick={() => {
-                            setLogoutAllModalError("");
-                            setLogoutAllConfirm(true);
-                          }}
-                          disabled={maintenanceSaving}
-                        >
-                          Logga ut alla användare
-                        </button>
+                        {canEdit ? (
+                          <>
+                            <button
+                              className={maintenanceEnabled ? "btn-primary" : "btn-danger"}
+                              onClick={() => {
+                                setMaintenanceModalError("");
+                                setMaintenanceConfirm(!maintenanceEnabled);
+                              }}
+                              disabled={maintenanceSaving}
+                            >
+                              {maintenanceSaving ? "Arbetar..." : maintenanceEnabled ? "Avsluta underhållsläge" : "Aktivera underhållsläge"}
+                            </button>
+                            <p style={{ margin: "16px 0 8px" }}>
+                              Loggar ut alla användare, inklusive ditt eget suAdmin-konto. Alla måste logga in igen.
+                            </p>
+                            <button
+                              className="btn-danger"
+                              onClick={() => {
+                                setLogoutAllModalError("");
+                                setLogoutAllConfirm(true);
+                              }}
+                              disabled={maintenanceSaving}
+                            >
+                              Logga ut alla användare
+                            </button>
+                          </>
+                        ) : (
+                          <p><small>Du kan se statusen, men endast suAdmin får ändra underhållsläge eller logga ut alla användare.</small></p>
+                        )}
                       </div>
                     )}
 
@@ -970,6 +990,7 @@ export default function Settings() {
 					</button>
 				</section>
 			)}
+			</fieldset>
 			{canManageMcp && activeTab === "mcp" && (
 				<section className="settings-section">
 					<h3>ChatGPT / MCP</h3>
@@ -977,7 +998,7 @@ export default function Settings() {
 						<input
 							type="checkbox"
 							checked={mcpEnabled}
-							disabled={mcpToggleSaving}
+							disabled={!canEdit || mcpToggleSaving}
 							onChange={(e) => saveMcpEnabled(e.target.checked)}
 						/>
 						<strong>Aktivera MCP-server</strong>
@@ -999,6 +1020,7 @@ export default function Settings() {
 									<input
 										type="checkbox"
 										checked={mcpAllowedUsers.includes(user._id)}
+										disabled={!canEdit}
 										onChange={(e) => setMcpAllowedUsers((prev) =>
 											e.target.checked
 											? [...new Set([...prev, user._id])]
@@ -1019,9 +1041,13 @@ export default function Settings() {
 						</div>
 					)}
 					<p><small>Åtkomstlistan gäller på serversidan. Den ersätter inte användarens vanliga roll- och dokumentbehörigheter.</small></p>
+					{canEdit ? (
 					<button className="btn-primary" onClick={saveMcpAccess} disabled={mcpLoading || mcpSaving}>
 						{mcpSaving ? "Sparar..." : "Spara ChatGPT-behörigheter"}
 					</button>
+				) : (
+					<p><small>Du kan se MCP-inställningarna, men endast suAdmin får ändra dem.</small></p>
+				)}
 					</>}
 				</section>
 			)}

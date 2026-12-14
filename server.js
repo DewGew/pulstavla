@@ -851,6 +851,9 @@ app.get("/settings/:key", requireAuth, requireAdmin, (req, res) => {
 app.put("/settings/:key", requireAuth, requireAdmin, (req, res) => {
   const { key } = req.params;
   if (key === "autoLogin" || key === "maintenanceMode") return res.sendStatus(410);
+  if (!["machines", "checklists", "system", "quickLinkUrl", "quickLinkLabel"].includes(key) && req.user.role !== "suAdmin") {
+    return res.status(403).json({ error: "Endast suAdmin får ändra dessa inställningar." });
+  }
   const { value } = req.body;
 
   if (value === undefined) {
@@ -889,7 +892,7 @@ app.get("/mcp/config", requireAuth, requireAdmin, (req, res) => {
   });
 });
 
-app.put("/mcp/config", requireAuth, requireAdmin, (req, res) => {
+app.put("/mcp/config", requireAuth, requireSuAdmin, (req, res) => {
   if (typeof req.body?.enabled !== "boolean") {
     return res.status(400).json({ error: "enabled måste vara true eller false." });
   }
@@ -958,7 +961,7 @@ app.get("/mcp/access", requireAuth, requireAdmin, (req, res) => {
   });
 });
 
-app.put("/mcp/access", requireAuth, requireAdmin, (req, res) => {
+app.put("/mcp/access", requireAuth, requireSuAdmin, (req, res) => {
   const userIds = req.body?.userIds;
   if (!Array.isArray(userIds) || userIds.some((id) => typeof id !== "string" || !id.trim())) {
     return res.status(400).json({ error: "userIds måste vara en lista med användar-ID:n." });
@@ -1244,7 +1247,7 @@ const LUNCH_META_PATH = path.join(uploadDir, "lunch-meta.json");
 // cache filename is built dynamically from whatever the source actually is —
 // see refreshLunchCache().
 const LUNCH_IMAGE_BASENAME = "lunch-current";
-const LUNCH_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const LUNCH_CACHE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 let lunchRefreshPromise = null;
 
 function refreshLunchCacheOnce() {
@@ -1261,31 +1264,52 @@ async function refreshLunchCache() {
   if (!res.ok) throw new Error(`HTTP ${res.status} vid hämtning av startsidan`);
   const html = await res.text();
 
-  // cheerio is already imported for other parsing — reuse it here too
+  // Hitta den bildadress som Smakrikt för närvarande publicerar.
   const $ = load(html);
   let imageUrl = null;
   $("img").each((_, el) => {
     const src = $(el).attr("src") || $(el).attr("data-src");
-    // Extension is intentionally flexible — Smakrikt doesn't always upload
-    // the menu as .webp, some weeks it's .jpg/.jpeg/.png instead.
     if (src && /Smakrikt-lunch-v\d+(?:_\d+)?-\d{4}\.(webp|jpg|jpeg|png)/i.test(src)) {
-      imageUrl = src;
+      imageUrl = new URL(src, LUNCH_SOURCE_URL).href;
     }
   });
   if (!imageUrl) throw new Error("Kunde inte hitta veckans meny-bild");
+
+  const now = new Date();
+  const previousMeta = await readLunchMeta();
+  const previousImagePath = previousMeta?.imageFile
+    ? path.join(uploadDir, previousMeta.imageFile)
+    : null;
+  let previousImageExists = false;
+  if (previousImagePath) {
+    try {
+      await fs.promises.access(previousImagePath, fs.constants.R_OK);
+      previousImageExists = true;
+    } catch {}
+  }
+
+  // Om Smakrikt fortfarande publicerar samma bild behöver vi inte ladda ner
+  // den igen. Uppdatera bara tidpunkten då källan senast kontrollerades.
+  if (previousMeta?.sourceUrl === imageUrl && previousImageExists) {
+    const checkedMeta = {
+      ...previousMeta,
+      week: now.getWeek(),
+      year: now.getFullYear(),
+      checkedAt: now.toISOString(),
+    };
+    await fs.promises.writeFile(LUNCH_META_PATH, JSON.stringify(checkedMeta, null, 2));
+    return checkedMeta;
+  }
 
   const imgRes = await fetch(imageUrl);
   if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status} vid hämtning av bild`);
   const buffer = Buffer.from(await imgRes.arrayBuffer());
 
-  // Preserve the real extension rather than always writing .webp, so the
-  // saved file's bytes and its name always match.
+  // Behåll bildens riktiga filändelse.
   const ext = path.extname(new URL(imageUrl).pathname) || ".webp";
   const imageFile = `${LUNCH_IMAGE_BASENAME}${ext}`;
   const imagePath = path.join(uploadDir, imageFile);
 
-  // Clean up a stale cached file from a previous week if it had a
-  // different extension (e.g. last week .jpg, this week .webp).
   const existing = await fs.promises.readdir(uploadDir).catch(() => []);
   await Promise.all(
     existing
@@ -1295,13 +1319,14 @@ async function refreshLunchCache() {
 
   await fs.promises.writeFile(imagePath, buffer);
 
-  const now = new Date();
+  const timestamp = now.toISOString();
   const meta = {
-    week: now.getWeek(),          // your existing Date.prototype helper
+    week: now.getWeek(),
     year: now.getFullYear(),
     imageFile,
     sourceUrl: imageUrl,
-    fetchedAt: now.toISOString(),
+    fetchedAt: timestamp,
+    checkedAt: timestamp,
   };
   await fs.promises.writeFile(LUNCH_META_PATH, JSON.stringify(meta, null, 2));
   return meta;
@@ -1330,12 +1355,13 @@ app.get("/lunch", async (req, res) => {
 
   try {
     const meta = await readLunchMeta();
-    const fetchedAt = meta?.fetchedAt ? Date.parse(meta.fetchedAt) : NaN;
+    const checkedAt = meta?.checkedAt || meta?.fetchedAt;
+    const lastCheckedAt = checkedAt ? Date.parse(checkedAt) : NaN;
     const isCurrent = meta &&
       meta.week === currentWeek &&
       meta.year === currentYear &&
-      Number.isFinite(fetchedAt) &&
-      Date.now() - fetchedAt < LUNCH_CACHE_MAX_AGE_MS;
+      Number.isFinite(lastCheckedAt) &&
+      Date.now() - lastCheckedAt < LUNCH_CACHE_CHECK_INTERVAL_MS;
 
     if (isCurrent) {
       return res.json({ imageUrl: `/lunch-image/${meta.imageFile}`, ...meta });
@@ -2550,7 +2576,7 @@ app.use((req, res, next) => {
 // MCP använder ett separat OAuth-tokenlager och Pulstavlans befintliga användar- och behörighetsdata.
 const mcpOAuth = registerMcpOAuth(app, { usersDB, settingsDB, dbDir: DB_DIR, bcrypt });
 if (mcpOAuth.issuer) {
-  registerMcpServer(app, { oauth: mcpOAuth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, presenceDB, usersDB, ordersDB, productionOrdersDB, greenCrossDB: db, isMeasuringToolControlOverdue, io });
+  registerMcpServer(app, { oauth: mcpOAuth, docsDir, activitiesDB, structuredWidgetsDB, checklistDB, settingsDB, matprotokollDB, measuringToolsDB, presenceDB, usersDB, ordersDB, productionOrdersDB, greenCrossDB: db, auditLogDB, isMeasuringToolControlOverdue, io });
 } else {
   console.warn("MCP-servern registreras inte eftersom MCP_PUBLIC_BASE_URL saknas.");
 }
@@ -3757,7 +3783,8 @@ export const serverReady = new Promise((resolve, reject) => {
 serverReady.then(async () => {
   try {
     const meta = await readLunchMeta();
-    const fetchedAt = meta?.fetchedAt ? Date.parse(meta.fetchedAt) : NaN;
+    const checkedAt = meta?.checkedAt || meta?.fetchedAt;
+    const lastCheckedAt = checkedAt ? Date.parse(checkedAt) : NaN;
     const imagePath = meta?.imageFile ? path.join(uploadDir, meta.imageFile) : null;
     let imageExists = false;
 
@@ -3773,8 +3800,8 @@ serverReady.then(async () => {
     const cacheIsFresh = meta &&
       meta.week === new Date().getWeek() &&
       meta.year === new Date().getFullYear() &&
-      Number.isFinite(fetchedAt) &&
-      Date.now() - fetchedAt < LUNCH_CACHE_MAX_AGE_MS &&
+      Number.isFinite(lastCheckedAt) &&
+      Date.now() - lastCheckedAt < LUNCH_CACHE_CHECK_INTERVAL_MS &&
       imageExists;
 
     if (!cacheIsFresh) {
