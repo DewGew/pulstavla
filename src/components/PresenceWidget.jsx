@@ -21,7 +21,7 @@ export default function PresenceWidget({ currentUser }) {
         if (!resUsers.ok) throw new Error(`HTTP ${resUsers.status}`);
         const allUsers = await resUsers.json();
         const filteredUsers = allUsers.filter(
-          (u) => u.role === "user" || u.role === "admin" || u.role === "suAdmin"
+          (u) => u.role === "user" || u.role === "admin"
         );
         setUsers(filteredUsers);
 
@@ -103,7 +103,7 @@ export default function PresenceWidget({ currentUser }) {
 			<h4 style={{ color: "var(--header-text)" }}>Kontor</h4>
       <div className="presence-list">
         {users
-          .filter(u => u.role === "admin" || u.role === "suAdmin")
+          .filter(u => u.role === "admin")
           .map(u => (
             <div
               key={u._id || u.username}
