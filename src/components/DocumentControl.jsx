@@ -570,7 +570,7 @@ export default function DocumentControl() {
                           Ladda ner senaste
                         </button>
                         <small className="document-control-latest-revision-label">
-                          {"Publicerad Rev. " + (doc.publishedRevision || doc.revision || "—")}
+                          {"Publicerad Rev. " + (doc.publishedRevision || doc.revision || "00")}
                         </small>
                       </>
                     ) : (
