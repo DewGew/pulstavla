@@ -454,6 +454,12 @@ export default function Settings() {
 				
 			</div>
 
+      {!canEdit && (
+        <p style={{ margin: "8px 0 14px", opacity: 0.75 }}>
+          Inställningarna visas i skrivskyddat läge. Endast suAdmin får ändra dem.
+        </p>
+      )}
+      <fieldset disabled={!canEdit} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {/* ALLMÄNT */}
       {activeTab === "general" && (
 				<section className="settings-section">
@@ -984,6 +990,7 @@ export default function Settings() {
 					</button>
 				</section>
 			)}
+			</fieldset>
 			{canManageMcp && activeTab === "mcp" && (
 				<section className="settings-section">
 					<h3>ChatGPT / MCP</h3>
