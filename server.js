@@ -853,6 +853,9 @@ app.get("/settings/:key", requireAuth, requireAdmin, (req, res) => {
 app.put("/settings/:key", requireAuth, requireAdmin, (req, res) => {
   const { key } = req.params;
   if (key === "autoLogin" || key === "maintenanceMode") return res.sendStatus(410);
+  if (["company", "address", "email"].includes(key) && req.user.role !== "suAdmin") {
+    return res.status(403).json({ error: "Endast suAdmin får ändra företagsuppgifter." });
+  }
   const { value } = req.body;
 
   if (value === undefined) {
@@ -891,7 +894,7 @@ app.get("/mcp/config", requireAuth, requireAdmin, (req, res) => {
   });
 });
 
-app.put("/mcp/config", requireAuth, requireAdmin, (req, res) => {
+app.put("/mcp/config", requireAuth, requireSuAdmin, (req, res) => {
   if (typeof req.body?.enabled !== "boolean") {
     return res.status(400).json({ error: "enabled måste vara true eller false." });
   }
@@ -960,7 +963,7 @@ app.get("/mcp/access", requireAuth, requireAdmin, (req, res) => {
   });
 });
 
-app.put("/mcp/access", requireAuth, requireAdmin, (req, res) => {
+app.put("/mcp/access", requireAuth, requireSuAdmin, (req, res) => {
   const userIds = req.body?.userIds;
   if (!Array.isArray(userIds) || userIds.some((id) => typeof id !== "string" || !id.trim())) {
     return res.status(400).json({ error: "userIds måste vara en lista med användar-ID:n." });
