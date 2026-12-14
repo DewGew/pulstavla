@@ -866,7 +866,7 @@ app.get("/settings/:key", requireAuth, requireAdmin, (req, res) => {
 app.put("/settings/:key", requireAuth, requireAdmin, (req, res) => {
   const { key } = req.params;
   if (key === "autoLogin" || key === "maintenanceMode") return res.sendStatus(410);
-  if (!["machines", "checklists"].includes(key) && req.user.role !== "suAdmin") {
+  if (!["machines", "checklists", "system", "quickLinkUrl", "quickLinkLabel"].includes(key) && req.user.role !== "suAdmin") {
     return res.status(403).json({ error: "Endast suAdmin får ändra dessa inställningar." });
   }
   const { value } = req.body;
