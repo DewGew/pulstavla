@@ -244,6 +244,7 @@ export default function Settings() {
 	}, [settings, machineGroups]);
 
   async function saveCompany() {
+    if (!canEdit) return;
     setSaving(true);
     setMessage("");
 
