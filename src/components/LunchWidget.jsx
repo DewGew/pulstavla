@@ -7,7 +7,7 @@ const SOURCE_LINK = "https://www.smakrikt.se/#lunch";
 // Menu changes weekly and the backend caches per ISO week, so there's no
 // need to poll often — just refresh occasionally in case the tab is left
 // open across the changeover.
-const REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const REFRESH_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 
 export default function LunchWidget({footerOrder, price}) {
   const [imageUrl, setImageUrl] = useState(null);
