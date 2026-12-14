@@ -3689,41 +3689,32 @@ app.post("/quality-records/measurement-report", requireAuth, requireEditor, (req
     try { form = JSON.parse(req.body?.form || "null"); measurements = JSON.parse(req.body?.measurements || "null"); }
     catch { fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: "Protokolldata kunde inte läsas." }); }
     const matprotokollId = String(req.body?.matprotokollId || "").trim();
-    const documentId = String(req.body?.templateDocumentId || "").trim();
-    const revisionId = String(req.body?.templateRevisionId || "").trim();
-    if (!matprotokollId || !documentId || !revisionId || !form || !Array.isArray(measurements) || !String(form.ordernr || "").trim() || !String(form.artikelnummer || "").trim()) {
-      fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: "Protokoll, mallrevision, ordernummer och artikelnummer måste anges." });
+    if (!matprotokollId || !form || !Array.isArray(measurements) || !String(form.ordernr || "").trim() || !String(form.artikelnummer || "").trim()) {
+      fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: "Protokoll, ordernummer och artikelnummer måste anges." });
     }
     documentControlDB.findOne({ recordType: "quality-record", matprotokollId }, (duplicateErr, duplicate) => {
       if (duplicateErr || duplicate) { fs.unlink(req.file.path, () => {}); return res.status(duplicateErr ? 500 : 409).json({ error: duplicateErr ? "Kunde inte kontrollera befintlig registrering." : "Detta mätprotokoll är redan arkiverat." }); }
-      documentControlDB.findOne({ documentId, documentNumber: "MAL-012", category: "MAL", status: "published" }, (docErr, templateDoc) => {
-        if (docErr || !templateDoc || templateDoc.publishedFileName !== req.body?.templateFileName) { fs.unlink(req.file.path, () => {}); return res.status(docErr ? 500 : 409).json({ error: "MAL-012 har ändrats eller är inte längre publicerad. Ladda om mallen och skapa PDF:en på nytt." }); }
-        documentControlDB.findOne({ recordType: "revision", documentId, revisionId, fileName: templateDoc.publishedFileName }, (revisionErr, revisionRecord) => {
-          const revisionMatches = revisionId === "initial" ? !revisionRecord && (templateDoc.publishedRevision || "00") === String(req.body?.templateRevision || "00") : !revisionErr && revisionRecord && revisionRecord.revision === String(req.body?.templateRevision || "");
-          if (revisionErr || !revisionMatches) { fs.unlink(req.file.path, () => {}); return res.status(revisionErr ? 500 : 409).json({ error: "Den valda mallrevisionen kunde inte verifieras." }); }
-          matprotokollDB.findOne({ matprotokollId }, (recordErr, existing) => {
-            if (recordErr || existing?.qualityRecordId) { fs.unlink(req.file.path, () => {}); return res.status(recordErr ? 500 : 409).json({ error: recordErr ? "Kunde inte läsa mätprotokollet." : "Mätprotokollet är redan arkiverat." }); }
-            const now = new Date().toISOString(), bytes = fs.readFileSync(req.file.path);
-            const record = {
-              recordType: "quality-record", qualityRecordId: randomUUID(), matprotokollId,
-              protocolNumber: String(form.protokollnummer || matprotokollId).slice(0,120),
-              orderNumber: String(form.ordernr).slice(0,120), articleNumber: String(form.artikelnummer).slice(0,120),
-              drawingNumber: String(form.ritningsnummer || "").slice(0,120), reportDate: String(form.datum || "").slice(0,40),
-              result: String(form.sammanfattning || "").slice(0,120),
-              templateDocumentId: documentId, templateDocumentNumber: "MAL-012", templateRevisionId: revisionId,
-              templateRevision: String(req.body?.templateRevision || "00"), templateFileName: templateDoc.publishedFileName,
-              templatePublishedAt: templateDoc.publishedAt || null, fileName: req.file.filename,
-              originalFileName: "Matprotokoll-" + matprotokollId + ".pdf",
-              sha256: createHash("sha256").update(bytes).digest("hex"), createdAt: now,
-              createdById: req.user.id, createdBy: req.user.name || req.user.username, form, measurements
-            };
-            documentControlDB.insert(record, (insertErr) => {
-              if (insertErr) { fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Kunde inte arkivera kvalitetsregistreringen." }); }
-              matprotokollDB.update({ matprotokollId }, { $set: { pdfSaved: true, qualityRecordId: record.qualityRecordId, qualityRecordCreatedAt: now, createdAt: existing?.createdAt || Date.now(), updatedAt: Date.now(), updatedBy: req.user.name || req.user.username, form, measurements } }, { upsert: true }, (updateErr) => {
-                if (updateErr) { documentControlDB.remove({ qualityRecordId: record.qualityRecordId }, {}, () => {}); fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Registreringen kunde inte slutföras. Försök igen." }); }
-                res.status(201).json({ qualityRecordId: record.qualityRecordId, protocolNumber: record.protocolNumber, templateDocumentNumber: "MAL-012", templateRevision: record.templateRevision, createdAt: now, sha256: record.sha256 });
-              });
-            });
+      matprotokollDB.findOne({ matprotokollId }, (recordErr, existing) => {
+        if (recordErr || existing?.qualityRecordId) { fs.unlink(req.file.path, () => {}); return res.status(recordErr ? 500 : 409).json({ error: recordErr ? "Kunde inte läsa mätprotokollet." : "Mätprotokollet är redan arkiverat." }); }
+        const now = new Date().toISOString(), bytes = fs.readFileSync(req.file.path);
+        const record = {
+          recordType: "quality-record", qualityRecordId: randomUUID(), matprotokollId,
+          protocolNumber: String(form.protokollnummer || matprotokollId).slice(0,120),
+          orderNumber: String(form.ordernr).slice(0,120), articleNumber: String(form.artikelnummer).slice(0,120),
+          drawingNumber: String(form.ritningsnummer || "").slice(0,120), reportDate: String(form.datum || "").slice(0,40),
+          result: String(form.sammanfattning || "").slice(0,120),
+          templateDocumentId: "", templateDocumentNumber: "", templateRevisionId: "",
+          templateRevision: "", templateFileName: "", templatePublishedAt: null,
+          fileName: req.file.filename,
+          originalFileName: "Matprotokoll-" + matprotokollId + ".pdf",
+          sha256: createHash("sha256").update(bytes).digest("hex"), createdAt: now,
+          createdById: req.user.id, createdBy: req.user.name || req.user.username, form, measurements
+        };
+        documentControlDB.insert(record, (insertErr) => {
+          if (insertErr) { fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Kunde inte arkivera kvalitetsregistreringen." }); }
+          matprotokollDB.update({ matprotokollId }, { $set: { pdfSaved: true, qualityRecordId: record.qualityRecordId, qualityRecordCreatedAt: now, createdAt: existing?.createdAt || Date.now(), updatedAt: Date.now(), updatedBy: req.user.name || req.user.username, form, measurements } }, { upsert: true }, (updateErr) => {
+            if (updateErr) { documentControlDB.remove({ qualityRecordId: record.qualityRecordId }, {}, () => {}); fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Registreringen kunde inte slutföras. Försök igen." }); }
+            res.status(201).json({ qualityRecordId: record.qualityRecordId, protocolNumber: record.protocolNumber, createdAt: now, sha256: record.sha256 });
           });
         });
       });
