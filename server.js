@@ -1263,7 +1263,7 @@ const LUNCH_META_PATH = path.join(uploadDir, "lunch-meta.json");
 // cache filename is built dynamically from whatever the source actually is —
 // see refreshLunchCache().
 const LUNCH_IMAGE_BASENAME = "lunch-current";
-const LUNCH_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const LUNCH_CACHE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 let lunchRefreshPromise = null;
 
 function refreshLunchCacheOnce() {
@@ -1280,31 +1280,50 @@ async function refreshLunchCache() {
   if (!res.ok) throw new Error(`HTTP ${res.status} vid hämtning av startsidan`);
   const html = await res.text();
 
-  // cheerio is already imported for other parsing — reuse it here too
+  // Hitta den bildadress som Smakrikt för närvarande publicerar.
   const $ = load(html);
   let imageUrl = null;
   $("img").each((_, el) => {
     const src = $(el).attr("src") || $(el).attr("data-src");
-    // Extension is intentionally flexible — Smakrikt doesn't always upload
-    // the menu as .webp, some weeks it's .jpg/.jpeg/.png instead.
     if (src && /Smakrikt-lunch-v\d+(?:_\d+)?-\d{4}\.(webp|jpg|jpeg|png)/i.test(src)) {
-      imageUrl = src;
+      imageUrl = new URL(src, LUNCH_SOURCE_URL).href;
     }
   });
   if (!imageUrl) throw new Error("Kunde inte hitta veckans meny-bild");
+
+  const now = new Date();
+  const previousMeta = await readLunchMeta();
+  const previousImagePath = previousMeta?.imageFile
+    ? path.join(uploadDir, previousMeta.imageFile)
+    : null;
+  let previousImageExists = false;
+  if (previousImagePath) {
+    try {
+      await fs.promises.access(previousImagePath, fs.constants.R_OK);
+      previousImageExists = true;
+    } catch {}
+  }
+
+  // Samma källa och befintlig fil: uppdatera bara kontrolltidpunkten.
+  if (previousMeta?.sourceUrl === imageUrl && previousImageExists) {
+    const checkedMeta = {
+      ...previousMeta,
+      week: now.getWeek(),
+      year: now.getFullYear(),
+      checkedAt: now.toISOString(),
+    };
+    await fs.promises.writeFile(LUNCH_META_PATH, JSON.stringify(checkedMeta, null, 2));
+    return checkedMeta;
+  }
 
   const imgRes = await fetch(imageUrl);
   if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status} vid hämtning av bild`);
   const buffer = Buffer.from(await imgRes.arrayBuffer());
 
-  // Preserve the real extension rather than always writing .webp, so the
-  // saved file's bytes and its name always match.
   const ext = path.extname(new URL(imageUrl).pathname) || ".webp";
   const imageFile = `${LUNCH_IMAGE_BASENAME}${ext}`;
   const imagePath = path.join(uploadDir, imageFile);
 
-  // Clean up a stale cached file from a previous week if it had a
-  // different extension (e.g. last week .jpg, this week .webp).
   const existing = await fs.promises.readdir(uploadDir).catch(() => []);
   await Promise.all(
     existing
@@ -1314,13 +1333,14 @@ async function refreshLunchCache() {
 
   await fs.promises.writeFile(imagePath, buffer);
 
-  const now = new Date();
+  const timestamp = now.toISOString();
   const meta = {
-    week: now.getWeek(),          // your existing Date.prototype helper
+    week: now.getWeek(),
     year: now.getFullYear(),
     imageFile,
     sourceUrl: imageUrl,
-    fetchedAt: now.toISOString(),
+    fetchedAt: timestamp,
+    checkedAt: timestamp,
   };
   await fs.promises.writeFile(LUNCH_META_PATH, JSON.stringify(meta, null, 2));
   return meta;
@@ -1349,12 +1369,13 @@ app.get("/lunch", async (req, res) => {
 
   try {
     const meta = await readLunchMeta();
-    const fetchedAt = meta?.fetchedAt ? Date.parse(meta.fetchedAt) : NaN;
+    const checkedAt = meta?.checkedAt || meta?.fetchedAt;
+    const lastCheckedAt = checkedAt ? Date.parse(checkedAt) : NaN;
     const isCurrent = meta &&
       meta.week === currentWeek &&
       meta.year === currentYear &&
-      Number.isFinite(fetchedAt) &&
-      Date.now() - fetchedAt < LUNCH_CACHE_MAX_AGE_MS;
+      Number.isFinite(lastCheckedAt) &&
+      Date.now() - lastCheckedAt < LUNCH_CACHE_CHECK_INTERVAL_MS;
 
     if (isCurrent) {
       return res.json({ imageUrl: `/lunch-image/${meta.imageFile}`, ...meta });
@@ -4468,7 +4489,8 @@ export const serverReady = new Promise((resolve, reject) => {
 serverReady.then(async () => {
   try {
     const meta = await readLunchMeta();
-    const fetchedAt = meta?.fetchedAt ? Date.parse(meta.fetchedAt) : NaN;
+    const checkedAt = meta?.checkedAt || meta?.fetchedAt;
+    const lastCheckedAt = checkedAt ? Date.parse(checkedAt) : NaN;
     const imagePath = meta?.imageFile ? path.join(uploadDir, meta.imageFile) : null;
     let imageExists = false;
 
@@ -4484,8 +4506,8 @@ serverReady.then(async () => {
     const cacheIsFresh = meta &&
       meta.week === new Date().getWeek() &&
       meta.year === new Date().getFullYear() &&
-      Number.isFinite(fetchedAt) &&
-      Date.now() - fetchedAt < LUNCH_CACHE_MAX_AGE_MS &&
+      Number.isFinite(lastCheckedAt) &&
+      Date.now() - lastCheckedAt < LUNCH_CACHE_CHECK_INTERVAL_MS &&
       imageExists;
 
     if (!cacheIsFresh) {
