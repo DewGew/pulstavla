@@ -459,7 +459,7 @@ export default function Settings() {
           Inställningarna visas i skrivskyddat läge. Endast suAdmin får ändra dem.
         </p>
       )}
-      <fieldset disabled={!canEdit && !["machines", "checklistor"].includes(activeTab)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <fieldset disabled={!canEdit && !["general", "system", "machines", "checklistor"].includes(activeTab)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {/* ALLMÄNT */}
       {activeTab === "general" && (
 				<section className="settings-section">
