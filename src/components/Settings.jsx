@@ -454,7 +454,7 @@ export default function Settings() {
 				
 			</div>
 
-      {!canEdit && (
+      {!canEdit && !["machines", "checklistor"].includes(activeTab) && (
         <p style={{ margin: "8px 0 14px", opacity: 0.75 }}>
           Inställningarna visas i skrivskyddat läge. Endast suAdmin får ändra dem.
         </p>
