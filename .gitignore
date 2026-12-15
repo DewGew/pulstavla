@@ -29,3 +29,7 @@ dist-ssr
 /db/
 /src/config.js
 /src/config.local.js
+
+# Downloaded, checksum-verified Windows service wrapper (created by prepare:windows-service)
+/electron/service/PulstavlaService.exe
+/electron/service/PulstavlaService.exe.download

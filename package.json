@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "start": "concurrently \"npm run server\" \"npm run dev\"",
     "electron": "npx --yes electron@39.2.7 .",
-    "dist:win": "npm run build && npx --yes electron-builder@26.0.12 --win nsis --x64 --publish never"
+    "dist:win": "npm run build && npm run prepare:windows-service && npx --yes electron-builder@26.0.12 --win nsis --x64 --publish never",
+    "prepare:windows-service": "node electron/service/prepare-winsw.cjs"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -67,7 +68,9 @@
       "server/**/*",
       "electron/**/*",
       "package.json",
-      "node_modules/**/*"
+      "node_modules/**/*",
+      "!electron/service/**/*",
+      "!electron/installer.nsh"
     ],
     "asar": true,
     "asarUnpack": [
@@ -76,7 +79,27 @@
     "extraResources": [
       {
         "from": "electron/create-certificates.ps1",
-        "to": "electron/create-certificates.ps1"
+        "to": "service/create-certificates.ps1"
+      },
+      {
+        "from": "electron/service/install-service.ps1",
+        "to": "service/install-service.ps1"
+      },
+      {
+        "from": "electron/service/uninstall-service.ps1",
+        "to": "service/uninstall-service.ps1"
+      },
+      {
+        "from": "electron/service/service-backup.ps1",
+        "to": "service/service-backup.ps1"
+      },
+      {
+        "from": "electron/service/PulstavlaService.exe",
+        "to": "service/PulstavlaService.exe"
+      },
+      {
+        "from": "electron/service/WinSW-LICENSE.txt",
+        "to": "service/WinSW-LICENSE.txt"
       }
     ],
     "win": {
@@ -91,11 +114,13 @@
     },
     "nsis": {
       "oneClick": false,
-      "perMachine": false,
+      "perMachine": true,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Pulstavlan"
+      "shortcutName": "Pulstavlan",
+      "allowElevation": true,
+      "include": "electron/installer.nsh"
     },
     "electronVersion": "39.2.7"
   }

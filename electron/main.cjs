@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, dialog, Menu, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, Menu, Tray, nativeImage, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -12,6 +12,7 @@ const tar = require("tar");
 
 let serverProcess;
 let mainWindow;
+let trayIcon = null;
 let shutdownRequested = false;
 let serverStopRequested = false;
 let appDataPath;
@@ -30,6 +31,92 @@ let backupSchedule = {
 };
 let backupScheduleTimer = null;
 let automaticBackupRunning = false;
+let serviceMode = false;
+let serviceDataPath = null;
+const SERVICE_NAME = "PulstavlanService";
+
+function getServiceConfigPath() {
+  return path.join(serviceDataPath || path.join(process.env.ProgramData || "C:\\ProgramData", "Pulstavlan"), "service-config.json");
+}
+
+function readServiceConfig() {
+  const saved = JSON.parse(fs.readFileSync(getServiceConfigPath(), "utf8").replace(/^\uFEFF/, ""));
+  return {
+    port: Number.isInteger(Number(saved.port)) && Number(saved.port) >= 1024 && Number(saved.port) <= 65535 ? Number(saved.port) : 3000,
+    allowLan: saved.allowLan === true,
+    automaticBackupEnabled: saved.automaticBackupEnabled === true,
+    backupDirectory: typeof saved.backupDirectory === "string" && saved.backupDirectory.trim()
+      ? saved.backupDirectory.trim()
+      : path.join(serviceDataPath, "backups"),
+    mcpPublicBaseUrl: typeof saved.mcpPublicBaseUrl === "string" && saved.mcpPublicBaseUrl.trim()
+      ? saved.mcpPublicBaseUrl.trim()
+      : (process.env.MCP_PUBLIC_BASE_URL || ""),
+  };
+}
+
+function writeServiceConfig(patch) {
+  const next = { ...readServiceConfig(), ...patch };
+  fs.writeFileSync(getServiceConfigPath(), JSON.stringify(next, null, 2) + "\n", "utf8");
+  return next;
+}
+
+function detectInstalledService() {
+  if (process.platform !== "win32") return false;
+  try {
+    execFileSync("sc.exe", ["query", SERVICE_NAME], { windowsHide: true, stdio: "pipe", encoding: "utf8" });
+    return true;
+  } catch (error) {
+    const output = String(error.stdout || "") + String(error.stderr || "");
+    if (output.includes("1060") || output.toLowerCase().includes("does not exist")) return false;
+    throw error;
+  }
+}
+
+function getServiceState() {
+  try {
+    const output = execFileSync("sc.exe", ["query", SERVICE_NAME], { windowsHide: true, stdio: "pipe", encoding: "utf8" });
+    if (/STATE\s*:\s*4\s+RUNNING/i.test(output)) return "RUNNING";
+    if (/STATE\s*:\s*1\s+STOPPED/i.test(output)) return "STOPPED";
+    if (/STATE\s*:\s*2\s+START_PENDING/i.test(output)) return "START_PENDING";
+    if (/STATE\s*:\s*3\s+STOP_PENDING/i.test(output)) return "STOP_PENDING";
+    return "PENDING";
+  } catch (error) {
+    const output = String(error.stdout || "") + String(error.stderr || "");
+    if (output.includes("1060") || output.toLowerCase().includes("does not exist")) return "NOT_INSTALLED";
+    throw error;
+  }
+}
+
+function runElevatedServiceCommand(command) {
+  const ps = "$p = Start-Process -FilePath 'sc.exe' -ArgumentList '" + command + " " + SERVICE_NAME +
+    "' -Verb RunAs -Wait -PassThru; if ($p.ExitCode -ne 0) { exit $p.ExitCode }";
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
+    windowsHide: true,
+    stdio: "pipe",
+  });
+}
+
+function configureServiceFirewall(enabled, port = configuredServerPort || 3000) {
+  if (!serviceMode) return;
+  const deleteRule = "Start-Process -FilePath 'netsh.exe' -ArgumentList 'advfirewall firewall delete rule name=PulstavlanServer' -Verb RunAs -Wait -PassThru | Out-Null";
+  const addRule = "Start-Process -FilePath 'netsh.exe' -ArgumentList 'advfirewall firewall add rule name=PulstavlanServer dir=in action=allow protocol=TCP localport=" + port + " profile=private' -Verb RunAs -Wait -PassThru";
+  const ps = enabled
+    ? deleteRule + "; $p = " + addRule + "; if ($p.ExitCode -ne 0) { exit $p.ExitCode }"
+    : deleteRule;
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
+    windowsHide: true,
+    stdio: "pipe",
+  });
+}
+
+async function waitForServiceState(expected, timeoutMs = 30000) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    if (getServiceState() === expected) return;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  throw new Error("Pulstavlan-tjänsten nådde inte status " + expected + " inom tidsgränsen.");
+}
 
 function writeServerStartupLog(message) {
   if (!serverStartupLogPath) return;
@@ -58,6 +145,10 @@ const DATABASE_FILES = [
   "kpis.db",
   "kpiValues.db",
 ];
+
+// Auditloggen infördes senare och kan saknas i äldre backuper.
+const OPTIONAL_DATABASE_FILES = ["auditLog.db", "qualityRecords.db", "mcpOAuth.db"];
+const ALLOWED_DATABASE_FILES = [...DATABASE_FILES, ...OPTIONAL_DATABASE_FILES];
 
 const DATA_DIRECTORIES = ["db", "docs", "uploads", "quality-records"];
 
@@ -113,6 +204,11 @@ function getLanAddresses() {
 }
 
 function loadServerPortSetting() {
+  if (serviceMode) {
+    try { configuredServerPort = readServiceConfig().port; }
+    catch (error) { console.error("Kunde inte läsa tjänstens portinställning:", error); configuredServerPort = 3000; }
+    return;
+  }
   const settingPath = path.join(app.getPath("userData"), "server-port.json");
   try {
     const parsed = JSON.parse(fs.readFileSync(settingPath, "utf8"));
@@ -125,31 +221,56 @@ function loadServerPortSetting() {
 }
 
 function saveServerPortSetting(port) {
-  const settingPath = path.join(app.getPath("userData"), "server-port.json");
-  fs.writeFileSync(settingPath, JSON.stringify({ port }), { mode: 0o600 });
+  if (serviceMode) writeServiceConfig({ port: port || 3000 });
+  else {
+    const settingPath = path.join(app.getPath("userData"), "server-port.json");
+    fs.writeFileSync(settingPath, JSON.stringify({ port }), { mode: 0o600 });
+  }
   configuredServerPort = port;
 }
 
 function loadNetworkAccessSetting() {
+  if (serviceMode) {
+    try { networkAccessEnabled = readServiceConfig().allowLan; }
+    catch (error) { console.error("Kunde inte läsa tjänstens nätverksinställning:", error); networkAccessEnabled = false; }
+    return;
+  }
   const settingPath = path.join(app.getPath("userData"), "network-access.json");
   try {
     const parsed = JSON.parse(fs.readFileSync(settingPath, "utf8"));
     networkAccessEnabled = parsed.enabled === true;
   } catch (error) {
-    if (error.code !== "ENOENT") {
-      console.error("Kunde inte läsa nätverksinställningen:", error);
-    }
+    if (error.code !== "ENOENT") console.error("Kunde inte läsa nätverksinställningen:", error);
     networkAccessEnabled = false;
   }
 }
 
 function saveNetworkAccessSetting(enabled) {
-  const settingPath = path.join(app.getPath("userData"), "network-access.json");
-  fs.writeFileSync(settingPath, JSON.stringify({ enabled }), { mode: 0o600 });
+  if (serviceMode) writeServiceConfig({ allowLan: enabled });
+  else {
+    const settingPath = path.join(app.getPath("userData"), "network-access.json");
+    fs.writeFileSync(settingPath, JSON.stringify({ enabled }), { mode: 0o600 });
+  }
   networkAccessEnabled = enabled;
 }
 
 function loadBackupScheduleSetting() {
+  if (serviceMode) {
+    try {
+      const config = readServiceConfig();
+      const statusPath = path.join(serviceDataPath, "backup-status.json");
+      let status = {};
+      try { status = JSON.parse(fs.readFileSync(statusPath, "utf8")); } catch {}
+      backupSchedule = {
+        enabled: config.automaticBackupEnabled,
+        directory: config.backupDirectory,
+        lastBackupAt: typeof status.lastBackupAt === "string" ? status.lastBackupAt : null,
+        lastBackupPath: typeof status.lastBackupPath === "string" ? status.lastBackupPath : null,
+        lastBackupError: typeof status.lastBackupError === "string" ? status.lastBackupError : null,
+      };
+    } catch (error) { console.error("Kunde inte läsa tjänstens backupinställning:", error); }
+    return;
+  }
   const settingPath = path.join(app.getPath("userData"), "backup-schedule.json");
   try {
     const parsed = JSON.parse(fs.readFileSync(settingPath, "utf8"));
@@ -166,6 +287,13 @@ function loadBackupScheduleSetting() {
 }
 
 function saveBackupScheduleSetting() {
+  if (serviceMode) {
+    writeServiceConfig({
+      automaticBackupEnabled: backupSchedule.enabled,
+      backupDirectory: backupSchedule.directory || path.join(serviceDataPath, "backups"),
+    });
+    return;
+  }
   const settingPath = path.join(app.getPath("userData"), "backup-schedule.json");
   fs.writeFileSync(settingPath, JSON.stringify(backupSchedule, null, 2), { mode: 0o600 });
 }
@@ -249,7 +377,7 @@ function ensureTlsCertificates(addresses) {
   const pfxPath = path.join(dir, "server.pfx");
   mobileCertificatePath = path.join(dir, "pulstavla-root.cer");
   const script = app.isPackaged
-    ? path.join(process.resourcesPath, "electron", "create-certificates.ps1")
+    ? path.join(process.resourcesPath, "service", "create-certificates.ps1")
     : path.join(app.getAppPath(), "electron", "create-certificates.ps1");
   execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-CertificateDir", dir, "-IpAddresses", ["127.0.0.1", ...addresses].join(","), "-Passphrase", passphrase], { windowsHide: true, stdio: "pipe" });
   return { pfxPath, passphrase };
@@ -268,10 +396,14 @@ function reserveLocalPort(preferredPort = null) {
 
 function waitForServer(url, child, timeoutMs = 30000) {
   const startedAt = Date.now();
+  const serverLabel = serviceMode ? "Pulstavlans Windows-tjänst" : "Pulstavlans lokala server";
+  const logPath = serviceMode
+    ? path.join(serviceDataPath, "logs", "service.log")
+    : (serverStartupLogPath || "loggfilen kunde inte skapas");
   return new Promise((resolve, reject) => {
     const check = () => {
       if (child.exitCode !== null) {
-        reject(new Error(`Pulstavlans lokala server avslutades under uppstart. Se serverloggen: ${serverStartupLogPath || "loggfilen kunde inte skapas"}`));
+        reject(new Error(`${serverLabel} avslutades under uppstart. Se serverloggen: ${logPath}`));
         return;
       }
       const request = https.get(url, { rejectUnauthorized: false }, (response) => {
@@ -283,7 +415,7 @@ function waitForServer(url, child, timeoutMs = 30000) {
       request.on("error", retry);
       function retry() {
         if (Date.now() - startedAt >= timeoutMs) {
-          reject(new Error(`Pulstavlans server svarade inte inom 30 sekunder. Se serverloggen: ${serverStartupLogPath || "loggfilen kunde inte skapas"}`));
+          reject(new Error(`${serverLabel} svarade inte inom tidsgränsen. Se serverloggen: ${logPath}`));
         } else {
           setTimeout(check, 350);
         }
@@ -294,6 +426,52 @@ function waitForServer(url, child, timeoutMs = 30000) {
 }
 
 async function startLocalServer() {
+  if (serviceMode) {
+    const config = readServiceConfig();
+    configuredServerPort = config.port;
+    networkAccessEnabled = config.allowLan;
+    serverPort = config.port;
+    serverOrigin = `https://127.0.0.1:${serverPort}`;
+    appDataPath = serviceDataPath;
+    mobileCertificatePath = path.join(serviceDataPath, "certificates", "pulstavla-root.cer");
+    let state = getServiceState();
+    if (state === "NOT_INSTALLED") throw new Error("Pulstavlan-tjänsten är inte installerad.");
+    if (state === "STOPPED") {
+      runElevatedServiceCommand("start");
+      await waitForServiceState("RUNNING");
+    } else if (state === "STOP_PENDING") {
+      await waitForServiceState("STOPPED");
+      runElevatedServiceCommand("start");
+      await waitForServiceState("RUNNING");
+    } else if (state !== "RUNNING") {
+      await waitForServiceState("RUNNING");
+    }
+    await waitForServer(`${serverOrigin}/health`, { exitCode: null }, 45000);
+
+    // Tjänstevärden skapar lösenordsfilen vid första uppstarten.
+    // Läs den här så att kontrollpanelen kan visa samma engångsdialog som desktopläget.
+    const initialPasswordPath = path.join(serviceDataPath, "initial-admin-password.txt");
+    const initialPasswordShownPath = path.join(serviceDataPath, ".import-staging", ".initial-admin-password-shown");
+    let firstRun = false;
+    let initialPassword = null;
+    // Kontrollpanelen körs som den inloggade användaren, inte som LocalSystem.
+    // Läs därför inte users.db här: databasen är avsiktligt skyddad för tjänsten.
+    // Den separata instruktionfilen får en uttrycklig läsregel i installationsskriptet.
+    if (!fs.existsSync(initialPasswordShownPath)) {
+      try {
+        const instructions = fs.readFileSync(initialPasswordPath, "utf8");
+        const match = instructions.match(/^Lösenord:\s*(.+)$/m);
+        if (match && match[1].trim().length >= 12) {
+          initialPassword = match[1].trim();
+          firstRun = true;
+        }
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+    }
+
+    return { origin: serverOrigin, firstRun, initialPassword };
+  }
   const appPath = app.getAppPath();
   const dataPath = path.join(app.getPath("userData"), "data");
   appDataPath = dataPath;
@@ -438,7 +616,7 @@ async function inspectBackupArchive(archivePath) {
           if (!isDirectory) throw new Error("Ogiltig katalogpost i backupen.");
           seenDbDirectory = true;
         } else {
-          if (parts.length !== 2 || isDirectory || !DATABASE_FILES.includes(parts[1])) {
+          if (parts.length !== 2 || isDirectory || !ALLOWED_DATABASE_FILES.includes(parts[1])) {
             throw new Error(`Otillåten databasfil i backupen: ${entryPath}`);
           }
           if (seenDatabaseFiles.has(parts[1])) {
@@ -465,9 +643,15 @@ async function inspectBackupArchive(archivePath) {
   }
 }
 function validateDatabaseFiles(dbPath) {
-  for (const name of DATABASE_FILES) {
+  for (const name of ALLOWED_DATABASE_FILES) {
     const filePath = path.join(dbPath, name);
-    const stat = fs.lstatSync(filePath);
+    let stat;
+    try {
+      stat = fs.lstatSync(filePath);
+    } catch (error) {
+      if (error.code === "ENOENT" && OPTIONAL_DATABASE_FILES.includes(name)) continue;
+      throw error;
+    }
     if (!stat.isFile() || stat.isSymbolicLink()) {
       throw new Error(`Databasfilen är inte en vanlig fil: ${name}`);
     }
@@ -491,6 +675,21 @@ function validateDatabaseFiles(dbPath) {
 }
 
 async function stopLocalServer() {
+  if (serviceMode) {
+    let state = getServiceState();
+    if (state === "NOT_INSTALLED") throw new Error("Pulstavlan-tjänsten är inte installerad.");
+    if (state === "START_PENDING") {
+      await waitForServiceState("RUNNING", 45000);
+      state = "RUNNING";
+    }
+    if (state === "RUNNING") {
+      runElevatedServiceCommand("stop");
+      await waitForServiceState("STOPPED", 45000);
+    } else if (state === "STOP_PENDING" || state === "PENDING") {
+      await waitForServiceState("STOPPED", 45000);
+    }
+    return;
+  }
   const child = serverProcess;
   if (!child || child.exitCode !== null) {
     serverProcess = null;
@@ -518,11 +717,24 @@ async function stopLocalServer() {
 }
 
 async function createVerifiedDataBackup(backupDir, stamp) {
+  // I tjänsteläge ska säkerhetskopian alltid utgå från den gemensamma
+  // datakatalogen, inte från kontrollpanelens eventuella lokala datakatalog.
+  const dataRoot = serviceMode ? serviceDataPath : appDataPath;
+  if (!dataRoot) throw new Error("Pulstavlans datakatalog kunde inte fastställas.");
+
+  const directories = DATA_DIRECTORIES.filter((name) =>
+    fs.existsSync(path.join(dataRoot, name)) &&
+    fs.statSync(path.join(dataRoot, name)).isDirectory()
+  );
+  if (!directories.includes("db")) {
+    throw new Error(
+      `Kan inte skapa säkerhetskopia: databasmappen saknas i "${dataRoot}".`
+    );
+  }
+
   fs.mkdirSync(backupDir, { recursive: true });
-  const directories = DATA_DIRECTORIES
-    .filter((name) => fs.existsSync(path.join(appDataPath, name)));
   const archivePath = path.join(backupDir, `pulstavla-before-import-${stamp}.tar.gz`);
-  await tar.c({ gzip: true, file: archivePath, cwd: appDataPath }, directories);
+  await tar.c({ gzip: true, file: archivePath, cwd: dataRoot }, directories);
   await tar.t({ file: archivePath, strict: true });
   const checksum = sha256File(archivePath);
   fs.writeFileSync(`${archivePath}.sha256`, `${checksum}  ${path.basename(archivePath)}\n`, { flag: "wx" });
@@ -669,6 +881,7 @@ async function performAutomaticBackup() {
 }
 
 function scheduleNextAutomaticBackup() {
+  if (serviceMode) return;
   if (backupScheduleTimer) {
     clearTimeout(backupScheduleTimer);
     backupScheduleTimer = null;
@@ -716,7 +929,7 @@ async function setAutomaticBackupEnabled(enabled) {
       ? "Pulstavlan skapar nu en backup varje dag kl. 03.00."
       : "Schemalagd backup är avstängd.",
     detail: enabled
-      ? `Backupmapp: ${backupSchedule.directory}\nNästa backup: ${formatBackupDate(getNextAutomaticBackupDate())}\n\nMappen måste vara tillgänglig när backupen körs.`
+      ? `Backupmapp: ${backupSchedule.directory}\nNästa backup: ${formatBackupDate(getNextAutomaticBackupDate())}\n\nMappen måste vara tillgänglig när backupen körs.${serviceMode ? " Backupen körs som LocalSystem; använd inte en nätverksenhet som bara är ansluten i ditt användarkonto." : ""}`
       : "Befintliga backupfiler påverkas inte.",
     buttons: ["OK"],
     noLink: true,
@@ -783,10 +996,17 @@ async function importDatabaseBackup() {
   }
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const stagePath = path.join(appDataPath, `.import-stage-${stamp}`);
+  const stageRoot = serviceMode ? path.join(appDataPath, ".import-staging") : appDataPath;
+  const stagePath = path.join(stageRoot, `.import-stage-${stamp}`);
   const stageDirectories = DATA_DIRECTORIES;
   const livePaths = Object.fromEntries(stageDirectories.map((name) => [name, path.join(appDataPath, name)]));
-  const backupDir = path.join(appDataPath, "backups");
+  // I tjänsteläge körs kontrollpanelen som den inloggade standardanvändaren,
+  // som avsiktligt saknar skrivbehörighet till den skyddade backups-mappen.
+  // Importens återställningskopior läggs därför i .import-staging, som har
+  // begränsad Modify-behörighet för lokala användare.
+  const backupDir = serviceMode
+    ? path.join(stageRoot, `.import-recovery-${stamp}`)
+    : path.join(appDataPath, "backups");
   const previousDir = path.join(backupDir, `data-before-import-${stamp}`);
   const failedDir = path.join(backupDir, `data-import-failed-${stamp}`);
   const previousMoved = [];
@@ -894,8 +1114,15 @@ async function importDatabaseBackup() {
 async function setServerPort(port) {
   const previous = configuredServerPort;
   try {
-    saveServerPortSetting(port);
-    await stopLocalServer();
+    if (serviceMode) {
+      // Tjänstens stop-kommando måste använda den gamla porten tills servern har stängts.
+      await stopLocalServer();
+      saveServerPortSetting(port);
+    } else {
+      saveServerPortSetting(port);
+      await stopLocalServer();
+    }
+    if (serviceMode && networkAccessEnabled) configureServiceFirewall(true, port || 3000);
     const result = await startLocalServer();
     if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(result.origin);
     const addresses = networkAccessEnabled ? getLanAddresses() : [];
@@ -905,6 +1132,7 @@ async function setServerPort(port) {
     try {
       await stopLocalServer();
       saveServerPortSetting(previous);
+      if (serviceMode && networkAccessEnabled) configureServiceFirewall(true, previous || 3000);
       const restored = await startLocalServer();
       if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(restored.origin);
     } catch (restoreError) {
@@ -959,12 +1187,13 @@ async function setNetworkAccessEnabled(enabled) {
   try {
     saveNetworkAccessSetting(enabled);
     await stopLocalServer();
+    if (serviceMode) configureServiceFirewall(enabled, configuredServerPort || 3000);
     const { origin } = await startLocalServer();
     if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(origin);
     const addresses = getLanAddresses();
     const details = enabled
       ? (addresses.length
-        ? `Andra enheter på nätverket kan använda:\n${addresses.map((address) => `https://${address}:${serverPort}`).join("\n")}\n\nInstallera först rotcertifikatet via Hjälp → Visa certifikat för mobil. Om Windows-brandväggen frågar, tillåt åtkomst på privata nätverk.`
+        ? `Andra enheter på nätverket kan använda:\n${addresses.map((address) => `https://${address}:${serverPort}`).join("\n")}\n\nInstallera först rotcertifikatet via Hjälp → Visa certifikat för mobil. ${serviceMode ? "En brandväggsregel för privata nätverk har skapats automatiskt." : "Om Windows-brandväggen frågar, tillåt åtkomst på privata nätverk."}`
         : "Ingen aktiv IPv4-adress hittades. Kontrollera att datorn är ansluten till nätverket.")
       : "Pulstavlan är nu endast tillgänglig från den här datorn.";
     await dialog.showMessageBox(mainWindow, {
@@ -979,6 +1208,7 @@ async function setNetworkAccessEnabled(enabled) {
     try {
       await stopLocalServer();
       saveNetworkAccessSetting(previous);
+      if (serviceMode) configureServiceFirewall(previous, configuredServerPort || 3000);
       const { origin } = await startLocalServer();
       if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(origin);
     } catch (restoreError) {
@@ -999,6 +1229,55 @@ function getPreferredAccessOrigin() {
 
 function installApplicationMenu() {
   const template = [
+    ...(serviceMode ? [{
+      label: "Pulstavlan Server",
+      submenu: [
+        {
+          label: "Visa tjänstestatus",
+          click: () => dialog.showMessageBox(mainWindow, {
+            type: "info",
+            title: "Pulstavlan Server",
+            message: "Tjänstestatus: " + getServiceState(),
+            detail: "Tjänsten körs oberoende av att kontrollpanelen är öppen.",
+            buttons: ["OK"],
+            noLink: true,
+          }),
+        },
+        {
+          label: "Starta server",
+          click: async () => {
+            try {
+              const { origin } = await startLocalServer();
+              if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(origin);
+            } catch (error) {
+              dialog.showErrorBox("Kunde inte starta Pulstavlan Server", error.message);
+            }
+          },
+        },
+        {
+          label: "Stoppa server",
+          click: async () => {
+            try {
+              await stopLocalServer();
+              await dialog.showMessageBox(mainWindow, {
+                type: "info",
+                title: "Pulstavlan Server stoppad",
+                message: "Servern är stoppad. Kontrollpanelen är fortfarande öppen.",
+                buttons: ["OK"],
+                noLink: true,
+              });
+            } catch (error) {
+              dialog.showErrorBox("Kunde inte stoppa Pulstavlan Server", error.message);
+            }
+          },
+        },
+        { type: "separator" },
+        {
+          label: "Öppna Windows Tjänster",
+          click: () => spawn("mmc.exe", ["services.msc"], { detached: true, stdio: "ignore", windowsHide: true }).unref(),
+        },
+      ],
+    }] : []),
     {
       label: "Arkiv",
       submenu: [
@@ -1110,6 +1389,68 @@ function installApplicationMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+function showControlPanel() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    if (serverOrigin) createWindow(serverOrigin);
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function buildTrayMenu() {
+  let state = "UNKNOWN";
+  try { state = getServiceState(); } catch {}
+  const running = state === "RUNNING";
+  const refreshMenu = () => {
+    if (trayIcon && !trayIcon.isDestroyed()) trayIcon.setContextMenu(buildTrayMenu());
+  };
+  return Menu.buildFromTemplate([
+    { label: "Pulstavlan", enabled: false },
+    { label: "Tjänstestatus: " + ({
+      RUNNING: "Körs",
+      STOPPED: "Stoppad",
+      START_PENDING: "Startar",
+      STOP_PENDING: "Stoppar",
+      NOT_INSTALLED: "Inte installerad",
+    }[state] || "Okänd"), enabled: false },
+    { type: "separator" },
+    { label: "Öppna kontrollpanelen", click: showControlPanel },
+    { label: "Starta tjänsten", enabled: !running && state !== "START_PENDING" && state !== "STOP_PENDING" && state !== "NOT_INSTALLED", click: async () => {
+      try {
+        const { origin } = await startLocalServer();
+        if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(origin);
+        refreshMenu();
+      } catch (error) {
+        dialog.showErrorBox("Kunde inte starta Pulstavlan Server", error.message);
+        refreshMenu();
+      }
+    } },
+    { label: "Stoppa tjänsten", enabled: running, click: async () => {
+      try {
+        await stopLocalServer();
+        refreshMenu();
+      } catch (error) {
+        dialog.showErrorBox("Kunde inte stoppa Pulstavlan Server", error.message);
+        refreshMenu();
+      }
+    } },
+    { type: "separator" },
+    { label: "Avsluta kontrollpanelen", click: () => app.quit() },
+  ]);
+}
+
+function createTrayIcon() {
+  if (!serviceMode || trayIcon) return;
+  const icon = nativeImage.createFromDataURL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdElEQVR4nO3OWw7AIAhEUXbRPbkc95+0/z5GaADRMAl/tfcQRd5T6qtxW6K/MNZxiPCKTxFhAaOpA9CHMwCaGCEFcHc3gPsmAQm4F8AZ+u/ZgBVsFVYBaFwCEhAHgBBWAGoXFmB1HcATMYx7IWDcCiOKeu8DQw2MyOWTrikAAAAASUVORK5CYII=");
+  trayIcon = new Tray(icon.resize({ width: 16, height: 16 }));
+  trayIcon.setToolTip("Pulstavlan – kontrollpanel");
+  trayIcon.on("click", showControlPanel);
+  trayIcon.on("double-click", showControlPanel);
+  trayIcon.on("right-click", () => trayIcon.popUpContextMenu(buildTrayMenu()));
+}
+
 function createWindow(url) {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -1126,6 +1467,12 @@ function createWindow(url) {
   });
 
   mainWindow.once("ready-to-show", () => mainWindow.show());
+  mainWindow.on("close", (event) => {
+    if (serviceMode && !shutdownRequested) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
+  });
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
@@ -1140,6 +1487,14 @@ app.on("certificate-error", (event, webContents, url, error, certificate, callba
 });
 
 app.whenReady().then(async () => {
+  try {
+    serviceMode = detectInstalledService();
+    if (serviceMode) serviceDataPath = path.join(process.env.ProgramData || "C:\\ProgramData", "Pulstavlan");
+  } catch (error) {
+    dialog.showErrorBox("Kunde inte kontrollera Pulstavlan-tjänsten", error.message);
+    app.quit();
+    return;
+  }
   loadNetworkAccessSetting();
   loadServerPortSetting();
   loadBackupScheduleSetting();
@@ -1147,6 +1502,7 @@ app.whenReady().then(async () => {
   try {
     const { origin, firstRun, initialPassword } = await startLocalServer();
     createWindow(origin);
+    if (serviceMode) createTrayIcon();
     scheduleNextAutomaticBackup();
 
     if (firstRun) {
@@ -1160,6 +1516,14 @@ app.whenReady().then(async () => {
         cancelId: 1,
         noLink: true,
       });
+
+      if (serviceMode) {
+        try {
+          fs.writeFileSync(path.join(serviceDataPath, ".import-staging", ".initial-admin-password-shown"), new Date().toISOString(), { flag: "wx" });
+        } catch (error) {
+          if (error.code !== "EEXIST") writeServerStartupLog(`Kunde inte markera visad admininformation: ${error.message}`);
+        }
+      }
 
       if (result.response === 0) {
         try {
@@ -1195,5 +1559,9 @@ app.on("before-quit", () => {
 });
 
 app.on("window-all-closed", () => {
-  app.quit();
+  if (!serviceMode) app.quit();
+});
+
+app.on("activate", () => {
+  if (serviceMode) showControlPanel();
 });
