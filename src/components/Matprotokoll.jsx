@@ -84,7 +84,6 @@ const T = {
     newReport: "🆕 Nytt protokoll",
     saveDraft: "💾 Spara utkast",
     saving: "Sparar…",
-    openSaved: "📂 Öppna sparat protokoll",
     savePdf: "💾 Spara PDF",
     filterPlaceholder: "🔍 Filtrera på ordernr, artikelnr, protokollnummer eller benämning…",
     sortBy: "Sortera på:",
@@ -171,7 +170,6 @@ const T = {
     newReport: "🆕 New report",
     saveDraft: "💾 Save draft",
     saving: "Saving…",
-    openSaved: "📂 Open saved report",
     savePdf: "💾 Save PDF",
     filterPlaceholder: "🔍 Filter by order no, article no, protocol number or description…",
     sortBy: "Sort by:",
@@ -700,16 +698,6 @@ export default function Matprotokoll() {
   useEffect(() => {
     loadSavedList();
   }, []);
-
-  // Sparade protokoll visas redan i listan under formuläret.
-  // Knappen uppdaterar listan och flyttar fokus till den.
-  const openPanel = () => {
-    loadSavedList();
-    document.querySelector(".mätprotokoll-openpanel")?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  };
 
   const openSaved = async (matprotokollId) => {
     try {
@@ -1494,10 +1482,6 @@ export default function Matprotokoll() {
           {isSavingDb ? t.saving : t.saveDraft}
         </button>
 
-        <button className="btn-secondary" onClick={openPanel}>
-          {t.openSaved}
-        </button>
-
         <button
           className="btn-primary"
           onClick={generatePdfPreview}
@@ -1684,26 +1668,6 @@ export default function Matprotokoll() {
         </div>
       )}
 
-      <br />
-      <div className="mätprotokoll-info-text">
-        <p>
-          <strong>{lang === "sv" ? "Tips:" : "Tips:"}</strong>
-          <br />
-        </p>
-        {lang === "sv" ? (
-          <p>
-            Om du vill välja plats manuellt
-            <br />
-            Gå till Edge/Chrome: <i>Inställningar → Nedladdningar → Fråga var varje fil ska sparas innan nedladdning</i>
-          </p>
-        ) : (
-          <p>
-            If you want to choose the location manually
-            <br />
-            Go to Edge/Chrome: <i>Settings → Downloads → Ask where to save each file before downloading</i>
-          </p>
-        )}
-      </div>
     </div>
   );
 }
