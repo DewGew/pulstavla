@@ -1307,7 +1307,10 @@ async function refreshLunchCache() {
     } catch {}
   }
 
+  // Om Smakrikt fortfarande publicerar samma bild behöver vi inte ladda ner
+  // den igen. Uppdatera bara tidpunkten då källan senast kontrollerades.
   // Samma källa och befintlig fil: uppdatera bara kontrolltidpunkten.
+
   if (previousMeta?.sourceUrl === imageUrl && previousImageExists) {
     const checkedMeta = {
       ...previousMeta,
@@ -1323,6 +1326,7 @@ async function refreshLunchCache() {
   if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status} vid hämtning av bild`);
   const buffer = Buffer.from(await imgRes.arrayBuffer());
 
+  // Behåll bildens riktiga filändelse.
   const ext = path.extname(new URL(imageUrl).pathname) || ".webp";
   const imageFile = `${LUNCH_IMAGE_BASENAME}${ext}`;
   const imagePath = path.join(uploadDir, imageFile);
