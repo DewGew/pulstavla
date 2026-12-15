@@ -6,7 +6,7 @@ import "./PublicMeasuringTools.css";
 const measuringToolImage = (tool) => {
   const searchable = [tool.type, tool.description, tool.manufacturer]
     .filter(Boolean).join(" ").toLocaleLowerCase("sv")
-    .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   if (searchable.includes("gangtolk")) return "/images/measuring-tools/gangtolk.webp";
   if (searchable.includes("skjutmatt")) return "/images/measuring-tools/skjutmatt.webp";
   return "";
