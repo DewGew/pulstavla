@@ -100,3 +100,22 @@
 
 .public-loan-comment { margin:12px 0 0; padding:10px 12px; border-left:3px solid #176b49; border-radius:0 8px 8px 0; background:var(--bg,#f4f6f8); color:var(--text,#17202a); font-size:.88rem; line-height:1.45; overflow-wrap:anywhere; }
 .public-loan-comment strong { color:var(--muted-text,#687582); }
+
+.public-loan-card-image {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  height:156px;
+  margin:14px 0 4px;
+  padding:10px;
+  overflow:hidden;
+  border:1px solid var(--panel-border,#dce2e8);
+  border-radius:10px;
+  background:var(--bg,#f4f6f8);
+}
+.public-loan-card-image img {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+}
