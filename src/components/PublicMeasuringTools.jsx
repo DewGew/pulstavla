@@ -10,7 +10,7 @@ const measuringToolImage = (tool) => {
   if (searchable.includes("gangtolk")) return "/images/measuring-tools/gangtolk.webp";
   if (searchable.includes("skjutmatt")) return "/images/measuring-tools/skjutmatt.webp";
   if (searchable.includes("indikatorklocka") || searchable.includes("indikatorklock")) return "/images/measuring-tools/indikatorklocka.webp";
-  if (searchable.includes("invandig mikrometer") || searchable.includes("invandig_mikrometer")) return "/images/measuring-tools/invandig_mikrometer.webp";
+  if (searchable.includes("invandig") && (searchable.includes("mikrometer") || searchable.includes("trepunkts") || searchable.includes("tva punkts") || searchable.includes("tvapunkts"))) return "/images/measuring-tools/invandig_mikrometer.webp";
   if (searchable.includes("mikrometer")) return "/images/measuring-tools/mikrometer.webp";
   if (searchable.includes("kontrollring")) return "/images/measuring-tools/kontrollring.webp";
   if (searchable.includes("passbit")) return "/images/measuring-tools/passbit.webp";
