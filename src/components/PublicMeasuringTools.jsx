@@ -8,6 +8,7 @@ const measuringToolImage = (tool) => {
     .filter(Boolean).join(" ").toLocaleLowerCase("sv")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   if (searchable.includes("halindikator") || searchable.includes("matur inv") || searchable.includes("mätur inv")) return "/images/measuring-tools/halindikator.webp";
+  if (searchable.includes("vinkelhake")) return "/images/measuring-tools/vinkelhake.webp";
   if (searchable.includes("gangtolk utv")) return "/images/measuring-tools/gangtolk_utv.webp";
   if (searchable.includes("gangtolk")) return "/images/measuring-tools/gangtolk.webp";
   if (searchable.includes("skjutmatt")) return "/images/measuring-tools/skjutmatt.webp";
