@@ -7,8 +7,8 @@ import { Server } from "socket.io";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import { fileURLToPath } from "url";
 import { randomUUID, createHash } from "node:crypto";
+import { fileURLToPath } from "url";
 import registerKpis from "./server/kpis.js";
 import { registerMcpOAuth } from "./server/mcpOAuth.js";
 import { registerMcpServer } from "./server/mcpServer.js";
@@ -42,10 +42,11 @@ const DATA_DIR = path.resolve(process.env.PULSTAVLA_DATA_DIR || process.cwd());
 const DB_DIR = path.join(DATA_DIR, "db");
 const uploadDir = path.join(DATA_DIR, "uploads");
 const docsDir = path.join(DATA_DIR, "docs");
+const documentControlDir = path.join(DATA_DIR, "document-control");
 const qualityRecordDir = path.join(DATA_DIR, "quality-records");
 const distDir = path.join(__dirname, "dist");
 
-for (const directory of [DB_DIR, uploadDir, docsDir, qualityRecordDir]) {
+for (const directory of [DB_DIR, uploadDir, docsDir, documentControlDir, qualityRecordDir]) {
   fs.mkdirSync(directory, { recursive: true });
 }
 
@@ -106,7 +107,8 @@ function validateUploadedFile(allowedExtensions) {
       xlsx: header[0] === 0x50 && header[1] === 0x4b,
       doc: header.subarray(0,8).equals(Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1])),
       xls: header.subarray(0,8).equals(Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1])),
-      csv: !header.includes(0)
+      csv: !header.includes(0),
+      md: !header.includes(0)
     };
     if (!allowed || !signatures[ext]) {
       fs.unlink(req.file.path, () => {});
@@ -116,7 +118,7 @@ function validateUploadedFile(allowedExtensions) {
   };
 }
 const imageFileTypes = { png:true, jpg:true, jpeg:true, webp:true, gif:true };
-const documentFileTypes = { pdf:true, doc:true, docx:true, xls:true, xlsx:true, png:true, jpg:true, jpeg:true };
+const documentFileTypes = { pdf:true, doc:true, docx:true, xls:true, xlsx:true, png:true, jpg:true, jpeg:true, md:true };
 const spreadsheetFileTypes = { xls:true, xlsx:true };
 const kpiImportFileTypes = { xls:true, xlsx:true, csv:true };
 
@@ -1116,11 +1118,11 @@ app.get("/documents", requireAuth, (req, res) => {
     }
 
     const allowedExtensions = [
-      "pdf", "doc", "docx", "xls", "xlsx", "png", "jpg", "jpeg"
+      "pdf", "doc", "docx", "xls", "xlsx", "png", "jpg", "jpeg", "md"
     ];
 
     const documents = entries
-      .filter(e => e.isFile())
+      .filter(e => e.isFile() && !e.name.startsWith("revision-"))
       .filter(e => {
         const ext = path.extname(e.name).slice(1).toLowerCase();
         return allowedExtensions.includes(ext);
@@ -1152,6 +1154,14 @@ app.get("/documents/:name", requireAuth, (req, res) => {
   });
 });
 
+// Return true when a filename belongs to a registered document or a stored revision.
+function isControlledDocumentFile(fileName, callback) {
+  documentControlDB.findOne({ $or: [{ fileName }, { currentFileName: fileName }] }, (err, documentRecord) => {
+    if (err || documentRecord) return callback(err, Boolean(documentRecord));
+    documentControlDB.findOne({ recordType: "revision", fileName }, (revisionErr, revision) => callback(revisionErr, Boolean(revision)));
+  });
+}
+
 /* Ladda upp dokument till docs med originalnamnet */
 app.post("/documents", requireAuth, requireAdmin, (req, res, next) => {
   // Use the shared application data directory.
@@ -1165,8 +1175,14 @@ app.post("/documents", requireAuth, requireAdmin, (req, res, next) => {
     filename: (req, file, cb) => {
       // Busboy tolkar multipart-filnamn som Latin-1 som standard.
       // Webbläsare skickar UTF-8-bytes, så avkoda innan filen sparas.
-      const originalName = Buffer.from(file.originalname, "latin1").toString("utf8");
-      cb(null, path.basename(originalName));
+      const decodedName = Buffer.from(file.originalname, "latin1").toString("utf8");
+      const originalName = path.basename(decodedName);
+      if (!originalName || originalName !== decodedName) return cb(new Error("Ogiltigt filnamn."));
+      isControlledDocumentFile(originalName, (lookupErr, controlled) => {
+        if (lookupErr) return cb(lookupErr);
+        if (controlled) return cb(new Error("Filen tillhör ett dokument som är registrerat i dokumentstyrningen. Skapa en ny revision där i stället."));
+        cb(null, originalName);
+      });
     }
   });
 
@@ -1212,13 +1228,15 @@ app.delete("/documents/:name", requireAuth, requireAdmin, (req, res) => {
   // Use the shared application data directory.
 
   // Säkerställ att filen ligger direkt i docs-mappen
-  if (path.dirname(filePath) !== docsDir) {
-    return res.status(400).json({
-      error: "Ogiltigt filnamn."
-    });
+  if (!fileName || fileName !== req.params.name || path.dirname(filePath) !== docsDir) {
+    return res.status(400).json({ error: "Ogiltigt filnamn." });
   }
 
-  fs.unlink(filePath, (err) => {
+  isControlledDocumentFile(fileName, (lookupErr, controlled) => {
+    if (lookupErr) return res.status(500).json({ error: "Kunde inte kontrollera dokumentets skyddsstatus." });
+    if (controlled) return res.status(409).json({ error: "Filen tillhör ett registrerat dokument eller en revision och kan inte tas bort här. Hantera dokumentet i Dokumentstyrning." });
+
+    fs.unlink(filePath, (err) => {
     if (err) {
       if (err.code === "ENOENT") {
         return res.status(404).json({
@@ -1236,6 +1254,7 @@ app.delete("/documents/:name", requireAuth, requireAdmin, (req, res) => {
     res.json({
       message: "Dokumentet togs bort.",
       name: fileName
+    });
     });
   });
 });
@@ -1290,6 +1309,8 @@ async function refreshLunchCache() {
 
   // Om Smakrikt fortfarande publicerar samma bild behöver vi inte ladda ner
   // den igen. Uppdatera bara tidpunkten då källan senast kontrollerades.
+  // Samma källa och befintlig fil: uppdatera bara kontrolltidpunkten.
+
   if (previousMeta?.sourceUrl === imageUrl && previousImageExists) {
     const checkedMeta = {
       ...previousMeta,
@@ -1605,6 +1626,14 @@ const matprotokollDB = new Datastore({
   autoload: true,
 });
 matprotokollDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 260000);
+ 
+/* ---------------- DOCUMENT CONTROL DATABASE ---------------- */
+// Metadata only: original files remain in the existing docs directory.
+const documentControlDB = new Datastore({
+  filename: path.join(DB_DIR, "documentControl.db"),
+  autoload: true,
+});
+documentControlDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 280000);
 
 /* ---------------- QUALITY RECORDS DATABASE ---------------- */
 const qualityRecordsDB = new Datastore({ filename: path.join(DB_DIR, "qualityRecords.db"), autoload: true });
@@ -3035,6 +3064,690 @@ app.delete("/structured-widgets/:widgetId", requireAuth, requireEditor, (req, re
       res.json({ success: true, removed: numRemoved });
     }
   );
+});
+
+
+/* ---------------- DOCUMENT CONTROL ENDPOINTS ---------------- */
+const documentControlAllowedExtensions = new Set([
+  ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".png", ".jpg", ".jpeg", ".md"
+]);
+
+// List registered records and existing files that have not yet been registered.
+app.get("/document-control/documents", requireAuth, (req, res) => {
+  documentControlDB.find({ recordType: { $nin: ["revision", "counter", "event", "quality-record-counter"] }, status: { $ne: "deleted" } }).sort({ updatedAt: -1 }).exec((dbErr, documents) => {
+    if (dbErr) return res.status(500).json({ error: "Kunde inte läsa dokumentregistret." });
+
+    fs.readdir(docsDir, { withFileTypes: true }, (fileErr, entries) => {
+      if (fileErr) return res.status(500).json({ error: "Kunde inte läsa dokumentmappen." });
+      const files = entries
+        .filter((entry) => entry.isFile() && !entry.name.startsWith("revision-"))
+        .map((entry) => entry.name)
+        .filter((name) => documentControlAllowedExtensions.has(path.extname(name).toLowerCase()))
+        .sort((a, b) => a.localeCompare(b, "sv"));
+      const registeredNames = new Set(documents.map((doc) => doc.fileName));
+      res.json({
+        documents,
+        availableFiles: files.filter((name) => !registeredNames.has(name)),
+      });
+    });
+  });
+});
+
+// Upload a new controlled document directly into its separate storage directory.
+app.post("/document-control/documents/upload", requireAuth, requireAdmin, (req, res) => {
+  const controlledStorage = multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, documentControlDir),
+    filename: (_req, file, cb) => cb(null, "controlled-" + randomUUID() + path.extname(file.originalname).toLowerCase()),
+  });
+  const controlledUpload = multer({ storage: controlledStorage, limits: { fileSize: 5 * 1024 * 1024 } }).single("file");
+  controlledUpload(req, res, (uploadErr) => {
+    if (uploadErr) return res.status(uploadErr.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: uploadErr.code === "LIMIT_FILE_SIZE" ? "Filen får vara högst 5 MB." : uploadErr.message });
+    if (!req.file) return res.status(400).json({ error: "Välj en dokumentfil." });
+    validateUploadedFile(documentFileTypes)(req, res, () => {
+      const title = String(req.body?.title || "").trim();
+      const category = String(req.body?.category || "").trim();
+      const requestedNumber = String(req.body?.documentNumber || "").trim();
+      const owner = String(req.body?.owner || "").trim();
+      const description = String(req.body?.description || "").trim();
+      if (!title || !Object.hasOwn(DOCUMENT_NUMBER_PREFIXES, category) || title.length > 200 || requestedNumber.length > 80 || owner.length > 120 || description.length > 1000) {
+        fs.unlink(req.file.path, () => {});
+        return res.status(400).json({ error: "Ange dokumentnamn och kategori. Kontrollera även maxlängderna för övriga fält." });
+      }
+
+      const createRecord = (documentNumber) => {
+        documentControlDB.findOne({ documentNumber }, (findErr, existing) => {
+          if (findErr || existing) {
+            fs.unlink(req.file.path, () => {});
+            return res.status(findErr ? 500 : 409).json({ error: findErr ? "Kunde inte kontrollera dokumentnumret." : "Dokumentnumret används redan." });
+          }
+          const now = new Date().toISOString();
+          const record = {
+            documentId: randomUUID(), documentNumber, title, category, owner, description,
+            fileName: req.file.filename, initialFileName: req.file.filename,
+            currentFileName: req.file.filename, fileStorage: "document-control",
+            currentFileStorage: "document-control",
+            originalFileName: Buffer.from(req.file.originalname, "latin1").toString("utf8"),
+            status: "needs-review", revision: "00", createdAt: now, updatedAt: now,
+            createdBy: req.user.name || req.user.username,
+            updatedBy: req.user.name || req.user.username,
+          };
+          documentControlDB.insert(record, (insertErr, saved) => {
+            if (insertErr) {
+              fs.unlink(req.file.path, () => {});
+              return res.status(500).json({ error: "Filen laddades upp men dokumentposten kunde inte sparas." });
+            }
+            res.status(201).json(saved);
+          });
+        });
+      };
+
+      if (requestedNumber) return createRecord(requestedNumber);
+      const allocateAvailableNumber = () => {
+        nextDocumentNumber(category, (numberErr, generatedNumber) => {
+          if (numberErr) {
+            fs.unlink(req.file.path, () => {});
+            return res.status(500).json({ error: "Kunde inte generera dokumentnummer." });
+          }
+          documentControlDB.findOne({ documentNumber: generatedNumber }, (checkErr, duplicate) => {
+            if (checkErr) {
+              fs.unlink(req.file.path, () => {});
+              return res.status(500).json({ error: "Kunde inte kontrollera dokumentnumret." });
+            }
+            if (duplicate) return allocateAvailableNumber();
+            createRecord(generatedNumber);
+          });
+        });
+      };
+      allocateAvailableNumber();
+    });
+  });
+});
+
+// Download a file only when it is referenced by a registered controlled document or revision.
+// Non-admin users may download only the latest published revision; admins may access revision history.
+// Archived and deleted documents are blocked for everyone.
+app.get("/document-control/files/:fileName", requireAuth, (req, res) => {
+  const fileName = req.params.fileName;
+  if (!fileName || path.basename(fileName) !== fileName || !documentControlAllowedExtensions.has(path.extname(fileName).toLowerCase())) return res.sendStatus(404);
+  const isAdmin = ["admin", "suAdmin"].includes(req.user?.role);
+  documentControlDB.findOne({ recordType: "revision", fileName }, (revisionErr, revision) => {
+    if (revisionErr) return res.status(500).json({ error: "Kunde inte läsa revisionsfilen." });
+    const checkAndSend = (doc, fileRecord) => {
+      if (!doc || ["archived", "deleted"].includes(doc.status)) return res.status(403).json({ error: "Arkiverade dokument är spärrade för nedladdning." });
+      if (!isAdmin && (doc.status !== "published" || doc.publishedFileName !== fileName)) return res.status(403).json({ error: "Endast senaste publicerade revisionen kan laddas ner." });
+      const storageType = fileRecord?.fileStorage || (doc.publishedFileName === fileName ? doc.publishedFileStorage : doc.fileStorage);
+      const filePath = path.join(storageType === "document-control" ? documentControlDir : docsDir, fileName);
+      if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Filen saknas på servern." });
+      res.download(filePath, path.basename(fileRecord?.originalFileName || doc.originalFileName || fileName));
+    };
+    if (revision) return documentControlDB.findOne({ documentId: revision.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, doc) => {
+      if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+      checkAndSend(doc, revision);
+    });
+    documentControlDB.findOne({ recordType: { $nin: ["revision", "counter", "event"] }, $or: [{ fileName }, { initialFileName: fileName }, { currentFileName: fileName }, { publishedFileName: fileName }] }, (docErr, doc) => {
+      if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+      checkAndSend(doc, null);
+    });
+  });
+});
+// Register metadata for an existing file. This does not move, copy, or modify the file.
+const DOCUMENT_NUMBER_PREFIXES = {
+  POL: "POL", // Policy och mål
+  KM: "KM",   // Kvalitetsmanual
+  PRO: "PRO", // Processbeskrivningar
+  RUT: "RUT", // Rutiner
+  INS: "INS", // Instruktioner
+  SPE: "SPE", // Specifikationer
+  PLA: "PLA", // Planer
+  MAL: "MAL", // Mallar och formulär
+  ORG: "ORG", // Organisation och roller
+  EXT: "EXT", // Externa dokument
+};
+
+function nextDocumentNumber(category, callback) {
+  const prefix = DOCUMENT_NUMBER_PREFIXES[category] || "OVR";
+  const counterKey = category;
+  documentControlDB.update(
+    { recordType: "counter", counterKey },
+    { $inc: { value: 1 } },
+    { upsert: true, returnUpdatedDocs: true },
+    (err, _count, updated) => {
+      if (err) return callback(err);
+      const counter = Array.isArray(updated) ? updated[0] : updated;
+      if (!counter || !Number.isFinite(counter.value)) return callback(new Error("Kunde inte skapa dokumentnummer."));
+      callback(null, prefix + "-" + String(counter.value).padStart(3, "0"));
+    }
+  );
+}
+
+app.post("/document-control/documents", requireAuth, requireAdmin, (req, res) => {
+  const requestedNumber = String(req.body?.documentNumber || "").trim();
+  const title = String(req.body?.title || "").trim();
+  const category = String(req.body?.category || "").trim();
+  const fileName = String(req.body?.fileName || "").trim();
+  const owner = String(req.body?.owner || "").trim();
+  const description = String(req.body?.description || "").trim();
+
+  if (!title || !Object.hasOwn(DOCUMENT_NUMBER_PREFIXES, category) || !fileName) {
+    return res.status(400).json({ error: "Titel, kategori och befintlig fil måste anges." });
+  }
+  if (fileName !== path.basename(fileName) || fileName.includes("\\") || fileName.includes("/")) {
+    return res.status(400).json({ error: "Ogiltigt filnamn." });
+  }
+  if (!documentControlAllowedExtensions.has(path.extname(fileName).toLowerCase())) {
+    return res.status(400).json({ error: "Filtypen stöds inte i dokumentregistret." });
+  }
+  if (!fs.existsSync(path.join(docsDir, fileName))) {
+    return res.status(404).json({ error: "Filen finns inte längre i dokumentmappen." });
+  }
+
+  const createRecord = (documentNumber) => {
+    documentControlDB.findOne({
+      $or: [{ fileName }, ...(documentNumber ? [{ documentNumber }] : [])],
+    }, (findErr, existing) => {
+      if (findErr) return res.status(500).json({ error: "Kunde inte kontrollera dokumentregistret." });
+      if (existing) {
+        return res.status(409).json({
+          error: existing.fileName === fileName ? "Filen är redan registrerad." : "Dokumentnumret används redan.",
+        });
+      }
+
+      const now = new Date().toISOString();
+      const record = {
+        documentId: randomUUID(),
+        documentNumber,
+        title,
+        category,
+        owner,
+        description,
+        fileName,
+        initialFileName: fileName,
+        currentFileName: fileName,
+        status: "needs-review",
+        revision: "00",
+        createdAt: now,
+        updatedAt: now,
+        createdBy: req.user.name,
+        updatedBy: req.user.name,
+      };
+      documentControlDB.insert(record, (insertErr, saved) => {
+        if (insertErr) return res.status(500).json({ error: "Kunde inte registrera dokumentet." });
+        res.status(201).json(saved);
+      });
+    });
+  };
+
+  if (requestedNumber) return createRecord(requestedNumber);
+
+  const allocateAvailableNumber = () => {
+    nextDocumentNumber(category, (numberErr, generatedNumber) => {
+      if (numberErr) return res.status(500).json({ error: "Kunde inte generera dokumentnummer." });
+      documentControlDB.findOne({ documentNumber: generatedNumber }, (checkErr, duplicateNumber) => {
+        if (checkErr) return res.status(500).json({ error: "Kunde inte kontrollera det automatiska dokumentnumret." });
+        if (duplicateNumber) return allocateAvailableNumber();
+        createRecord(generatedNumber);
+      });
+    });
+  };
+  allocateAvailableNumber();
+});
+
+// Download only the latest published revision. Drafts and archived documents are blocked.
+app.get("/document-control/documents/:documentId/latest-download", requireAuth, (req, res) => {
+  documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, documentRecord) => {
+    if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!documentRecord) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    if (documentRecord.status !== "published" || !documentRecord.publishedFileName) {
+      return res.status(403).json({ error: "Nedladdning är endast tillåten för senaste publicerade revisionen. Arkiverade dokument är spärrade." });
+    }
+
+    const fileName = documentRecord.publishedFileName;
+    if (path.basename(fileName) !== fileName || !documentControlAllowedExtensions.has(path.extname(fileName).toLowerCase())) {
+      return res.status(404).json({ error: "Det finns ingen tillgänglig publicerad dokumentfil." });
+    }
+
+    const sendFile = (revisionRecord) => {
+      const filePath = path.join(documentRecord.publishedFileStorage === "document-control" ? documentControlDir : docsDir, fileName);
+      if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Den senaste publicerade dokumentfilen saknas på servern." });
+      res.download(filePath, path.basename(revisionRecord?.originalFileName || documentRecord.originalFileName || fileName), (downloadErr) => {
+        if (downloadErr && !res.headersSent) res.status(500).json({ error: "Kunde inte ladda ner dokumentfilen." });
+      });
+    };
+
+    documentControlDB.findOne({ recordType: "revision", documentId: documentRecord.documentId, fileName }, (revisionErr, revisionRecord) => {
+      if (revisionErr) return res.status(500).json({ error: "Kunde inte läsa revisionsfilen." });
+      sendFile(revisionRecord);
+    });
+  });
+});
+
+// Read revision history for one registered document.
+app.get("/document-control/documents/:documentId/revisions", requireAuth, (req, res) => {
+  documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, documentRecord) => {
+    if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!documentRecord) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    documentControlDB.find({ recordType: "revision", documentId: req.params.documentId }).sort({ createdAt: -1 }).exec((historyErr, revisions) => {
+      if (historyErr) return res.status(500).json({ error: "Kunde inte läsa revisionshistoriken." });
+      const initialFile = documentRecord.initialFileName || documentRecord.fileName;
+      res.json({ document: documentRecord, revisions: [...revisions, ...(initialFile && !revisions.some((revision) => revision.isInitial) ? [{ revisionId: "initial", revision: "Befintlig", fileName: initialFile, changeDescription: "Befintlig fil vid registrering", createdAt: documentRecord.createdAt, createdBy: documentRecord.createdBy, isInitial: true }] : [])] });
+    });
+  });
+});
+
+// Upload a new revision to a unique filename; never overwrite an existing revision.
+app.post("/document-control/documents/:documentId/revisions", requireAuth, requireAdmin, (req, res) => {
+  const revisionStorage = multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, documentControlDir),
+    filename: (_req, file, cb) => cb(null, "revision-" + req.params.documentId + "-" + Date.now() + "-" + randomUUID() + path.extname(file.originalname).toLowerCase()),
+  });
+  const revisionUpload = multer({ storage: revisionStorage, limits: { fileSize: 5 * 1024 * 1024 } }).single("file");
+  revisionUpload(req, res, (uploadErr) => {
+    if (uploadErr) return res.status(uploadErr.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: uploadErr.code === "LIMIT_FILE_SIZE" ? "Filen får vara högst 5 MB." : uploadErr.message });
+    if (!req.file) return res.status(400).json({ error: "Välj en revisionsfil." });
+    validateUploadedFile(documentFileTypes)(req, res, () => {
+      const revision = String(req.body?.revision || "").trim();
+      const changeDescription = String(req.body?.changeDescription || "").trim();
+      if (!revision || revision.length > 40 || !changeDescription || changeDescription.length > 2000) {
+        fs.unlink(req.file.path, () => {});
+        return res.status(400).json({ error: "Ange revisionsbeteckning (max 40 tecken) och ändringsbeskrivning (max 2000 tecken)." });
+      }
+      documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, documentRecord) => {
+        if (docErr || !documentRecord) {
+          fs.unlink(req.file.path, () => {});
+          return res.status(docErr ? 500 : 404).json({ error: docErr ? "Kunde inte läsa dokumentet." : "Dokumentet hittades inte." });
+        }
+        if (documentRecord.status === "archived" || documentRecord.status === "deleted") {
+          fs.unlink(req.file.path, () => {});
+          return res.status(409).json({ error: "Ett arkiverat eller borttaget dokument kan inte få en ny revision." });
+        }
+        documentControlDB.findOne({ documentId: req.params.documentId, revision, recordType: "revision" }, (duplicateErr, duplicate) => {
+          if (duplicateErr || duplicate) {
+            fs.unlink(req.file.path, () => {});
+            return res.status(duplicateErr ? 500 : 409).json({ error: duplicateErr ? "Kunde inte kontrollera revisionsnumret." : "Revisionsbeteckningen finns redan för dokumentet." });
+          }
+          const now = new Date().toISOString();
+          const revisionRecord = { recordType: "revision", revisionId: randomUUID(), documentId: req.params.documentId, revision, fileName: req.file.filename, fileStorage: "document-control", originalFileName: Buffer.from(req.file.originalname, "latin1").toString("utf8"), changeDescription, createdAt: now, createdBy: req.user.name || req.user.username };
+          documentControlDB.insert(revisionRecord, (insertErr) => {
+            if (insertErr) { fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Kunde inte spara revisionen." }); }
+            // Update only the document's main register record, never related history/event records.
+            documentControlDB.update({ _id: documentRecord._id }, { $set: {
+              currentFileName: req.file.filename,
+              currentFileStorage: "document-control",
+              revision,
+              status: "needs-review",
+              workflow: null,
+              updatedAt: now,
+              updatedBy: req.user.name || req.user.username
+            } }, {}, (updateErr, updatedCount) => {
+              if (updateErr || !updatedCount) return res.status(500).json({ error: "Revisionen sparades men dokumentets aktuella revision kunde inte uppdateras." });
+              res.status(201).json({ ...revisionRecord, status: "needs-review" });
+            });
+          });
+        });
+      });
+    });
+  });
+});
+
+
+// Return only the exact published revision of a controlled template.
+app.get("/document-control/templates/:documentNumber/published", requireAuth, (req, res) => {
+  const documentNumber = String(req.params.documentNumber || "").trim();
+  documentControlDB.findOne({ documentNumber, category: "MAL", status: "published", publishedFileName: { $exists: true, $ne: "" } }, (err, doc) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa den publicerade dokumentmallen." });
+    if (!doc) return res.status(404).json({ error: "Ingen godkänd och publicerad revision hittades för " + documentNumber + "." });
+    documentControlDB.findOne({ recordType: "revision", documentId: doc.documentId, fileName: doc.publishedFileName }, (revisionErr, revisionRecord) => {
+      if (revisionErr) return res.status(500).json({ error: "Kunde inte läsa mallrevisionen." });
+      res.json({ documentId: doc.documentId, documentNumber: doc.documentNumber, title: doc.title, owner: doc.owner || "", createdBy: doc.createdBy || "", revisionId: revisionRecord?.revisionId || "initial", revision: doc.publishedRevision || revisionRecord?.revision || "00", publishedAt: doc.publishedAt || null, approvedAt: doc.workflow?.approvedAt || doc.publishedAt || null, fileName: doc.publishedFileName });
+    });
+  });
+});
+
+/* ---------------- DOCUMENT REVIEW & APPROVAL ---------------- */
+function documentControlNotify(userIds, title, message) {
+  const ids = [...new Set((userIds || []).filter((id) => typeof id === "string" && id))];
+  if (!ids.length) return;
+  const createdAt = Date.now();
+  notificationsDB.insert(ids.map((recipientId) => ({
+    recipientId, title, message, priority: "important",
+    senderId: "system", senderName: "Pulstavla – dokumentstyrning",
+    createdAt, readAt: null
+  })), (err) => {
+    if (err) console.error("Kunde inte skicka dokumentavisering:", err);
+  });
+}
+
+function documentControlEvent(documentId, eventType, details, req, callback) {
+  documentControlDB.insert({
+    recordType: "event", eventId: randomUUID(), documentId, eventType, details,
+    actorId: req.user.id, actorName: req.user.name || req.user.username,
+    createdAt: new Date().toISOString()
+  }, callback || (() => {}));
+}
+
+// Archive a published document without deleting its revisions or files.
+app.post("/document-control/documents/:documentId/archive", requireAuth, requireAdmin, (req, res) => {
+  documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (findErr, doc) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    if (doc.status !== "published" || !doc.publishedAt) {
+      return res.status(409).json({ error: "Endast publicerade dokument kan arkiveras." });
+    }
+    const now = new Date().toISOString();
+    documentControlDB.update({ _id: doc._id, status: "published" }, {
+      $set: { status: "archived", archivedAt: now, archivedBy: req.user.name || req.user.username, updatedAt: now, updatedBy: req.user.name || req.user.username }
+    }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte arkivera dokumentet." });
+      if (!changed) return res.status(409).json({ error: "Dokumentets status har ändrats. Uppdatera sidan." });
+      documentControlEvent(doc.documentId, "document-archived", { documentNumber: doc.documentNumber, title: doc.title }, req, (eventErr) => {
+        if (eventErr) return res.status(500).json({ error: "Dokumentet arkiverades, men händelsen kunde inte loggas." });
+        res.json({ success: true, status: "archived" });
+      });
+    });
+  });
+});
+
+// Soft-delete an unpublished document. Metadata, audit events, revisions and files are retained.
+app.post("/document-control/documents/:documentId/delete", requireAuth, requireAdmin, (req, res) => {
+  documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (findErr, doc) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    if (doc.status === "published" || doc.publishedAt) {
+      return res.status(409).json({ error: "Publicerade dokument kan inte tas bort. Arkivera dokumentet i stället." });
+    }
+    if (doc.status === "archived" || doc.status === "deleted") {
+      return res.status(409).json({ error: "Dokumentet är redan avslutat." });
+    }
+    const now = new Date().toISOString();
+    documentControlDB.update({ _id: doc._id, status: doc.status }, {
+      $set: { status: "deleted", deletedAt: now, deletedBy: req.user.name || req.user.username, updatedAt: now, updatedBy: req.user.name || req.user.username }
+    }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte ta bort dokumentet." });
+      if (!changed) return res.status(409).json({ error: "Dokumentets status har ändrats. Uppdatera sidan." });
+      documentControlEvent(doc.documentId, "document-deleted", { documentNumber: doc.documentNumber, title: doc.title, previousStatus: doc.status }, req, (eventErr) => {
+        if (eventErr) return res.status(500).json({ error: "Dokumentet togs bort, men händelsen kunde inte loggas." });
+        res.json({ success: true, status: "deleted" });
+      });
+    });
+  });
+});
+
+
+app.get("/document-control/users", requireAuth, requireAdmin, (req, res) => {
+  usersDB.find({ role: { $in: ["admin", "suAdmin"] } }, (err, users) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa administratörslistan." });
+    res.json(users.map(({ _id, username, name, role }) => ({
+      id: _id, username, name: name || username, role
+    })));
+  });
+});
+
+app.get("/document-control/documents/:documentId/workflow", requireAuth, (req, res) => {
+  documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, doc) => {
+    if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    documentControlDB.find({ recordType: "event", documentId: req.params.documentId }).sort({ createdAt: -1 }).exec((eventErr, events) => {
+      if (eventErr) return res.status(500).json({ error: "Kunde inte läsa händelsehistoriken." });
+      const workflow = doc.workflow || null;
+      const isAssigned = workflow && [
+        ...(workflow.reviewerIds || []), ...(workflow.approverIds || [])
+      ].includes(req.user.id);
+      if (!["admin", "suAdmin"].includes(req.user.role) && !isAssigned) {
+        return res.status(403).json({ error: "Du saknar behörighet att se granskningsflödet." });
+      }
+      res.json({ workflow, events });
+    });
+  });
+});
+
+app.post("/document-control/documents/:documentId/submit-review", requireAuth, requireAdmin, (req, res) => {
+  const reviewerIds = Array.isArray(req.body?.reviewerIds) ? [...new Set(req.body.reviewerIds.filter((id) => typeof id === "string" && id))] : [];
+  const approverIds = Array.isArray(req.body?.approverIds) ? [...new Set(req.body.approverIds.filter((id) => typeof id === "string" && id))] : [];
+  if (!reviewerIds.length || !approverIds.length) {
+    return res.status(400).json({ error: "Välj minst en granskare och en godkännare." });
+  }
+  const assignedIds = [...new Set([...reviewerIds, ...approverIds])];
+  usersDB.find({ _id: { $in: assignedIds } }, (usersErr, users) => {
+    if (usersErr) return res.status(500).json({ error: "Kunde inte kontrollera valda användare." });
+    if (users.length !== assignedIds.length || users.some((user) => !["admin", "suAdmin"].includes(user.role))) {
+      return res.status(400).json({ error: "Granskare och godkännare måste vara administratörer." });
+    }
+    documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, doc) => {
+      if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+      if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+      if (!doc.currentFileName && !doc.fileName) return res.status(400).json({ error: "Dokumentet saknar en aktuell fil." });
+      if (doc.status !== "needs-review") return res.status(409).json({ error: "Dokumentet kan endast skickas till granskning när det är markerat som ej granskat." });
+      if (doc.status === "published" && doc.workflow?.revision === (doc.revision || "")) {
+        return res.status(409).json({ error: "Dokumentet är redan publicerat. Ladda upp en ny revision för att starta om flödet." });
+      }
+      const now = new Date().toISOString();
+      const workflow = {
+        revision: doc.revision || "00",
+        fileName: doc.currentFileName || doc.fileName,
+        fileStorage: doc.currentFileStorage || doc.fileStorage || "documents",
+        reviewerIds, approverIds, reviews: {}, approvals: {},
+        submittedAt: now, submittedBy: req.user.id,
+        submittedByName: req.user.name || req.user.username
+      };
+      documentControlDB.update({ documentId: doc.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, {
+        $set: { workflow, revision: workflow.revision, status: "in-review", updatedAt: now, updatedBy: req.user.name || req.user.username }
+      }, {}, (updateErr) => {
+        if (updateErr) return res.status(500).json({ error: "Kunde inte starta granskningsflödet." });
+        documentControlEvent(doc.documentId, "submitted-for-review", { revision: workflow.revision, reviewerIds, approverIds }, req);
+        documentControlNotify(reviewerIds, "Dokument väntar på granskning", doc.documentNumber + " – " + doc.title + " (revision " + (workflow.revision || "—") + ") väntar på din granskning.");
+        res.json({ success: true, workflow, status: "in-review" });
+      });
+    });
+  });
+});
+
+app.post("/document-control/documents/:documentId/review", requireAuth, (req, res) => {
+  const decision = req.body?.decision;
+  const comment = typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+  if (!["approved", "rejected"].includes(decision) || comment.length > 2000) {
+    return res.status(400).json({ error: "Ogiltigt granskningsbeslut eller kommentar." });
+  }
+  documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (err, doc) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    const workflow = doc.workflow;
+    if (!workflow || workflow.revision !== (doc.revision || "") || workflow.fileName !== (doc.currentFileName || doc.fileName)) {
+      return res.status(409).json({ error: "Granskningsflödet gäller inte längre aktuell revision. Starta ett nytt flöde." });
+    }
+    if (doc.status !== "in-review" || !(workflow.reviewerIds || []).includes(req.user.id)) {
+      return res.status(403).json({ error: "Du är inte tilldelad granskning av den aktuella revisionen." });
+    }
+    if (workflow.reviews?.[req.user.id]) return res.status(409).json({ error: "Du har redan lämnat ett granskningsbeslut." });
+    const now = new Date().toISOString();
+    const reviews = { ...(workflow.reviews || {}), [req.user.id]: { decision, comment, decidedAt: now, userName: req.user.name || req.user.username } };
+    const rejected = decision === "rejected";
+    const allReviewed = !rejected && workflow.reviewerIds.every((id) => reviews[id]?.decision === "approved");
+    const nextStatus = rejected ? "needs-review" : allReviewed ? "awaiting-approval" : "in-review";
+    const nextWorkflow = { ...workflow, reviews, reviewCompletedAt: allReviewed ? now : workflow.reviewCompletedAt || null };
+    documentControlDB.update({ documentId: doc.documentId, status: "in-review" }, {
+      $set: { workflow: nextWorkflow, status: nextStatus, updatedAt: now, updatedBy: req.user.name || req.user.username }
+    }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte spara granskningsbeslutet." });
+      if (!changed) return res.status(409).json({ error: "Dokumentets status har ändrats. Uppdatera sidan." });
+      documentControlEvent(doc.documentId, "review-" + decision, { revision: workflow.revision, comment }, req);
+      if (rejected) {
+        documentControlNotify([workflow.submittedBy], "Dokument behöver ändras", doc.documentNumber + " – " + doc.title + " har fått granskningsanmärkning: " + (comment || "Ingen kommentar angavs."));
+      } else if (allReviewed) {
+        documentControlNotify(workflow.approverIds, "Dokument väntar på godkännande", doc.documentNumber + " – " + doc.title + " (revision " + (workflow.revision || "—") + ") är granskat och väntar på godkännande.");
+      }
+      res.json({ success: true, status: nextStatus, workflow: nextWorkflow });
+    });
+  });
+});
+
+app.post("/document-control/documents/:documentId/approval", requireAuth, (req, res) => {
+  const decision = req.body?.decision;
+  const comment = typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+  if (!["approved", "rejected"].includes(decision) || comment.length > 2000) {
+    return res.status(400).json({ error: "Ogiltigt godkännandebeslut eller kommentar." });
+  }
+  documentControlDB.findOne({ documentId: req.params.documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (err, doc) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    const workflow = doc.workflow;
+    if (!workflow || workflow.revision !== (doc.revision || "") || workflow.fileName !== (doc.currentFileName || doc.fileName)) {
+      return res.status(409).json({ error: "Godkännandeflödet gäller inte längre aktuell revision. Starta ett nytt flöde." });
+    }
+    if (doc.status !== "awaiting-approval" || !(workflow.approverIds || []).includes(req.user.id)) {
+      return res.status(403).json({ error: "Du är inte tilldelad godkännande av den aktuella revisionen." });
+    }
+    if (workflow.approvals?.[req.user.id]) return res.status(409).json({ error: "Du har redan lämnat ett godkännandebeslut." });
+    const now = new Date().toISOString();
+    const approvals = { ...(workflow.approvals || {}), [req.user.id]: { decision, comment, decidedAt: now, userName: req.user.name || req.user.username } };
+    const rejected = decision === "rejected";
+    const allApproved = !rejected && workflow.approverIds.every((id) => approvals[id]?.decision === "approved");
+    const nextStatus = rejected ? "needs-review" : allApproved ? "published" : "awaiting-approval";
+    const nextWorkflow = { ...workflow, approvals, approvedAt: allApproved ? now : workflow.approvedAt || null };
+    documentControlDB.update({ documentId: doc.documentId, status: "awaiting-approval" }, {
+      $set: { workflow: nextWorkflow, status: nextStatus, updatedAt: now, updatedBy: req.user.name || req.user.username, ...(allApproved ? { publishedAt: now, publishedRevision: workflow.revision, publishedFileName: workflow.fileName, publishedFileStorage: workflow.fileStorage || "documents" } : {}) }
+    }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte spara godkännandebeslutet." });
+      if (!changed) return res.status(409).json({ error: "Dokumentets status har ändrats. Uppdatera sidan." });
+      documentControlEvent(doc.documentId, "approval-" + decision, { revision: workflow.revision, comment }, req);
+      if (rejected) {
+        documentControlNotify([workflow.submittedBy], "Dokument behöver ändras", doc.documentNumber + " – " + doc.title + " har inte godkänts: " + (comment || "Ingen kommentar angavs."));
+      } else if (allApproved) {
+        documentControlNotify([workflow.submittedBy], "Dokument publicerat", doc.documentNumber + " – " + doc.title + " revision " + (workflow.revision || "—") + " är nu godkänd och publicerad.");
+      }
+      res.json({ success: true, status: nextStatus, workflow: nextWorkflow });
+    });
+  });
+});
+
+// Allocate a unique yearly measurement report number (MP-YYYY-NNN).
+app.post("/quality-records/next-measurement-number", requireAuth, requireEditor, (req, res) => {
+  const year = new Date().getFullYear();
+  const counterId = "measurement-report-" + year;
+  documentControlDB.update(
+    { _id: counterId, recordType: "quality-record-counter" },
+    { $set: { recordType: "quality-record-counter", year }, $inc: { value: 1 } },
+    { upsert: true, returnUpdatedDocs: true },
+    (err, _count, updated) => {
+      if (err || !updated) return res.status(500).json({ error: "Kunde inte skapa protokollnummer." });
+      res.json({ protocolNumber: `MP-${year}-${String(updated.value).padStart(3, "0")}` });
+    }
+  );
+});
+
+/* ---------------- QUALITY RECORDS ---------------- */
+app.get("/quality-records", requireAuth, (req, res) => {
+  documentControlDB.find({ recordType: "quality-record" }).sort({ createdAt: -1 }).exec((err, records) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa kvalitetsregistreringarna." });
+    const visible = ["admin", "suAdmin"].includes(req.user.role) ? records : records.filter((r) => r.createdById === req.user.id);
+    res.json(visible.map((record) => ({
+      qualityRecordId: record.qualityRecordId,
+      matprotokollId: record.matprotokollId,
+      protocolNumber: record.protocolNumber,
+      orderNumber: record.orderNumber,
+      articleNumber: record.articleNumber,
+      drawingNumber: record.drawingNumber,
+      reportDate: record.reportDate,
+      result: record.result,
+      templateDocumentNumber: record.templateDocumentNumber,
+      templateRevision: record.templateRevision,
+      createdAt: record.createdAt,
+      createdBy: record.createdBy,
+      sha256: record.sha256
+    })));
+  });
+});
+// Skapa en kortlivad engångslänk så webbläsaren kan ladda ner PDF:en direkt
+// utan att klienten först behöver läsa in hela filen som en Blob.
+app.post("/quality-records/:recordId/download-ticket", requireAuth, (req, res) => {
+  documentControlDB.findOne({ recordType: "quality-record", qualityRecordId: req.params.recordId }, (err, record) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa kvalitetsregistreringen." });
+    if (!record || (!["admin", "suAdmin"].includes(req.user.role) && record.createdById !== req.user.id)) return res.sendStatus(404);
+    const ticket = jwt.sign(
+      { purpose: "quality-record-download", recordId: record.qualityRecordId, userId: req.user.id, tokenVersion: req.user.tokenVersion || 0 },
+      JWT_SECRET,
+      { expiresIn: "60s" }
+    );
+    res.json({ downloadUrl: `/quality-records/${encodeURIComponent(record.qualityRecordId)}/file-download/${encodeURIComponent(ticket)}` });
+  });
+});
+
+app.get("/quality-records/:recordId/file-download/:ticket", (req, res) => {
+  let ticket;
+  try {
+    ticket = jwt.verify(req.params.ticket, JWT_SECRET);
+  } catch {
+    return res.status(401).json({ error: "Nedladdningslänken har gått ut. Försök igen." });
+  }
+  if (ticket.purpose !== "quality-record-download" || ticket.recordId !== req.params.recordId) return res.sendStatus(403);
+  usersDB.findOne({ _id: ticket.userId }, (userErr, user) => {
+    if (userErr) return res.status(500).json({ error: "Kunde inte verifiera användaren." });
+    if (!user || (user.tokenVersion || 0) !== (ticket.tokenVersion || 0)) return res.sendStatus(401);
+    documentControlDB.findOne({ recordType: "quality-record", qualityRecordId: req.params.recordId }, (err, record) => {
+      if (err) return res.status(500).json({ error: "Kunde inte läsa kvalitetsregistreringen." });
+      if (!record || (!["admin", "suAdmin"].includes(user.role) && record.createdById !== user._id)) return res.sendStatus(404);
+      const filePath = path.join(qualityRecordDir, record.fileName);
+      if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Den arkiverade PDF-filen saknas." });
+      res.download(filePath, path.basename(record.originalFileName || record.fileName));
+    });
+  });
+});
+
+// Behåll den autentiserade endpointen för befintliga klienter.
+app.get("/quality-records/:recordId/file", requireAuth, (req, res) => {
+  documentControlDB.findOne({ recordType: "quality-record", qualityRecordId: req.params.recordId }, (err, record) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa kvalitetsregistreringen." });
+    if (!record || (!["admin", "suAdmin"].includes(req.user.role) && record.createdById !== req.user.id)) return res.sendStatus(404);
+    const filePath = path.join(qualityRecordDir, record.fileName);
+    if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Den arkiverade PDF-filen saknas." });
+    res.download(filePath, path.basename(record.originalFileName || record.fileName));
+  });
+});
+app.post("/quality-records/measurement-report", requireAuth, requireEditor, (req, res) => {
+  const disk = multer.diskStorage({ destination: (_req, _file, cb) => cb(null, qualityRecordDir), filename: (_req, _file, cb) => cb(null, "quality-" + randomUUID() + ".pdf") });
+  const uploadPdf = multer({ storage: disk, limits: { fileSize: 15 * 1024 * 1024 } }).single("file");
+  uploadPdf(req, res, (uploadErr) => {
+    if (uploadErr) return res.status(uploadErr.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: uploadErr.code === "LIMIT_FILE_SIZE" ? "PDF-filen får vara högst 15 MB." : uploadErr.message });
+    if (!req.file) return res.status(400).json({ error: "PDF-filen saknas." });
+    const header = Buffer.alloc(5); let fd;
+    try { fd = fs.openSync(req.file.path, "r"); fs.readSync(fd, header, 0, 5, 0); }
+    catch { fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: "Kunde inte läsa PDF-filen." }); }
+    finally { if (fd !== undefined) fs.closeSync(fd); }
+    if (header.toString("ascii") !== "%PDF-") { fs.unlink(req.file.path, () => {}); return res.status(415).json({ error: "Filen är inte en giltig PDF." }); }
+    let form, measurements;
+    try { form = JSON.parse(req.body?.form || "null"); measurements = JSON.parse(req.body?.measurements || "null"); }
+    catch { fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: "Protokolldata kunde inte läsas." }); }
+    const matprotokollId = String(req.body?.matprotokollId || "").trim();
+    if (!matprotokollId || !form || !Array.isArray(measurements) || !String(form.ordernr || "").trim() || !String(form.artikelnummer || "").trim()) {
+      fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: "Protokoll, ordernummer och artikelnummer måste anges." });
+    }
+    documentControlDB.findOne({ recordType: "quality-record", matprotokollId }, (duplicateErr, duplicate) => {
+      if (duplicateErr || duplicate) { fs.unlink(req.file.path, () => {}); return res.status(duplicateErr ? 500 : 409).json({ error: duplicateErr ? "Kunde inte kontrollera befintlig registrering." : "Detta mätprotokoll är redan arkiverat." }); }
+      matprotokollDB.findOne({ matprotokollId }, (recordErr, existing) => {
+        if (recordErr || existing?.qualityRecordId) { fs.unlink(req.file.path, () => {}); return res.status(recordErr ? 500 : 409).json({ error: recordErr ? "Kunde inte läsa mätprotokollet." : "Mätprotokollet är redan arkiverat." }); }
+        const now = new Date().toISOString(), bytes = fs.readFileSync(req.file.path);
+        const record = {
+          recordType: "quality-record", qualityRecordId: randomUUID(), matprotokollId,
+          protocolNumber: String(form.protokollnummer || matprotokollId).slice(0,120),
+          orderNumber: String(form.ordernr).slice(0,120), articleNumber: String(form.artikelnummer).slice(0,120),
+          drawingNumber: String(form.ritningsnummer || "").slice(0,120), reportDate: String(form.datum || "").slice(0,40),
+          result: String(form.sammanfattning || "").slice(0,120),
+          templateDocumentId: "", templateDocumentNumber: "", templateRevisionId: "",
+          templateRevision: "", templateFileName: "", templatePublishedAt: null,
+          fileName: req.file.filename,
+          originalFileName: "Matprotokoll-" + matprotokollId + ".pdf",
+          sha256: createHash("sha256").update(bytes).digest("hex"), createdAt: now,
+          createdById: req.user.id, createdBy: req.user.name || req.user.username, form, measurements
+        };
+        documentControlDB.insert(record, (insertErr) => {
+          if (insertErr) { fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Kunde inte arkivera kvalitetsregistreringen." }); }
+          matprotokollDB.update({ matprotokollId }, { $set: { pdfSaved: true, qualityRecordId: record.qualityRecordId, qualityRecordCreatedAt: now, createdAt: existing?.createdAt || Date.now(), updatedAt: Date.now(), updatedBy: req.user.name || req.user.username, form, measurements } }, { upsert: true }, (updateErr) => {
+            if (updateErr) { documentControlDB.remove({ qualityRecordId: record.qualityRecordId }, {}, () => {}); fs.unlink(req.file.path, () => {}); return res.status(500).json({ error: "Registreringen kunde inte slutföras. Försök igen." }); }
+            res.status(201).json({ qualityRecordId: record.qualityRecordId, protocolNumber: record.protocolNumber, createdAt: now, sha256: record.sha256 });
+          });
+        });
+      });
+    });
+  });
 });
 
 /* ---------------- MÄTPROTOKOLL ENDPOINTS ---------------- */
