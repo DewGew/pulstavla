@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useCallback } from "react";
 import { useSettings } from "./components/SettingsContext";
+import { isPluginEnabled } from "../shared/pluginContract.js";
 import Login from "./components/Login";
 import DashboardView from "./dashboard/DashboardView";
 
@@ -437,7 +438,7 @@ return (
           Aktiviteter
         </button>
 
-        {installedPlugins.some((plugin) => plugin.id === "measuring-tools" && plugin.enabled) && (
+        {isPluginEnabled(installedPlugins, "measuring-tools") && (
           <button
             className={activeTab === "measuringTools" ? "active" : ""}
             onClick={() => {
@@ -450,7 +451,7 @@ return (
         )}
 
 
-        {user?.role !== "view" && installedPlugins.some((plugin) => plugin.id === "checklist" && plugin.enabled) && (
+        {user?.role !== "view" && isPluginEnabled(installedPlugins, "checklist") && (
           <button
             className={activeTab === "checklist" ? "active" : ""}
             onClick={() => {
@@ -518,7 +519,7 @@ return (
                     Nyckeltal
                   </button>
                 )}
-                {installedPlugins.some((plugin) => plugin.id === "measurement-protocol") && (
+                {isPluginEnabled(installedPlugins, "measurement-protocol") && (
                   <button
                     className={activeTab === "matprotokoll" ? "active" : ""}
                     onClick={() => {
@@ -538,7 +539,7 @@ return (
                 >
                   Dokument
                 </button>
-                {installedPlugins.some((plugin) => plugin.id === "document-control") && (
+                {isPluginEnabled(installedPlugins, "document-control") && (
                   <button
                     className={activeTab === "documentControl" ? "active" : ""}
                     onClick={() => {
@@ -685,14 +686,14 @@ return (
         {activeTab === "profile" && (
           <Profile user={user} setUser={setUser} setActiveTab={setActiveTab} />
         )}
-        {activeTab === "checklist" && installedPlugins.some((plugin) => plugin.id === "checklist" && plugin.enabled) && <MachineChecklist currentUser={user} />}
+        {activeTab === "checklist" && isPluginEnabled(installedPlugins, "checklist") && <MachineChecklist currentUser={user} />}
         {activeTab === "adminUsers" && <AdminUsers currentUser={user} />}
         {activeTab === "documents" && <MachineDocuments />}
-        {activeTab === "documentControl" && installedPlugins.some((plugin) => plugin.id === "document-control") && <DocumentControl />}
+        {activeTab === "documentControl" && isPluginEnabled(installedPlugins, "document-control") && <DocumentControl />}
         {activeTab === "orders" && <OrderImport />}
         {activeTab === "production" && <ProductionOrderImport />}
-        {activeTab === "matprotokoll" && installedPlugins.some((plugin) => plugin.id === "measurement-protocol") && <Matprotokoll />}
-        {activeTab === "measuringTools" && installedPlugins.some((plugin) => plugin.id === "measuring-tools" && plugin.enabled) && <MeasuringTools currentUser={user} />}
+        {activeTab === "matprotokoll" && isPluginEnabled(installedPlugins, "measurement-protocol") && <Matprotokoll />}
+        {activeTab === "measuringTools" && isPluginEnabled(installedPlugins, "measuring-tools") && <MeasuringTools currentUser={user} />}
         {activeTab === "kpis" && <KpiAdmin currentUser={user} />}
         {activeTab === "notifications" && <Notifications currentUser={user} />}
         {activeTab === "auditLog" && <AuditLog />}
