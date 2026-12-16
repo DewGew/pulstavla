@@ -6,8 +6,8 @@ export const PLUGIN_PERMISSION_CATALOG = Object.freeze({
   "activities.read": { label: "Läsa aktiviteter", description: "Läsa aktiviteternas grundfält och kommentarer enligt Pulstavlans befintliga åtkomstnivå.", risk: "low" },
   "activities.write": { label: "Skapa och ändra aktiviteter", description: "Skapa och uppdatera begränsade aktivitetsfält; kommentarer och bilagor hanteras separat.", risk: "high" },
   "orders.read": { label: "Läsa orderinformation", description: "Läsa importerade kundorderfält utan interna importdetaljer.", risk: "low" },
-  "documents.read": { label: "Läsa dokument", description: "Läsa dokumentmetadata och publiceringsstatus; filinnehåll och revisionshistorik exponeras inte via denna operation.", risk: "low" },
-  "documents.write": { label: "Hantera dokument", description: "Registrera en befintlig fil i dokumentmappen som styrt dokument; kräver administratörsroll.", risk: "high" },
+  "documents.read": { label: "Läsa dokument", description: "Läsa dokumentmetadata och revisionshistorik samt ladda ner publicerade filer enligt användarens åtkomstnivå.", risk: "medium" },
+  "documents.write": { label: "Hantera dokument", description: "Registrera befintliga filer, ladda upp nya styrda dokument och skapa nya revisioner; kräver administratörsroll.", risk: "high" },
   "measuring-tools.read": { label: "Läsa mätverktyg", description: "Läsa mätverktygsregistret utan fullständig utlånings-, reservations- eller kontrollhistorik.", risk: "low" },
   "measuring-tools.write": { label: "Hantera mätverktyg", description: "Skapa och ändra grunduppgifter; utlåning, reservationer och kontrollhistorik ändras inte.", risk: "high" },
 });
