@@ -191,7 +191,8 @@ Svaret kommer som `api-response` med samma `requestId` och antingen `result` ell
 
 - Servern kontrollerar vid varje anrop att pluginet finns, är aktivt, saknar spärrad serverkod och både har begärt samt fått den aktuella behörigheten godkänd.
 - En godkänd pluginbehörighet ersätter aldrig Pulstavlans vanliga användarroll eller funktionsbehörighet. Exempelvis kräver dokumentregistrering fortfarande admin, och mätverktygsskrivning kräver även mätverktygsbehörighet.
-- Skrivoperationer accepterar högst 16 kB JSON-payload. Servern använder egna fältlistor och ignorerar inte bara okända fält på klienten; otillåtna fält kan inte användas för att skriva interna ID:n, historik eller användaruppgifter.
+- Skrivoperationer accepterar högst 16 kB JSON-payload i värdbryggan. Servern begränsar dessutom plugin-API:t till 60 anrop per minut och användare/plugin, även om någon försöker anropa endpointen direkt. Servern använder egna fältlistor; otillåtna fält kan inte användas för att skriva interna ID:n, historik eller användaruppgifter.
+- Alla lyckade skrivoperationer via plugin-API:t registreras i Pulstavlans auditlogg utan att formulärinnehåll eller dokumentdata kopieras dit.
 - Läsoperationernas svar begränsas i antal och skickas med `Cache-Control: no-store`.
 - Dokumentoperationerna ger metadataåtkomst. Dokumentfiler laddas inte ned genom pluginbryggan i denna API-version.
 - Mätverktygens skrivoperation hanterar endast grunduppgifter. Separata operationer för utlåning, reservation och kontroll kan läggas till senare med egna behörighets- och verksamhetsregler.
