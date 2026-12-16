@@ -94,7 +94,9 @@
   }
 
   window.addEventListener("message", (event) => {
-    if (event.source !== window.parent || event.origin !== "null") return;
+    // Parent-sidan har normalt ursprungsdomän; det är plugin-iframe som skickar med origin "null".
+    // Kontrollera därför avsändarfönstret, inte event.origin för init-meddelandet.
+    if (event.source !== window.parent) return;
     const message = event.data;
     if (!message || message.namespace !== "pulstavla" || message.bridgeVersion !== BRIDGE_VERSION) return;
 
