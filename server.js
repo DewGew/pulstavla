@@ -587,7 +587,8 @@ function getPublicLoanSettings(callback) {
   pluginsDB.findOne({ id: "measuring-tools" }, (err, plugin) => {
     if (err) return callback(err);
     callback(null, {
-      pluginEnabled: plugin?.enabled !== false,
+      // Publik utlåning ska vara avstängd om pluginregistret saknar posten.
+      pluginEnabled: plugin?.enabled === true,
       publicLoanMenuEnabled: plugin?.publicLoanMenuEnabled !== false,
       publicLoanPageEnabled: plugin?.publicLoanPageEnabled !== false,
     });
