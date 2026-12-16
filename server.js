@@ -780,7 +780,7 @@ app.post("/plugins/:id/api/documents", requireAuth, requirePluginApiPermission("
       revision: doc.revision || "",
       publishedRevision: doc.publishedRevision || "",
       publishedAt: doc.publishedAt || null,
-      hasPublishedFile: Boolean(doc.status === "published" && doc.publishedFileName),
+      hasPublishedFile: Boolean(doc.publishedFileName && !["archived", "deleted"].includes(doc.status)),
       createdAt: doc.createdAt || null,
       updatedAt: doc.updatedAt || null,
       createdBy: doc.createdBy || "",
@@ -862,7 +862,7 @@ app.post("/plugins/:id/api/documents/revisions", requireAuth, requirePluginApiPe
         originalFileName: revision.originalFileName || "",
         isInitial: false,
         isCurrent: (doc.currentFileName || doc.fileName) === revision.fileName,
-        isPublished: doc.status === "published" && doc.publishedFileName === revision.fileName,
+        isPublished: Boolean(doc.publishedFileName && doc.publishedFileName === revision.fileName),
       }));
       const initialFileName = doc.initialFileName || doc.fileName;
       if (initialFileName && !revisions.some((revision) => revision.isInitial)) {
@@ -875,7 +875,7 @@ app.post("/plugins/:id/api/documents/revisions", requireAuth, requirePluginApiPe
           originalFileName: doc.originalFileName || initialFileName,
           isInitial: true,
           isCurrent: (doc.currentFileName || doc.fileName) === initialFileName,
-          isPublished: doc.status === "published" && doc.publishedFileName === initialFileName,
+          isPublished: Boolean(doc.publishedFileName && doc.publishedFileName === initialFileName),
         });
       }
       res.set("Cache-Control", "no-store");
@@ -1033,7 +1033,7 @@ app.post("/plugins/:id/api/documents/file", requireAuth, requirePluginApiPermiss
       });
     };
     if (publishedOnly || !isAdmin) {
-      if (doc.status !== "published" || !doc.publishedFileName) return res.status(403).json({ error: "Endast senaste publicerade revisionen kan laddas ner." });
+      if (!doc.publishedFileName) return res.status(403).json({ error: "Det finns ingen publicerad revision att ladda ner." });
       documentControlDB.findOne({ recordType: "revision", documentId, fileName: doc.publishedFileName }, (revisionErr, publishedRevision) => {
         if (revisionErr) return res.status(500).json({ error: "Kunde inte läsa publicerad revision." });
         send(doc.publishedFileName, doc.publishedFileStorage, publishedRevision?.originalFileName || doc.originalFileName);
