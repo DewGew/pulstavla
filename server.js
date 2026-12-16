@@ -552,39 +552,309 @@ app.post("/plugins/:id/api/ping", requireAuth, (req, res) => {
   });
 });
 
+// Gemensam serverkontroll för alla dataoperationer i plugin-API:t.
+// Manifestet måste begära behörigheten och superadministratören måste ha godkänt den.
+function requirePluginApiPermission(permission) {
+  return (req, res, next) => {
+    const id = String(req.params.id || "").toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(id)) {
+      return res.status(400).json({ error: "Ogiltigt plugin-ID." });
+    }
+    pluginsDB.findOne({ id }, (pluginError, plugin) => {
+      if (pluginError) return res.status(500).json({ error: "Kunde inte kontrollera pluginets behörighet." });
+      if (!plugin || plugin.enabled !== true || plugin.hasServerCode === true) {
+        return res.status(404).json({ error: "Pluginet är inte tillgängligt." });
+      }
+      const requested = Array.isArray(plugin.permissions) ? plugin.permissions : [];
+      const approved = Array.isArray(plugin.approvedPermissions) ? plugin.approvedPermissions : [];
+      if (!requested.includes(permission) || !approved.includes(permission)) {
+        return res.status(403).json({ error: `Pluginet saknar godkänd behörighet: ${permission}.` });
+      }
+      req.plugin = plugin;
+      next();
+    });
+  };
+}
+
 // Läs endast den inloggade användarens begränsade profil.
-// Godkännande kontrolleras på servern vid varje anrop; inga profilfält från klienten accepteras.
-app.post("/plugins/:id/api/profile", requireAuth, (req, res) => {
-  const id = String(req.params.id || "").toLowerCase();
-  if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(id)) {
-    return res.status(400).json({ error: "Ogiltigt plugin-ID." });
-  }
-  pluginsDB.findOne({ id }, (pluginError, plugin) => {
-    if (pluginError) return res.status(500).json({ error: "Kunde inte kontrollera pluginets behörighet." });
-    if (!plugin || plugin.enabled !== true || plugin.hasServerCode === true) {
-      return res.status(404).json({ error: "Pluginet är inte tillgängligt." });
-    }
+app.post("/plugins/:id/api/profile", requireAuth, requirePluginApiPermission("profile.read"), (req, res) => {
+  usersDB.findOne({ _id: req.user.id }, (userError, user) => {
+    if (userError) return res.status(500).json({ error: "Kunde inte läsa profiluppgifterna." });
+    if (!user) return res.status(404).json({ error: "Användaren hittades inte." });
+    res.set("Cache-Control", "no-store");
+    return res.json({
+      ok: true,
+      operation: "profile.read",
+      profile: {
+        username: typeof user.username === "string" ? user.username : "",
+        name: typeof user.name === "string" ? user.name : "",
+        role: typeof user.role === "string" ? user.role : "",
+      },
+    });
+  });
+});
 
-    const requested = Array.isArray(plugin.permissions) ? plugin.permissions : [];
-    const approved = Array.isArray(plugin.approvedPermissions) ? plugin.approvedPermissions : [];
-    if (!requested.includes("profile.read") || !approved.includes("profile.read")) {
-      return res.status(403).json({ error: "Pluginet saknar godkänd behörighet: profile.read." });
-    }
-
-    usersDB.findOne({ _id: req.user.id }, (userError, user) => {
-      if (userError) return res.status(500).json({ error: "Kunde inte läsa profiluppgifterna." });
-      if (!user) return res.status(404).json({ error: "Användaren hittades inte." });
-
+// Aktivitetsläsning följer samma åtkomstnivå som Pulstavlans befintliga /activities.
+// Modellen saknar ägar-ID, därför används ingen påhittad filtrering per användare.
+app.post("/plugins/:id/api/activities", requireAuth, requirePluginApiPermission("activities.read"), (req, res) => {
+  activitiesDB.find({})
+    .sort({ sticky: -1, createdAt: -1 })
+    .limit(500)
+    .exec((err, docs) => {
+      if (err) return res.status(500).json({ error: "Kunde inte läsa aktiviteter." });
+      const activities = (docs || []).map((activity) => ({
+        id: activity._id,
+        title: activity.title || "",
+        category: activity.category || "",
+        deadline: activity.deadline || "",
+        responsible: activity.responsible || "",
+        description: activity.description || "",
+        image: activity.image || null,
+        attachments: Array.isArray(activity.attachments) ? activity.attachments.map((file) => ({
+          id: file.id || "",
+          name: file.name || "",
+          filename: file.filename || "",
+          url: file.url || "",
+          mimeType: file.mimeType || "",
+          size: Number(file.size) || 0,
+        })) : [],
+        flag: activity.flag || "",
+        crossId: activity.crossId || "",
+        sticky: activity.sticky === true,
+        done: activity.done === true,
+        createdAt: activity.createdAt || null,
+        createdBy: activity.createdBy || "",
+        comments: Array.isArray(activity.comments) ? activity.comments.map((comment) => ({
+          id: comment.id || "",
+          text: comment.text || "",
+          author: comment.author || "",
+          createdAt: comment.createdAt || null,
+        })) : [],
+      }));
       res.set("Cache-Control", "no-store");
-      return res.json({
-        ok: true,
-        operation: "profile.read",
-        profile: {
-          username: typeof user.username === "string" ? user.username : "",
-          name: typeof user.name === "string" ? user.name : "",
-          role: typeof user.role === "string" ? user.role : "",
-        },
+      res.json({ ok: true, operation: "activities.read", activities, limit: 500, truncated: docs.length === 500 });
+    });
+});
+
+// Skapa eller uppdatera en aktivitet. Fältlistan är avsiktligt begränsad:
+// pluginet kan inte skriva kommentarer, bilagor, ägar-ID eller interna metadata.
+app.post("/plugins/:id/api/activities/write", requireAuth, requirePluginApiPermission("activities.write"), requireEditor, (req, res) => {
+  const input = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+  const action = input.action === "update" ? "update" : input.action === undefined || input.action === "create" ? "create" : "";
+  if (!action) return res.status(400).json({ error: "action måste vara create eller update." });
+  const allowedFields = ["title", "category", "deadline", "responsible", "description", "image", "flag", "crossId", "sticky", "done"];
+  const fields = {};
+  for (const key of allowedFields) {
+    if (!Object.hasOwn(input, key)) continue;
+    const value = input[key];
+    if (["sticky", "done"].includes(key)) {
+      if (typeof value !== "boolean") return res.status(400).json({ error: `${key} måste vara true eller false.` });
+      fields[key] = value;
+      continue;
+    }
+    if (key === "image") {
+      if (value !== null && (typeof value !== "string" || value.length > 500)) return res.status(400).json({ error: "Ogiltig bildreferens." });
+      fields[key] = value;
+      continue;
+    }
+    if (typeof value !== "string") return res.status(400).json({ error: `${key} måste vara text.` });
+    const max = key === "description" ? 5000 : key === "title" ? 200 : key === "responsible" ? 120 : 100;
+    if (value.length > max) return res.status(400).json({ error: `${key} är för långt.` });
+    fields[key] = value.trim();
+  }
+  if (action === "create") {
+    if (!fields.title) return res.status(400).json({ error: "Titel krävs." });
+    const record = {
+      title: fields.title,
+      category: fields.category || "",
+      deadline: fields.deadline || "",
+      responsible: fields.responsible || "",
+      description: fields.description || "",
+      image: fields.image ?? null,
+      flag: fields.flag || "",
+      crossId: fields.crossId || "",
+      sticky: fields.sticky === true,
+      done: fields.done === true,
+      createdAt: Date.now(),
+      createdBy: req.user.name || req.user.username,
+    };
+    return activitiesDB.insert(record, (err, saved) => {
+      if (err) return res.status(500).json({ error: "Kunde inte skapa aktiviteten." });
+      io.emit("activitiesUpdated");
+      res.set("Cache-Control", "no-store");
+      res.status(201).json({ ok: true, operation: "activities.write", action, activity: { id: saved._id, title: saved.title } });
+    });
+  }
+  const id = typeof input.id === "string" ? input.id.trim() : "";
+  if (!id || id.length > 100) return res.status(400).json({ error: "Ett giltigt aktivitets-ID krävs vid update." });
+  if (!Object.keys(fields).length) return res.status(400).json({ error: "Minst ett ändringsfält krävs." });
+  activitiesDB.findOne({ _id: id }, (findErr, activity) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa aktiviteten." });
+    if (!activity) return res.status(404).json({ error: "Aktiviteten hittades inte." });
+    if (activity.sticky && fields.done === true) return res.status(400).json({ error: "Sticky-aktiviteter kan inte markeras som klara." });
+    activitiesDB.update({ _id: id }, { $set: { ...fields, updatedAt: Date.now(), updatedBy: req.user.name || req.user.username } }, {}, (updateErr, count) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte uppdatera aktiviteten." });
+      if (!count) return res.status(404).json({ error: "Aktiviteten hittades inte." });
+      io.emit("activitiesUpdated");
+      res.set("Cache-Control", "no-store");
+      res.json({ ok: true, operation: "activities.write", action, id });
+    });
+  });
+});
+
+// Kundorderläsning använder samma inloggningsnivå som /orders och returnerar endast importerade orderfält.
+app.post("/plugins/:id/api/orders", requireAuth, requirePluginApiPermission("orders.read"), (req, res) => {
+  ordersDB.find({ Leveransdatum: { $ne: null } }).sort({ Leveransdatum: 1 }).limit(5000).exec((err, docs) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa ordrar." });
+    const orders = (docs || []).map((order) => ({
+      articleNumber: order.Artikelnr || "",
+      description: order.Benämning || "",
+      orderNumber: order.Ordernr || "",
+      customerName: order.Kundnamn || "",
+      deliveryDate: order.Leveransdatum || null,
+      quantity: order.Antal ?? null,
+    }));
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, operation: "orders.read", orders, limit: 5000, truncated: docs.length === 5000 });
+  });
+});
+
+// Dokumentmetadata är läsbar för inloggade användare enligt befintligt dokumentregister.
+// Revisionsfiler, arbetsflöden, händelselogg och opublicerade filvägar exponeras inte.
+app.post("/plugins/:id/api/documents", requireAuth, requirePluginApiPermission("documents.read"), (req, res) => {
+  documentControlDB.find({
+    recordType: { $nin: ["revision", "counter", "event", "quality-record-counter"] },
+    status: { $ne: "deleted" },
+  }).sort({ updatedAt: -1 }).limit(1000).exec((err, docs) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa dokumentregistret." });
+    const documents = (docs || []).map((doc) => ({
+      documentId: doc.documentId || "",
+      documentNumber: doc.documentNumber || "",
+      title: doc.title || "",
+      category: doc.category || "",
+      owner: doc.owner || "",
+      description: doc.description || "",
+      status: doc.status || "",
+      revision: doc.revision || "",
+      publishedRevision: doc.publishedRevision || "",
+      publishedAt: doc.publishedAt || null,
+      hasPublishedFile: Boolean(doc.status === "published" && doc.publishedFileName),
+      createdAt: doc.createdAt || null,
+      updatedAt: doc.updatedAt || null,
+      createdBy: doc.createdBy || "",
+      updatedBy: doc.updatedBy || "",
+    }));
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, operation: "documents.read", documents, limit: 1000, truncated: docs.length === 1000 });
+  });
+});
+
+// Registrera en befintlig fil i docs-mappen som styrt dokument.
+// Operationen flyttar, skriver eller laddar inte upp filer; samma adminregel som befintlig registrering gäller.
+app.post("/plugins/:id/api/documents/write", requireAuth, requirePluginApiPermission("documents.write"), requireAdmin, (req, res) => {
+  const input = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+  const title = String(input.title || "").trim();
+  const category = String(input.category || "").trim();
+  const fileName = String(input.fileName || "").trim();
+  const requestedNumber = String(input.documentNumber || "").trim();
+  const owner = String(input.owner || "").trim();
+  const description = String(input.description || "").trim();
+  if (!title || title.length > 200 || !Object.hasOwn(DOCUMENT_NUMBER_PREFIXES, category) ||
+      fileName.length > 255 || fileName !== path.basename(fileName) || fileName.includes("\\") ||
+      !documentControlAllowedExtensions.has(path.extname(fileName).toLowerCase()) ||
+      requestedNumber.length > 80 || owner.length > 120 || description.length > 1000) {
+    return res.status(400).json({ error: "Ogiltiga dokumentuppgifter eller filtyp." });
+  }
+  if (!fs.existsSync(path.join(docsDir, fileName))) return res.status(404).json({ error: "Den befintliga filen finns inte i dokumentmappen." });
+  const createRecord = (documentNumber) => {
+    documentControlDB.findOne({ $or: [{ fileName }, { documentNumber }] }, (findErr, existing) => {
+      if (findErr) return res.status(500).json({ error: "Kunde inte kontrollera dokumentregistret." });
+      if (existing) return res.status(409).json({ error: "Filen eller dokumentnumret är redan registrerat." });
+      const now = new Date().toISOString();
+      const record = {
+        documentId: randomUUID(), documentNumber, title, category, owner, description,
+        fileName, initialFileName: fileName, currentFileName: fileName,
+        fileStorage: "documents", currentFileStorage: "documents",
+        status: "needs-review", revision: "00", createdAt: now, updatedAt: now,
+        createdBy: req.user.name || req.user.username, updatedBy: req.user.name || req.user.username,
+      };
+      documentControlDB.insert(record, (insertErr, saved) => {
+        if (insertErr) return res.status(500).json({ error: "Kunde inte registrera dokumentet." });
+        res.set("Cache-Control", "no-store");
+        res.status(201).json({ ok: true, operation: "documents.write", document: { documentId: saved.documentId, documentNumber: saved.documentNumber, title: saved.title } });
       });
+    });
+  };
+  if (requestedNumber) return createRecord(requestedNumber);
+  nextDocumentNumber(category, (numberErr, generatedNumber) => {
+    if (numberErr) return res.status(500).json({ error: "Kunde inte generera dokumentnummer." });
+    createRecord(generatedNumber);
+  });
+});
+
+// Mätverktygsläsning motsvarar befintligt register men exkluderar fullständig historik.
+app.post("/plugins/:id/api/measuring-tools", requireAuth, requirePluginApiPermission("measuring-tools.read"), (req, res) => {
+  measuringToolsDB.find({}).sort({ toolNumber: 1 }).limit(1000).exec((err, tools) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa verktygsregistret." });
+    const result = (tools || []).map(({ loanHistory, controlHistory, reservationHistory, ...tool }) => ({
+      ...tool,
+      controlBlocked: Boolean(tool.controlBlocked || isMeasuringToolControlOverdue(tool)),
+      controlBlockReason: isMeasuringToolControlOverdue(tool) ? "Förfallen kontroll" : (tool.controlBlocked ? "Underkänd kontroll" : ""),
+    }));
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, operation: "measuring-tools.read", tools: result, limit: 1000, truncated: tools.length === 1000 });
+  });
+});
+
+// Skapa eller uppdatera grunduppgifter. Utlåning, reservationer och kontrollhistorik
+// kan inte ändras via denna operation utan separata, framtida operationer.
+app.post("/plugins/:id/api/measuring-tools/write", requireAuth, requirePluginApiPermission("measuring-tools.write"), requireMeasuringControlAccess, (req, res) => {
+  const input = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+  const action = input.action === "update" ? "update" : input.action === undefined || input.action === "create" ? "create" : "";
+  if (!action) return res.status(400).json({ error: "action måste vara create eller update." });
+  const toolNumber = String(input.toolNumber || "").trim();
+  const type = String(input.type || "").trim();
+  const description = String(input.description || "").trim();
+  const manufacturer = String(input.manufacturer || "").trim();
+  const comment = String(input.comment || "").trim();
+  const range = String(input.range || "").trim();
+  const location = String(input.location || "").trim();
+  const controlInterval = input.controlInterval === undefined ? 0 : Number(input.controlInterval);
+  const lastControlDate = String(input.lastControlDate || "");
+  if (!toolNumber || toolNumber.length > 80 || !type || type.length > 80 || !description || description.length > 200 ||
+      manufacturer.length > 120 || comment.length > 1000 || range.length > 120 || location.length > 120 ||
+      !Number.isInteger(controlInterval) || controlInterval < 0 || controlInterval > 3650 ||
+      (lastControlDate && !/^\d{4}-\d{2}-\d{2}$/.test(lastControlDate))) {
+    return res.status(400).json({ error: "Ogiltiga mätverktygsuppgifter." });
+  }
+  const fields = { toolNumber, type, description, manufacturer, comment, range, location, controlInterval, lastControlDate, updatedAt: Date.now() };
+  const id = typeof input.id === "string" ? input.id.trim() : "";
+  const saveUpdate = () => {
+    measuringToolsDB.findOne({ toolNumber, _id: { $ne: id } }, (findErr, duplicate) => {
+      if (findErr) return res.status(500).json({ error: "Kunde inte kontrollera verktygsnumret." });
+      if (duplicate) return res.status(409).json({ error: "Verktygsnumret används redan." });
+      measuringToolsDB.update({ _id: id }, { $set: fields }, {}, (updateErr, count) => {
+        if (updateErr) return res.status(500).json({ error: "Kunde inte uppdatera verktyget." });
+        if (!count) return res.status(404).json({ error: "Verktyget hittades inte." });
+        io.emit("measuringToolsUpdated");
+        res.set("Cache-Control", "no-store");
+        res.json({ ok: true, operation: "measuring-tools.write", action, id });
+      });
+    });
+  };
+  if (action === "update") {
+    if (!id || id.length > 100) return res.status(400).json({ error: "Ett giltigt verktygs-ID krävs vid update." });
+    return saveUpdate();
+  }
+  measuringToolsDB.findOne({ toolNumber }, (findErr, existing) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte kontrollera verktygsnumret." });
+    if (existing) return res.status(409).json({ error: "Verktygsnumret finns redan." });
+    const record = { ...fields, status: "Disponibel", activeLoan: null, reservation: null, loanHistory: [], controlHistory: [], reservationHistory: [], createdAt: Date.now() };
+    measuringToolsDB.insert(record, (insertErr, saved) => {
+      if (insertErr) return res.status(500).json({ error: "Kunde inte skapa verktyget." });
+      io.emit("measuringToolsUpdated");
+      res.set("Cache-Control", "no-store");
+      res.status(201).json({ ok: true, operation: "measuring-tools.write", action, id: saved._id, toolNumber: saved.toolNumber });
     });
   });
 });
