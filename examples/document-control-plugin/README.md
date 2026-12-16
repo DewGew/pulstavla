@@ -13,7 +13,7 @@ Detta är en fristående pluginversion av Dokumentstyrning. Den använder Pulsta
 - Laddar upp nya revisioner. Äldre revisionsfiler behålls och skrivs aldrig över. En ny revision sätter dokumentet till **Behöver bearbetas** och nollställer det tidigare granskningsflödet.
 - Tilldelar en eller flera administratörer som granskare och godkännare.
 - Kräver att samtliga tilldelade granskare godkänner innan dokumentet går vidare till godkännande.
-- Publicerar revisionen först när samtliga tilldelade godkännare har godkänt. Den tidigare publicerade revisionen fortsätter vara gällande fram till dess.
+- Publicerar revisionen först när samtliga tilldelade godkännare har godkänt. Den tidigare publicerade revisionen fortsätter vara gällande fram till dess. Den tidigare publicerade filen fortsätter även vara tillgänglig för vanliga användare under tiden den nya revisionen granskas.
 - Visar granskningsbeslut, kommentarer och händelsehistorik. Avslag/återföring kräver kommentar i pluginens gränssnitt.
 - Tillåter nedladdning av senaste publicerade revision för vanliga användare. Administratörer kan även ladda ner äldre och opublicerade revisioner.
 
