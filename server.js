@@ -576,6 +576,28 @@ function requirePluginApiPermission(permission) {
   };
 }
 
+// Plugin-API-routes ligger före den generella audit-middleware i servern,
+// så skrivoperationer registrerar uttryckligen en dataminimerad audit-händelse.
+function recordPluginApiAudit(req, action, entityType, entityId, entityLabel, statusCode = 200) {
+  auditLogDB.insert({
+    timestamp: Date.now(),
+    actor: req.user?.name || req.user?.username || "Plugin API",
+    actorId: req.user?.id || null,
+    actorRole: req.user?.role || null,
+    action,
+    area: "plugins",
+    entityType,
+    entityId: entityId || null,
+    entityLabel: entityLabel || "",
+    details: ["Ändring via godkänt plugin-API", `Plugin: ${req.plugin?.name || req.params.id}`],
+    endpoint: req.path,
+    method: req.method,
+    statusCode,
+  }, (err) => {
+    if (err) console.error("Kunde inte logga plugin-API-ändring:", err);
+  });
+}
+
 // Läs endast den inloggade användarens begränsade profil.
 app.post("/plugins/:id/api/profile", requireAuth, requirePluginApiPermission("profile.read"), (req, res) => {
   usersDB.findOne({ _id: req.user.id }, (userError, user) => {
@@ -680,6 +702,7 @@ app.post("/plugins/:id/api/activities/write", requireAuth, requirePluginApiPermi
     };
     return activitiesDB.insert(record, (err, saved) => {
       if (err) return res.status(500).json({ error: "Kunde inte skapa aktiviteten." });
+      recordPluginApiAudit(req, "Skapade aktivitet via plugin-API", "Activity", saved._id, saved.title, 201);
       io.emit("activitiesUpdated");
       res.set("Cache-Control", "no-store");
       res.status(201).json({ ok: true, operation: "activities.write", action, activity: { id: saved._id, title: saved.title } });
@@ -695,6 +718,7 @@ app.post("/plugins/:id/api/activities/write", requireAuth, requirePluginApiPermi
     activitiesDB.update({ _id: id }, { $set: { ...fields, updatedAt: Date.now(), updatedBy: req.user.name || req.user.username } }, {}, (updateErr, count) => {
       if (updateErr) return res.status(500).json({ error: "Kunde inte uppdatera aktiviteten." });
       if (!count) return res.status(404).json({ error: "Aktiviteten hittades inte." });
+      recordPluginApiAudit(req, "Uppdaterade aktivitet via plugin-API", "Activity", id, activity.title);
       io.emit("activitiesUpdated");
       res.set("Cache-Control", "no-store");
       res.json({ ok: true, operation: "activities.write", action, id });
@@ -780,6 +804,7 @@ app.post("/plugins/:id/api/documents/write", requireAuth, requirePluginApiPermis
       };
       documentControlDB.insert(record, (insertErr, saved) => {
         if (insertErr) return res.status(500).json({ error: "Kunde inte registrera dokumentet." });
+        recordPluginApiAudit(req, "Registrerade dokument via plugin-API", "Document", saved.documentId, saved.documentNumber + " – " + saved.title, 201);
         res.set("Cache-Control", "no-store");
         res.status(201).json({ ok: true, operation: "documents.write", document: { documentId: saved.documentId, documentNumber: saved.documentNumber, title: saved.title } });
       });
@@ -836,6 +861,7 @@ app.post("/plugins/:id/api/measuring-tools/write", requireAuth, requirePluginApi
       measuringToolsDB.update({ _id: id }, { $set: fields }, {}, (updateErr, count) => {
         if (updateErr) return res.status(500).json({ error: "Kunde inte uppdatera verktyget." });
         if (!count) return res.status(404).json({ error: "Verktyget hittades inte." });
+        recordPluginApiAudit(req, "Uppdaterade mätverktyg via plugin-API", "MeasuringTool", id, toolNumber);
         io.emit("measuringToolsUpdated");
         res.set("Cache-Control", "no-store");
         res.json({ ok: true, operation: "measuring-tools.write", action, id });
@@ -852,6 +878,7 @@ app.post("/plugins/:id/api/measuring-tools/write", requireAuth, requirePluginApi
     const record = { ...fields, status: "Disponibel", activeLoan: null, reservation: null, loanHistory: [], controlHistory: [], reservationHistory: [], createdAt: Date.now() };
     measuringToolsDB.insert(record, (insertErr, saved) => {
       if (insertErr) return res.status(500).json({ error: "Kunde inte skapa verktyget." });
+      recordPluginApiAudit(req, "Skapade mätverktyg via plugin-API", "MeasuringTool", saved._id, saved.toolNumber, 201);
       io.emit("measuringToolsUpdated");
       res.set("Cache-Control", "no-store");
       res.status(201).json({ ok: true, operation: "measuring-tools.write", action, id: saved._id, toolNumber: saved.toolNumber });
