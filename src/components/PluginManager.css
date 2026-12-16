@@ -196,3 +196,33 @@
   font-size: 0.85rem;
   font-weight: 600;
 }
+
+
+.plugin-public-access {
+  display: grid;
+  gap: 9px;
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--border-color, #ddd);
+  border-radius: 9px;
+}
+.plugin-public-access > strong {
+  font-size: 0.9rem;
+}
+.plugin-public-access-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.plugin-public-access-option input {
+  margin-top: 3px;
+  accent-color: var(--primary-color, #2563eb);
+}
+.plugin-public-access-option input:disabled {
+  cursor: not-allowed;
+}
+.plugin-public-access small {
+  color: var(--text-secondary, #777);
+}
