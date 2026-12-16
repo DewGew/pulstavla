@@ -35,6 +35,33 @@
     });
   }
 
+  // Native dialogrutor blockeras av iframe-sandboxen; använd sidans egna kontroller.
+  function confirmInPage(formElement, message) {
+    return new Promise((resolve) => {
+      formElement.querySelector(".inline-confirmation")?.remove();
+      const panel = document.createElement("div");
+      panel.className = "inline-confirmation";
+      const text = document.createElement("p");
+      text.textContent = message;
+      const actions = document.createElement("div");
+      actions.className = "confirmation-actions";
+      const accept = document.createElement("button");
+      accept.type = "button";
+      accept.textContent = "Ja, fortsätt";
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "secondary";
+      cancel.textContent = "Avbryt";
+      const finish = (value) => { panel.remove(); resolve(value); };
+      accept.addEventListener("click", () => finish(true), { once: true });
+      cancel.addEventListener("click", () => finish(false), { once: true });
+      actions.append(accept, cancel);
+      panel.append(text, actions);
+      formElement.appendChild(panel);
+      accept.focus();
+    });
+  }
+
   function requireCapability(operation) {
     if (!capabilities.has(`api.${operation}`)) {
       throw new Error(`Behörigheten ${operation} är inte godkänd för pluginet.`);
@@ -157,7 +184,7 @@
   $("#activity-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    if (!confirm("Skapa en riktig aktivitet i Pulstavlan?")) return;
+    if (!(await confirmInPage(event.currentTarget, "Skapa en riktig aktivitet i Pulstavlan?"))) return;
     try {
       const result = await call("activities.write", {
         action: "create",
@@ -173,7 +200,7 @@
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     if (!form.get("fileName")) return;
-    if (!confirm(`Registrera filen "${form.get("fileName")}" som ett styrt dokument? Detta skapar en riktig dokumentpost.`)) return;
+    if (!(await confirmInPage(event.currentTarget, `Registrera filen "${form.get("fileName")}" som ett styrt dokument? Detta skapar en riktig dokumentpost.`))) return;
     try {
       const result = await call("documents.write", Object.fromEntries(form.entries()));
       $("#documents").textContent = `Dokument registrerat: ${result.document?.documentNumber || ""} · ${result.document?.title || ""}`;
@@ -185,7 +212,7 @@
     const form = new FormData(event.currentTarget);
     const payload = Object.fromEntries(form.entries());
     payload.controlInterval = Number(payload.controlInterval);
-    if (!confirm(`Skapa mätverktyget "${payload.toolNumber}" i Pulstavlan? Detta skapar en riktig verktygspost.`)) return;
+    if (!(await confirmInPage(event.currentTarget, `Skapa mätverktyget "${payload.toolNumber}" i Pulstavlan? Detta skapar en riktig verktygspost.`))) return;
     try {
       const result = await call("measuring-tools.write", { action: "create", ...payload });
       $("#tools").textContent = `Mätverktyg skapat: ${result.toolNumber || payload.toolNumber}`;
