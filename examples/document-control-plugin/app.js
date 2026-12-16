@@ -119,6 +119,7 @@
       setNotice("Förbereder nedladdning…");
       const payload = { documentId };
       if (revisionId) payload.revisionId = revisionId;
+      else payload.published = true;
       const result = await request("documents.file.download", payload);
       triggerDownload(result.blob, result.fileName);
       setNotice("Nedladdningen har startats.", "success");
