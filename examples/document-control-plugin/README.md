@@ -2,7 +2,7 @@
 
 Detta är en fristående pluginversion av Dokumentstyrning. Den använder Pulstavlans behörighetskontrollerade plugin-API och samma dokumentregister och filarkiv som den inbyggda modulen.
 
-## Funktioner i 0.2.0
+## Funktioner i 0.2.1
 
 - Läser dokumentregistret och visar dokumentnummer, titel, kategori, ansvarig, filnamn, revision och status.
 - Filtrerar dokument lokalt på fritext, kategori och status.
