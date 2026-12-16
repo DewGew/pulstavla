@@ -525,6 +525,33 @@ auditLogDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 70000);
 const pluginsDB = new Datastore({ filename: path.join(DB_DIR, "plugins.db"), autoload: true });
 pluginsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 71000);
 
+// Första plugin-API-operationen är endast en diagnostisk ping.
+// Den kräver en vanlig Pulstavla-session och verifierar pluginets aktiva status.
+// Inga användaruppgifter eller verksamhetsdata returneras.
+app.post("/plugins/:id/api/ping", requireAuth, (req, res) => {
+  const id = String(req.params.id || "").toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(id)) {
+    return res.status(400).json({ error: "Ogiltigt plugin-ID." });
+  }
+  pluginsDB.findOne({ id }, (findError, plugin) => {
+    if (findError) return res.status(500).json({ error: "Kunde inte kontrollera pluginets status." });
+    if (!plugin || plugin.enabled !== true || plugin.hasServerCode === true) {
+      return res.status(404).json({ error: "Pluginet är inte tillgängligt." });
+    }
+    res.set("Cache-Control", "no-store");
+    return res.json({
+      ok: true,
+      operation: "ping",
+      plugin: {
+        id: plugin.id,
+        name: plugin.name,
+        apiVersion: Number.isInteger(plugin.apiVersion) ? plugin.apiVersion : 1,
+      },
+      serverTime: new Date().toISOString(),
+    });
+  });
+});
+
 // Registrera inbyggda plugins från det gemensamma pluginregistret.
 // Befintliga poster lämnas orörda så att administratörens aktiveringsval bevaras.
 for (const builtin of BUILTIN_PLUGINS) {
