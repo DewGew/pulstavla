@@ -74,9 +74,9 @@ export function toPublicPluginRecord(plugin, options = {}) {
     entry: plugin.entry || "index.html",
     permissions: Array.isArray(plugin.permissions) ? plugin.permissions.filter((value) => typeof value === "string" && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value)) : [],
     // Endast uttryckligen begärda OCH godkända behörigheter blir publika capabilities.
-    capabilities: [...new Set(Array.isArray(plugin.permissions) ? plugin.permissions : [])]
+    capabilities: ["api.ping", ...[...new Set(Array.isArray(plugin.permissions) ? plugin.permissions : [])]
       .filter((value) => Array.isArray(plugin.approvedPermissions) && plugin.approvedPermissions.includes(value) && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value))
-      .map((value) => `api.${value}`),
+      .map((value) => `api.${value}`)],
     ...(options.includeAdminDetails ? {
       approvedPermissions: Array.isArray(plugin.approvedPermissions)
         ? [...new Set(plugin.approvedPermissions)].filter((value) => Array.isArray(plugin.permissions) && plugin.permissions.includes(value) && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value))
