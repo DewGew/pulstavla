@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
+import { normalizePluginManifest } from "../shared/pluginContract.js";
 
-const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 const MAX_FILES = 300;
 const MAX_UNCOMPRESSED_BYTES = 30 * 1024 * 1024;
 const MAX_MANIFEST_BYTES = 64 * 1024;
@@ -41,32 +41,25 @@ export function inspectPluginArchive(buffer) {
     throw new Error("manifest.json innehåller ogiltig JSON.");
   }
 
-  const id = String(manifest.id || "").trim().toLowerCase();
-  const name = String(manifest.name || "").trim();
-  const version = String(manifest.version || "").trim();
-  const entry = String(manifest.entry || "index.html").trim();
-
-  if (!ID_PATTERN.test(id)) throw new Error("Pluginets id får endast innehålla a-z, 0-9, punkt, bindestreck och understreck.");
-  if (!name || name.length > 80) throw new Error("Pluginets namn saknas eller är för långt.");
-  if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) throw new Error("Pluginets version måste följa SemVer, exempelvis 1.0.0.");
-  if (!safeArchivePath(entry) || !entry.endsWith(".html") || !files[entry]) {
+  const normalizedManifest = normalizePluginManifest(manifest);
+  const { apiVersion, id, name, version, description, entry, permissions } = normalizedManifest;
+  if (!safeArchivePath(entry) || !files[entry]) {
     throw new Error("Pluginets entry måste peka på en HTML-fil i ZIP-paketet.");
   }
 
   const archiveNames = Object.keys(files);
-  const hasServerCode = manifest.serverCode === true || archiveNames.some((file) =>
+  const hasServerCode = normalizedManifest.serverCode || archiveNames.some((file) =>
     /(^|\/)(server|backend)(\/|$)|(^|\/)server[.](?:js|mjs|cjs)$/i.test(file)
   );
 
   return {
+    apiVersion,
     id,
     name,
     version,
-    description: String(manifest.description || "").trim().slice(0, 500),
+    description,
     entry,
-    permissions: Array.isArray(manifest.permissions)
-      ? manifest.permissions.filter((value) => typeof value === "string").slice(0, 20)
-      : [],
+    permissions,
     hasServerCode,
     files,
   };
