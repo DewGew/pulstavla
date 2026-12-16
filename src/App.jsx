@@ -437,15 +437,17 @@ return (
           Aktiviteter
         </button>
 
-        <button
-          className={activeTab === "measuringTools" ? "active" : ""}
-          onClick={() => {
-            setActiveTab("measuringTools");
-            setOpenMenu(false);
-          }}
-        >
-          Mätverktyg
-        </button>
+        {installedPlugins.some((plugin) => plugin.id === "measuring-tools") && (
+          <button
+            className={activeTab === "measuringTools" ? "active" : ""}
+            onClick={() => {
+              setActiveTab("measuringTools");
+              setOpenMenu(false);
+            }}
+          >
+            Mätverktyg
+          </button>
+        )}
 
 
         {user?.role !== "view" && (
@@ -516,15 +518,17 @@ return (
                     Nyckeltal
                   </button>
                 )}
-                <button
-                  className={activeTab === "matprotokoll" ? "active" : ""}
-                  onClick={() => {
-                    setActiveTab("matprotokoll");
-                    setOpenMenu(false);
-                  }}
-                >
-                  Mätprotokoll
-                </button>
+                {installedPlugins.some((plugin) => plugin.id === "measurement-protocol") && (
+                  <button
+                    className={activeTab === "matprotokoll" ? "active" : ""}
+                    onClick={() => {
+                      setActiveTab("matprotokoll");
+                      setOpenMenu(false);
+                    }}
+                  >
+                    Mätprotokoll
+                  </button>
+                )}
                 <button
                   className={activeTab === "documents" ? "active" : ""}
                   onClick={() => {
@@ -534,15 +538,17 @@ return (
                 >
                   Dokument
                 </button>
-                <button
-                  className={activeTab === "documentControl" ? "active" : ""}
-                  onClick={() => {
-                    setActiveTab("documentControl");
-                    setOpenMenu(false);
-                  }}
-                >
-                  Dokumentstyrning
-                </button>
+                {installedPlugins.some((plugin) => plugin.id === "document-control") && (
+                  <button
+                    className={activeTab === "documentControl" ? "active" : ""}
+                    onClick={() => {
+                      setActiveTab("documentControl");
+                      setOpenMenu(false);
+                    }}
+                  >
+                    Dokumentstyrning
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -677,11 +683,11 @@ return (
         {activeTab === "checklist" && <MachineChecklist currentUser={user} />}
         {activeTab === "adminUsers" && <AdminUsers currentUser={user} />}
         {activeTab === "documents" && <MachineDocuments />}
-        {activeTab === "documentControl" && <DocumentControl />}
+        {activeTab === "documentControl" && installedPlugins.some((plugin) => plugin.id === "document-control") && <DocumentControl />}
         {activeTab === "orders" && <OrderImport />}
         {activeTab === "production" && <ProductionOrderImport />}
-        {activeTab === "matprotokoll" && <Matprotokoll />}
-        {activeTab === "measuringTools" && <MeasuringTools currentUser={user} />}
+        {activeTab === "matprotokoll" && installedPlugins.some((plugin) => plugin.id === "measurement-protocol") && <Matprotokoll />}
+        {activeTab === "measuringTools" && installedPlugins.some((plugin) => plugin.id === "measuring-tools") && <MeasuringTools currentUser={user} />}
         {activeTab === "kpis" && <KpiAdmin currentUser={user} />}
         {activeTab === "notifications" && <Notifications currentUser={user} />}
         {activeTab === "auditLog" && <AuditLog />}
