@@ -17,6 +17,7 @@
   let expandedDocumentId = "";
   let reviewerUsers = [];
   let canManageWorkflow = false;
+  let reviewerLoadError = "";
   const workflowCache = new Map();
 
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -397,8 +398,10 @@
     if (canManageWorkflow && doc.status === "needs-review") createWorkflowAssignmentForm(doc, section);
     else if (!canManageWorkflow && canWrite && doc.status === "needs-review") {
       const hint = document.createElement("p");
-      hint.className = "muted";
-      hint.textContent = "Tilldelning av granskare kräver administratörsbehörighet. Om du är administratör, kontrollera att servern kör senaste versionen.";
+      hint.className = reviewerLoadError ? "error-text" : "muted";
+      hint.textContent = reviewerLoadError
+        ? "Kunde inte hämta användare för granskningsflödet: " + reviewerLoadError
+        : "Tilldelning av granskare kräver administratörsbehörighet.";
       section.appendChild(hint);
     }
     const events = Array.isArray(result?.events) ? result.events : [];
@@ -431,11 +434,14 @@
     try {
       const result = await request("documents.reviewers.read");
       reviewerUsers = Array.isArray(result?.users) ? result.users : [];
+      reviewerLoadError = "";
       canManageWorkflow = true;
       if (expandedDocumentId) render();
     } catch (error) {
       reviewerUsers = [];
       canManageWorkflow = false;
+      reviewerLoadError = error.message || "Okänt API-fel";
+      if (expandedDocumentId) render();
       console.warn("Dokumentstyrning: kunde inte läsa listan med granskare.", error);
     }
   }
