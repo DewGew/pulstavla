@@ -775,6 +775,7 @@ app.post("/plugins/:id/api/documents", requireAuth, requirePluginApiPermission("
       category: doc.category || "",
       owner: doc.owner || "",
       description: doc.description || "",
+      originalFileName: doc.originalFileName || doc.fileName || "",
       status: doc.status || "",
       revision: doc.revision || "",
       publishedRevision: doc.publishedRevision || "",
