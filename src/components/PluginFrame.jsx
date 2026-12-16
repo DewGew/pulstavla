@@ -3,7 +3,7 @@ import { API_URL } from "../config";
 
 const PLUGIN_BRIDGE_VERSION = 1;
 const MAX_REQUEST_ID_LENGTH = 100;
-const MAX_REQUESTS_PER_WINDOW = 5;
+const MAX_REQUESTS_PER_WINDOW = 15;
 const REQUEST_WINDOW_MS = 10000;
 
 function isRequestId(value) {
