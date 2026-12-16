@@ -15,6 +15,9 @@
   let documents = [];
   let availableFiles = [];
   let expandedDocumentId = "";
+  let reviewerUsers = [];
+  let canManageWorkflow = false;
+  const workflowCache = new Map();
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const connection = $("#connection");
@@ -247,6 +250,195 @@
       form.append(formTitle, revisionInput, descriptionInput, fileInput, submit);
       panel.appendChild(form);
     }
+    renderWorkflowPanel(doc, panel);
+  }
+
+  function createWorkflowAssignmentForm(doc, panel) {
+    const form = document.createElement("div");
+    form.className = "workflow-assignment";
+    const heading = document.createElement("h4");
+    heading.textContent = "Starta granskningsflöde";
+    const hint = document.createElement("p");
+    hint.className = "muted";
+    hint.textContent = "Välj minst en granskare och en godkännare. Alla valda personer måste godkänna sitt steg.";
+    const grid = document.createElement("div");
+    grid.className = "workflow-select-grid";
+    const reviewerLabel = document.createElement("label");
+    reviewerLabel.textContent = "Granskare";
+    const reviewers = document.createElement("select");
+    reviewers.multiple = true;
+    reviewers.size = Math.min(5, Math.max(2, reviewerUsers.length));
+    reviewers.setAttribute("aria-label", "Välj granskare");
+    const approverLabel = document.createElement("label");
+    approverLabel.textContent = "Godkännare";
+    const approvers = document.createElement("select");
+    approvers.multiple = true;
+    approvers.size = Math.min(5, Math.max(2, reviewerUsers.length));
+    approvers.setAttribute("aria-label", "Välj godkännare");
+    reviewerUsers.forEach((user) => {
+      reviewers.add(new Option(user.name + " · " + user.role, user.id));
+      approvers.add(new Option(user.name + " · " + user.role, user.id));
+    });
+    reviewerLabel.appendChild(reviewers);
+    approverLabel.appendChild(approvers);
+    grid.append(reviewerLabel, approverLabel);
+    const submit = makeButton("Skicka till granskning", "button-primary", async () => {
+      const reviewerIds = [...reviewers.selectedOptions].map((option) => option.value);
+      const approverIds = [...approvers.selectedOptions].map((option) => option.value);
+      if (!reviewerIds.length || !approverIds.length) return setNotice("Välj minst en granskare och en godkännare.", "error");
+      if (reviewerIds.some((id) => approverIds.includes(id))) {
+        return setNotice("Samma person kan inte vara både granskare och godkännare i samma flöde.", "error");
+      }
+      submit.disabled = true;
+      try {
+        await request("documents.workflow.submit", { documentId: doc.documentId, reviewerIds, approverIds });
+        workflowCache.delete(doc.documentId);
+        await loadDocuments();
+        await loadWorkflow(doc);
+        setNotice("Dokumentet har skickats till granskning.", "success");
+      } catch (error) {
+        setNotice(error.message || "Kunde inte starta granskningsflödet.", "error");
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    form.append(heading, hint, grid, submit);
+    panel.appendChild(form);
+  }
+
+  function renderWorkflowPanel(doc, panel) {
+    const section = document.createElement("section");
+    section.className = "workflow-panel";
+    const heading = document.createElement("h4");
+    heading.textContent = "Granskning och publicering";
+    section.appendChild(heading);
+    if (!workflowCache.has(doc.documentId)) {
+      const loading = document.createElement("p");
+      loading.className = "muted";
+      loading.textContent = "Hämtar granskningsflöde…";
+      section.appendChild(loading);
+      panel.appendChild(section);
+      return;
+    }
+    const result = workflowCache.get(doc.documentId);
+    if (result?.forbidden) {
+      const restricted = document.createElement("p");
+      restricted.className = "muted";
+      restricted.textContent = "Granskningsdetaljer visas endast för administratörer och tilldelade granskare/godkännare.";
+      section.appendChild(restricted);
+      panel.appendChild(section);
+      return;
+    }
+    const workflow = result?.workflow;
+    if (workflow) {
+      const summary = document.createElement("p");
+      summary.className = "muted";
+      summary.textContent = "Flöde för revision " + safeText(workflow.revision) + " · startat " + formatDate(workflow.submittedAt) + " av " + safeText(workflow.submittedByName);
+      section.appendChild(summary);
+      const makeDecisionRows = (title, ids, decisions) => {
+        const group = document.createElement("div");
+        group.className = "workflow-stage";
+        const label = document.createElement("strong");
+        label.textContent = title;
+        group.appendChild(label);
+        (ids || []).forEach((id) => {
+          const decision = decisions?.[id];
+          const user = reviewerUsers.find((item) => item.id === id);
+          const row = document.createElement("p");
+          row.textContent = (decision?.userName || user?.name || "Tilldelad administratör") + ": " +
+            (decision ? (decision.decision === "approved" ? "Godkänd" : "Återförd") + " · " + formatDate(decision.decidedAt) : "Inväntar beslut");
+          if (decision?.comment) row.textContent += " · " + decision.comment;
+          group.appendChild(row);
+        });
+        section.appendChild(group);
+      };
+      makeDecisionRows("Granskare", workflow.reviewerIds, workflow.reviews);
+      makeDecisionRows("Godkännare", workflow.approverIds, workflow.approvals);
+      if (result.canReview || result.canApprove) {
+        const comment = document.createElement("textarea");
+        comment.rows = 2;
+        comment.maxLength = 2000;
+        comment.placeholder = "Kommentar (obligatorisk vid återföring rekommenderas)";
+        comment.setAttribute("aria-label", "Kommentar till beslut");
+        const actions = document.createElement("div");
+        actions.className = "workflow-actions";
+        const operation = result.canReview ? "documents.review" : "documents.approval";
+        const stage = result.canReview ? "granskningen" : "godkännandet";
+        const submitDecision = async (decision) => {
+          const buttons = [...actions.querySelectorAll("button")];
+          buttons.forEach((button) => { button.disabled = true; });
+          try {
+            await request(operation, { documentId: doc.documentId, decision, comment: comment.value.trim() });
+            workflowCache.delete(doc.documentId);
+            await loadDocuments();
+            await loadWorkflow(doc);
+            setNotice(decision === "approved" ? "Beslutet har registrerats." : "Dokumentet har återförts för bearbetning.", "success");
+          } catch (error) {
+            setNotice(error.message || "Kunde inte registrera " + stage + ".", "error");
+            buttons.forEach((button) => { button.disabled = false; });
+          }
+        };
+        actions.append(
+          makeButton("Godkänn", "button-primary", () => submitDecision("approved")),
+          makeButton("Återför", "button-secondary", () => {
+            if (!comment.value.trim()) return setNotice("Ange en kommentar när dokumentet återförs.", "error");
+            submitDecision("rejected");
+          })
+        );
+        section.append(comment, actions);
+      }
+    } else {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "Inget granskningsflöde har startats för den aktuella revisionen.";
+      section.appendChild(empty);
+    }
+    if (canManageWorkflow && doc.status === "needs-review") createWorkflowAssignmentForm(doc, section);
+    const events = Array.isArray(result?.events) ? result.events : [];
+    if (events.length) {
+      const history = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Händelsehistorik (" + events.length + ")";
+      const list = document.createElement("ul");
+      list.className = "workflow-events";
+      events.forEach((event) => {
+        const item = document.createElement("li");
+        item.textContent = formatDate(event.createdAt) + " · " + safeText(event.actorName) + " · " +
+          ({
+            "submitted-for-review": "Skickade till granskning",
+            "review-approved": "Granskning godkänd",
+            "review-rejected": "Granskning återförd",
+            "approval-approved": "Godkännande klart",
+            "approval-rejected": "Godkännande nekat"
+          })[event.eventType] || event.eventType;
+        if (event.details?.comment) item.textContent += " · " + event.details.comment;
+        list.appendChild(item);
+      });
+      history.append(summary, list);
+      section.appendChild(history);
+    }
+    panel.appendChild(section);
+  }
+
+  async function loadReviewers() {
+    try {
+      const result = await request("documents.reviewers.read");
+      reviewerUsers = Array.isArray(result?.users) ? result.users : [];
+      canManageWorkflow = true;
+    } catch {
+      reviewerUsers = [];
+      canManageWorkflow = false;
+    }
+  }
+
+  async function loadWorkflow(doc) {
+    try {
+      const result = await request("documents.workflow.read", { documentId: doc.documentId });
+      workflowCache.set(doc.documentId, result);
+    } catch (error) {
+      workflowCache.set(doc.documentId, { forbidden: true, error: error.message });
+    }
+    if (expandedDocumentId === doc.documentId) render();
   }
 
   async function loadRevisions(doc) {
@@ -262,6 +454,7 @@
       const result = await request("documents.revisions.read", { documentId: doc.documentId });
       revisionCache.set(doc.documentId, result);
       render();
+      loadWorkflow(doc);
     } catch (error) {
       if (panel) {
         panel.replaceChildren();
@@ -444,6 +637,7 @@
       if (canWrite) {
         addCategoryOptions($("#new-category"));
         addCategoryOptions($("#existing-category"));
+        loadReviewers();
       }
       if (canRead) loadDocuments();
       else setNotice("Superadministratören behöver godkänna behörigheten documents.read.", "error");
