@@ -64,7 +64,7 @@ export function withBuiltinPluginDefaults(plugins = []) {
   return merged;
 }
 
-export function toPublicPluginRecord(plugin) {
+export function toPublicPluginRecord(plugin, options = {}) {
   return {
     id: plugin.id,
     name: plugin.name,
@@ -73,9 +73,11 @@ export function toPublicPluginRecord(plugin) {
     description: plugin.description || "",
     entry: plugin.entry || "index.html",
     permissions: Array.isArray(plugin.permissions) ? plugin.permissions.filter((value) => typeof value === "string" && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value)) : [],
-    approvedPermissions: Array.isArray(plugin.approvedPermissions)
-      ? [...new Set(plugin.approvedPermissions)].filter((value) => Array.isArray(plugin.permissions) && plugin.permissions.includes(value) && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value))
-      : [],
+    ...(options.includeAdminDetails ? {
+      approvedPermissions: Array.isArray(plugin.approvedPermissions)
+        ? [...new Set(plugin.approvedPermissions)].filter((value) => Array.isArray(plugin.permissions) && plugin.permissions.includes(value) && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value))
+        : [],
+    } : {}),
     enabled: plugin.enabled === true,
     hasServerCode: plugin.hasServerCode === true,
     serverCodeApproved: plugin.serverCodeApproved === true,
