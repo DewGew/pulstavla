@@ -82,6 +82,7 @@ export async function installPluginArchive(buffer, pluginRoot) {
 
   try {
     for (const [relativePath, data] of Object.entries(inspected.files)) {
+      if (relativePath.endsWith("/")) continue;
       if (/^(server|backend)(\/|$)|(^|\/)server\\.(?:js|mjs|cjs)$/i.test(relativePath)) continue;
       const destination = path.resolve(staging, relativePath);
       if (!destination.startsWith(staging + path.sep)) {
@@ -103,7 +104,6 @@ export async function installPluginArchive(buffer, pluginRoot) {
       enabled: !inspected.hasServerCode,
       installedAt: new Date().toISOString(),
     };
-    await fs.promises.writeFile(path.join(staging, "installed-plugin.json"), JSON.stringify(record, null, 2), { flag: "wx" });
 
     // An existing installation is never overwritten implicitly.
     if (fs.existsSync(target)) throw new Error("Ett plugin med samma id är redan installerat. Avinstallera det först.");
