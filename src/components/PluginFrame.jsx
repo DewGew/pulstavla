@@ -39,12 +39,39 @@ export default function PluginFrame({ plugin }) {
     const handleApiRequest = async (message) => {
       if (!initialized || !isRequestId(message.requestId)) return;
       const operationRoutes = {
-        ping: { capability: "api.ping", path: "ping" },
-        "profile.read": { capability: "api.profile.read", path: "profile" },
+        ping: { capability: "api.ping", path: "ping", write: false },
+        "profile.read": { capability: "api.profile.read", path: "profile", write: false },
+        "activities.read": { capability: "api.activities.read", path: "activities", write: false },
+        "activities.write": { capability: "api.activities.write", path: "activities/write", write: true },
+        "orders.read": { capability: "api.orders.read", path: "orders", write: false },
+        "documents.read": { capability: "api.documents.read", path: "documents", write: false },
+        "documents.write": { capability: "api.documents.write", path: "documents/write", write: true },
+        "measuring-tools.read": { capability: "api.measuring-tools.read", path: "measuring-tools", write: false },
+        "measuring-tools.write": { capability: "api.measuring-tools.write", path: "measuring-tools/write", write: true },
       };
       const operation = operationRoutes[message.operation];
       if (!operation || !plugin.capabilities?.includes(operation.capability)) {
         postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "PERMISSION_DENIED", message: "Pluginet saknar godkänd behörighet för operationen." } });
+        return;
+      }
+      let requestBody = {};
+      if (operation.write) {
+        if (!message.payload || typeof message.payload !== "object" || Array.isArray(message.payload)) {
+          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Skrivoperationen kräver ett payload-objekt." } });
+          return;
+        }
+        let serialized;
+        try { serialized = JSON.stringify(message.payload); } catch {
+          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Begärans innehåll kunde inte läsas." } });
+          return;
+        }
+        if (!serialized || serialized.length > 16000) {
+          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "PAYLOAD_TOO_LARGE", message: "Begäran får vara högst 16 kB." } });
+          return;
+        }
+        requestBody = message.payload;
+      } else if (message.payload !== undefined) {
+        postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Läsoperationer accepterar inget payload." } });
         return;
       }
       if (pending.has(message.requestId)) return;
@@ -68,7 +95,7 @@ export default function PluginFrame({ plugin }) {
         const response = await fetch(`${API_URL}/plugins/${encodeURIComponent(plugin.id)}/api/${operation.path}`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: "{}",
+          body: JSON.stringify(requestBody),
           cache: "no-store",
         });
         const result = await response.json().catch(() => ({}));
