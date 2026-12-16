@@ -763,7 +763,12 @@ app.post("/plugins/:id/api/documents", requireAuth, requirePluginApiPermission("
     status: { $ne: "deleted" },
   }).sort({ updatedAt: -1 }).limit(1000).exec((err, docs) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa dokumentregistret." });
-    const documents = (docs || []).map((doc) => ({
+    // documentControlDB also contains internal workflow/counter records.
+    // Only expose actual document entries in the plugin API.
+    const documentRecords = (docs || []).filter((doc) =>
+      String(doc.documentNumber || "").trim() && String(doc.title || "").trim()
+    );
+    const documents = documentRecords.map((doc) => ({
       documentId: doc.documentId || "",
       documentNumber: doc.documentNumber || "",
       title: doc.title || "",
