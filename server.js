@@ -583,7 +583,7 @@ app.get("/plugins/manage", requireAuth, requireSuAdmin, (req, res) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa installerade plugins." });
     const plugins = withBuiltinPluginDefaults(storedPlugins)
       .sort((a, b) => String(a.name).localeCompare(String(b.name), "sv"));
-    res.json({ plugins: plugins.map(toPublicPluginRecord) });
+    res.json({ plugins: plugins.map((plugin) => toPublicPluginRecord(plugin, { includeAdminDetails: true })) });
   });
 });
 
