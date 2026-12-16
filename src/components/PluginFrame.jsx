@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 const PLUGIN_BRIDGE_VERSION = 1;
 const MAX_REQUEST_ID_LENGTH = 100;
@@ -16,7 +16,7 @@ function isRequestId(value) {
 export default function PluginFrame({ plugin }) {
   const frameRef = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let initialized = false;
 
     const handleMessage = (event) => {
