@@ -217,3 +217,14 @@ Svaret kommer som `api-response` med samma `requestId` och antingen `result` ell
 ## Begränsningar och nästa steg
 
 Det gemensamma plugin-kontraktet och API-versioneringen är nu på plats. Pluginet körs fortfarande som en fristående frontend i en sandboxad iframe. Det finns ännu inget behörighetsstyrt API för plugin-till-data, ingen automatisk uppdateringskanal och ingen publik pluginbutik. Lägg inte hemligheter eller känslig information i pluginpaket.
+
+
+## Fristående Dokumentstyrning (migreringsetapp 1)
+
+Ett fristående plugin-prototyp finns i `examples/document-control-plugin/`. Paketet använder plugin-ID `document-control-standalone` för att kunna installeras parallellt med den befintliga inbyggda Dokumentstyrningen.
+
+Version `0.1.0` begär endast `documents.read`. Den visar dokumentregistret med sökning och filter för kategori/status samt en sammanfattning av dokumentstatus. Den använder befintlig dokumentdata via pluginbryggan och ändrar inga poster eller filer.
+
+Paketera innehållet i mappen som ZIP så att `manifest.json` ligger i ZIP-filens rot. Installera via Pluginhanteraren och godkänn `documents.read`.
+
+Detta är en avsiktligt begränsad första etapp. Filuppladdning, filhämtning, revisioner, granskningsflöde, godkännande/publicering och arkivering kräver separata API-operationer. Den inbyggda Dokumentstyrningen ska inte tas bort eller inaktiveras förrän dessa funktioner har flyttats och verifierats i pluginet.
