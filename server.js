@@ -530,6 +530,7 @@ const BUILTIN_PLUGINS = [
   { id: "measuring-tools", name: "Mätverktyg", version: "Inbyggd", description: "Register, utlåning och kontroll av mätverktyg.", tab: "measuringTools", publicLoanMenuEnabled: true, publicLoanPageEnabled: true },
   { id: "measurement-protocol", name: "Mätprotokoll", version: "Inbyggd", description: "Skapa och hantera mätprotokoll.", tab: "matprotokoll" },
   { id: "document-control", name: "Dokumentstyrning", version: "Inbyggd", description: "Styrda dokument, revisioner och granskningar.", tab: "documentControl" },
+  { id: "checklist", name: "Checklista", version: "Inbyggd", description: "Checklistor för resurser och maskiner.", tab: "checklist" },
 ];
 for (const builtin of BUILTIN_PLUGINS) {
   pluginsDB.findOne({ id: builtin.id }, (err, existing) => {
