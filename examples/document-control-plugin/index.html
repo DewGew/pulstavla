@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dokumentstyrning</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">PULSTAVLAN · PLUGIN</p>
+        <h1>Dokumentstyrning</h1>
+        <p class="intro">Register över styrda dokument och deras aktuella status.</p>
+      </div>
+      <div class="connection" id="connection" role="status">Ansluter till Pulstavlan…</div>
+    </header>
+
+    <section class="toolbar" aria-label="Filtrera dokument">
+      <label class="search">
+        <span>Sök dokument</span>
+        <input id="search" type="search" placeholder="Dokumentnummer, titel, kategori eller ansvarig" autocomplete="off">
+      </label>
+      <label>
+        <span>Kategori</span>
+        <select id="category"><option value="">Alla kategorier</option></select>
+      </label>
+      <label>
+        <span>Status</span>
+        <select id="status">
+          <option value="">Alla statusar</option>
+          <option value="published">Publicerad</option>
+          <option value="in-review">Under granskning</option>
+          <option value="awaiting-approval">Väntar på godkännande</option>
+          <option value="needs-review">Behöver bearbetas</option>
+          <option value="archived">Arkiverad</option>
+          <option value="draft">Utkast / ej publicerad</option>
+        </select>
+      </label>
+      <button id="refresh" type="button" disabled>Uppdatera</button>
+    </section>
+
+    <div id="notice" class="notice" role="status">Väntar på anslutning…</div>
+    <section class="summary" aria-live="polite">
+      <div><strong id="total">–</strong><span>Dokument</span></div>
+      <div><strong id="published">–</strong><span>Publicerade</span></div>
+      <div><strong id="review">–</strong><span>Pågående granskning</span></div>
+      <div><strong id="archived">–</strong><span>Arkiverade</span></div>
+    </section>
+
+    <section class="register">
+      <div class="register-heading">
+        <h2>Dokumentregister</h2>
+        <span id="result-count"></span>
+      </div>
+      <div id="documents" class="document-list">
+        <div class="empty">Anslut till Pulstavlan för att läsa dokumentregistret.</div>
+      </div>
+    </section>
+    <footer>Förhandsversion 0.1 · Läsbehörighet via Pulstavlans plugin-API</footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
