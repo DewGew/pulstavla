@@ -568,18 +568,35 @@ function publicPluginRecord(plugin) {
   };
 }
 
+function withBuiltinPluginDefaults(plugins = []) {
+  const merged = [...plugins];
+  for (const builtin of BUILTIN_PLUGINS) {
+    if (!merged.some((plugin) => plugin.id === builtin.id)) {
+      merged.push({
+        ...builtin, source: "builtin", enabled: true,
+        hasServerCode: false, serverCodeApproved: false,
+      });
+    }
+  }
+  return merged;
+}
+
 app.get("/plugins/active", requireAuth, (req, res) => {
-  pluginsDB.find({ enabled: true, hasServerCode: { $ne: true } }, (err, plugins) => {
+  pluginsDB.find({}, (err, storedPlugins) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa aktiva plugins." });
+    const plugins = withBuiltinPluginDefaults(storedPlugins)
+      .filter((plugin) => plugin.enabled === true && plugin.hasServerCode !== true);
     res.set("Cache-Control", "no-store");
-    res.json({ plugins: (plugins || []).map(publicPluginRecord) });
+    res.json({ plugins: plugins.map(publicPluginRecord) });
   });
 });
 
 app.get("/plugins/manage", requireAuth, requireSuAdmin, (req, res) => {
-  pluginsDB.find({}).sort({ name: 1 }).exec((err, plugins) => {
+  pluginsDB.find({}, (err, storedPlugins) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa installerade plugins." });
-    res.json({ plugins: (plugins || []).map(publicPluginRecord) });
+    const plugins = withBuiltinPluginDefaults(storedPlugins)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), "sv"));
+    res.json({ plugins: plugins.map(publicPluginRecord) });
   });
 });
 
@@ -594,6 +611,10 @@ app.post("/plugins/install", requireAuth, requireSuAdmin, (req, res, next) => {
     let installed;
     try {
       installed = await installPluginArchive(req.file.buffer, pluginInstallDir);
+      if (BUILTIN_PLUGINS.some((builtin) => builtin.id === installed.id)) {
+        await fs.promises.rm(path.join(pluginInstallDir, installed.id), { recursive: true, force: true }).catch(() => {});
+        return res.status(409).json({ error: "Detta ID används redan av ett inbyggt Pulstavla-plugin." });
+      }
       pluginsDB.findOne({ id: installed.id }, async (findError, existingPlugin) => {
         if (findError || existingPlugin) {
           await fs.promises.rm(path.join(pluginInstallDir, installed.id), { recursive: true, force: true }).catch(() => {});
