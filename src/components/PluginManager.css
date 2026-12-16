@@ -1,9 +1,22 @@
 .plugin-manager {
+  --plugin-bg: var(--panel, #ffffff);
+  --plugin-text: var(--text, #0f172a);
+  --plugin-muted: var(--muted-text, #64748b);
+  --plugin-border: var(--panel-border, #e2e8f0);
+  --plugin-control-bg: var(--control-bg, var(--panel, #ffffff));
+  --plugin-control-text: var(--control-text, var(--text, #0f172a));
+  --plugin-success-bg: color-mix(in srgb, #16a34a 16%, var(--plugin-bg));
+  --plugin-success-text: light-dark(#166534, #86efac);
+  --plugin-warning-bg: color-mix(in srgb, #d97706 16%, var(--plugin-bg));
+  --plugin-warning-text: light-dark(#92400e, #fcd34d);
+  --plugin-error-bg: color-mix(in srgb, #dc2626 16%, var(--plugin-bg));
+  --plugin-error-text: light-dark(#991b1b, #fca5a5);
   width: 100%;
   max-width: 1100px;
   margin: 0 auto;
   padding: 24px;
   box-sizing: border-box;
+  color: var(--plugin-text);
 }
 
 .plugin-manager-header,
@@ -25,7 +38,7 @@
 .plugin-install-panel p,
 .plugin-card p,
 .plugin-manager-note {
-  color: var(--text-secondary, #777);
+  color: var(--plugin-muted);
 }
 
 .plugin-install-panel {
@@ -35,9 +48,9 @@
   gap: 18px;
   padding: 20px;
   margin: 24px 0;
-  border: 1px solid var(--border-color, #ddd);
+  border: 1px solid var(--plugin-border);
   border-radius: 12px;
-  background: var(--card-background, var(--surface, #fff));
+  background: var(--plugin-bg);
 }
 
 .plugin-install-panel h3 {
@@ -62,10 +75,10 @@
 .plugin-manager button {
   min-height: 38px;
   padding: 8px 14px;
-  border: 1px solid var(--border-color, #ccc);
+  border: 1px solid var(--plugin-border);
   border-radius: 8px;
-  background: var(--button-background, #f5f5f5);
-  color: inherit;
+  background: var(--plugin-control-bg);
+  color: var(--plugin-control-text);
   cursor: pointer;
 }
 
@@ -93,7 +106,7 @@
   justify-content: space-between;
   gap: 20px;
   padding: 18px;
-  border: 1px solid var(--border-color, #ddd);
+  border: 1px solid var(--plugin-border);
   border-radius: 12px;
   background: var(--card-background, var(--surface, #fff));
 }
@@ -117,7 +130,7 @@
 }
 
 .plugin-card small {
-  color: var(--text-secondary, #777);
+  color: var(--plugin-muted);
 }
 
 .plugin-status {
@@ -130,8 +143,8 @@
 }
 
 .plugin-status.active {
-  color: #176b3a;
-  background: #e2f5e9;
+  color: var(--plugin-success-text);
+  background: var(--plugin-success-bg);
 }
 
 .plugin-card-actions {
@@ -141,7 +154,7 @@
 }
 
 .plugin-card-actions .plugin-uninstall {
-  color: #a32626;
+  color: var(--plugin-error-text);
 }
 
 .plugin-warning,
@@ -154,18 +167,18 @@
 
 .plugin-warning,
 .plugin-message.error {
-  color: #8a4b08;
-  background: #fff3dc;
+  color: var(--plugin-warning-text);
+  background: var(--plugin-warning-bg);
 }
 
 .plugin-message.success {
-  color: #176b3a;
-  background: #e2f5e9;
+  color: var(--plugin-success-text);
+  background: var(--plugin-success-bg);
 }
 
 .plugin-empty {
   padding: 28px;
-  border: 1px dashed var(--border-color, #ccc);
+  border: 1px dashed var(--plugin-border);
   border-radius: 12px;
   text-align: center;
   color: var(--text-secondary, #777);
@@ -225,4 +238,79 @@
 }
 .plugin-public-access small {
   color: var(--text-secondary, #777);
+}
+
+
+/* Pluginhanteraren följer Pulstavlans ljusa och mörka tema. */
+.plugin-manager h2,
+.plugin-manager h3,
+.plugin-manager p,
+.plugin-manager label,
+.plugin-manager small,
+.plugin-manager span {
+  color: inherit;
+}
+
+.plugin-manager .plugin-manager-header p,
+.plugin-manager .plugin-install-panel p,
+.plugin-manager .plugin-card p,
+.plugin-manager .plugin-card small,
+.plugin-manager .plugin-manager-note,
+.plugin-manager .plugin-public-access small {
+  color: var(--plugin-muted);
+}
+
+.plugin-manager .plugin-install-panel,
+.plugin-manager .plugin-card,
+.plugin-manager .plugin-empty,
+.plugin-manager .plugin-public-access {
+  background-color: var(--plugin-bg);
+  border-color: var(--plugin-border);
+}
+
+.plugin-manager .plugin-status {
+  color: var(--plugin-text);
+  background: color-mix(in srgb, var(--plugin-muted) 16%, var(--plugin-bg));
+}
+
+.plugin-manager .plugin-status.active {
+  color: var(--plugin-success-text);
+  background: var(--plugin-success-bg);
+}
+
+.plugin-manager .plugin-warning,
+.plugin-manager .plugin-message.error {
+  color: var(--plugin-warning-text);
+  background: var(--plugin-warning-bg);
+}
+
+.plugin-manager .plugin-message.success {
+  color: var(--plugin-success-text);
+  background: var(--plugin-success-bg);
+}
+
+.plugin-manager .plugin-file-input input {
+  color: var(--plugin-control-text);
+  background: var(--plugin-control-bg);
+  border: 1px solid var(--plugin-border);
+}
+
+.plugin-manager button {
+  color: var(--plugin-control-text);
+  background: var(--plugin-control-bg);
+  border-color: var(--plugin-border);
+}
+
+.plugin-manager button:hover:not(:disabled) {
+  background: var(--hover-bg, color-mix(in srgb, var(--plugin-muted) 12%, var(--plugin-bg)));
+}
+
+.plugin-manager button:focus-visible,
+.plugin-manager input:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent, #3b82f6));
+  outline-offset: 2px;
+}
+
+.plugin-manager .plugin-card-actions .plugin-uninstall {
+  color: var(--plugin-error-text);
 }
