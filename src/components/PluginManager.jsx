@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
+import { PLUGIN_PERMISSION_CATALOG } from "../../shared/pluginContract.js";
 import "./PluginManager.css";
 
 export default function PluginManager() {
@@ -160,6 +161,35 @@ export default function PluginManager() {
                   </div>
                 )}
                 <small>{plugin.source === "builtin" ? "Inbyggd funktion" : `Version ${plugin.version}`} · ID: {plugin.id}</small>
+                {plugin.permissions?.length > 0 && (
+                  <div className="plugin-permissions">
+                    <strong>Begärda behörigheter</strong>
+                    <p>Välj vilka behörigheter som administrativt godkänns. Godkännandet ger ännu ingen dataåtkomst.</p>
+                    {plugin.permissions.map((permission) => {
+                      const definition = PLUGIN_PERMISSION_CATALOG[permission];
+                      if (!definition) return null;
+                      const approved = plugin.approvedPermissions?.includes(permission) === true;
+                      return (
+                        <label className="plugin-permission-option" key={permission}>
+                          <input
+                            type="checkbox"
+                            checked={approved}
+                            onChange={(event) => {
+                              const next = new Set(plugin.approvedPermissions || []);
+                              if (event.target.checked) next.add(permission);
+                              else next.delete(permission);
+                              updatePlugin(plugin.id, "permissions", { permissions: [...next] });
+                            }}
+                          />
+                          <span>
+                            <strong>{definition.label}</strong>
+                            <small>{definition.description} · {definition.risk === "high" ? "Högre risk" : "Lägre risk"} · {approved ? "Godkänd" : "Inte godkänd"}</small>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
                 {plugin.hasServerCode && (
                   <div className="plugin-warning">
                     Paketet innehåller serverkod. Den körs aldrig direkt från ZIP-filen. Även efter godkänd granskning måste serverdelen integreras separat i en betrodd serverversion.
