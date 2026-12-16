@@ -135,7 +135,7 @@ export default function PluginFrame({ plugin }) {
         if (operation.download) {
           const blob = await response.blob();
           const disposition = response.headers.get("content-disposition") || "";
-          const filenameMatch = disposition.match(/filename\\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
+          const filenameMatch = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
           let fileName = "dokument";
           try { fileName = decodeURIComponent(filenameMatch?.[1] || filenameMatch?.[2] || fileName); } catch {}
           postToPlugin({ type: "api-response", requestId: message.requestId, result: { blob, fileName } });
