@@ -645,8 +645,14 @@ app.get("/plugin-view/:id", (req, res) => {
     if (err || !plugin) return res.sendStatus(404);
     res.set("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
     res.set("X-Content-Type-Options", "nosniff");
-    res.sendFile(path.join(pluginInstallDir, id, plugin.entry || "index.html"), (sendError) => {
-      if (sendError && !res.headersSent) res.sendStatus(404);
+    const entryPath = path.join(pluginInstallDir, id, plugin.entry || "index.html");
+    fs.readFile(entryPath, "utf8", (readError, html) => {
+      if (readError) return res.sendStatus(404);
+      const baseTag = `<base href="/plugin-assets/${encodeURIComponent(id)}/">`;
+      const page = /<head[^>]*>/i.test(html)
+        ? html.replace(/<head[^>]*>/i, (head) => head + baseTag)
+        : `<!doctype html><html><head>${baseTag}</head><body>${html}</body></html>`;
+      res.type("html").send(page);
     });
   });
 });
