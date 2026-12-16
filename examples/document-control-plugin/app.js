@@ -318,13 +318,17 @@
       return;
     }
     const result = workflowCache.get(doc.documentId);
+    if (result?.error) {
+      const error = document.createElement("p");
+      error.className = "error-text";
+      error.textContent = "Kunde inte läsa granskningsflödet: " + result.error;
+      section.appendChild(error);
+    }
     if (result?.forbidden) {
       const restricted = document.createElement("p");
       restricted.className = "muted";
-      restricted.textContent = "Granskningsdetaljer visas endast för administratörer och tilldelade granskare/godkännare.";
+      restricted.textContent = "Du kan inte se tidigare granskningsbeslut för dokumentet med ditt konto.";
       section.appendChild(restricted);
-      panel.appendChild(section);
-      return;
     }
     const workflow = result?.workflow;
     if (workflow) {
@@ -384,13 +388,19 @@
         );
         section.append(comment, actions);
       }
-    } else {
+    } else if (!result?.forbidden) {
       const empty = document.createElement("p");
       empty.className = "muted";
       empty.textContent = "Inget granskningsflöde har startats för den aktuella revisionen.";
       section.appendChild(empty);
     }
     if (canManageWorkflow && doc.status === "needs-review") createWorkflowAssignmentForm(doc, section);
+    else if (!canManageWorkflow && canWrite && doc.status === "needs-review") {
+      const hint = document.createElement("p");
+      hint.className = "muted";
+      hint.textContent = "Tilldelning av granskare kräver administratörsbehörighet. Om du är administratör, kontrollera att servern kör senaste versionen.";
+      section.appendChild(hint);
+    }
     const events = Array.isArray(result?.events) ? result.events : [];
     if (events.length) {
       const history = document.createElement("details");
@@ -423,9 +433,10 @@
       reviewerUsers = Array.isArray(result?.users) ? result.users : [];
       canManageWorkflow = true;
       if (expandedDocumentId) render();
-    } catch {
+    } catch (error) {
       reviewerUsers = [];
       canManageWorkflow = false;
+      console.warn("Dokumentstyrning: kunde inte läsa listan med granskare.", error);
     }
   }
 
@@ -434,7 +445,7 @@
       const result = await request("documents.workflow.read", { documentId: doc.documentId });
       workflowCache.set(doc.documentId, result);
     } catch (error) {
-      workflowCache.set(doc.documentId, { forbidden: true, error: error.message });
+      workflowCache.set(doc.documentId, { forbidden: true, error: error.message || "Okänt API-fel" });
     }
     if (expandedDocumentId === doc.documentId) render();
   }
