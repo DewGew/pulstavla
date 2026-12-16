@@ -437,7 +437,7 @@ return (
           Aktiviteter
         </button>
 
-        {installedPlugins.some((plugin) => plugin.id === "measuring-tools") && (
+        {installedPlugins.some((plugin) => plugin.id === "measuring-tools" && plugin.enabled) && (
           <button
             className={activeTab === "measuringTools" ? "active" : ""}
             onClick={() => {
@@ -692,7 +692,7 @@ return (
         {activeTab === "orders" && <OrderImport />}
         {activeTab === "production" && <ProductionOrderImport />}
         {activeTab === "matprotokoll" && installedPlugins.some((plugin) => plugin.id === "measurement-protocol") && <Matprotokoll />}
-        {activeTab === "measuringTools" && installedPlugins.some((plugin) => plugin.id === "measuring-tools") && <MeasuringTools currentUser={user} />}
+        {activeTab === "measuringTools" && installedPlugins.some((plugin) => plugin.id === "measuring-tools" && plugin.enabled) && <MeasuringTools currentUser={user} />}
         {activeTab === "kpis" && <KpiAdmin currentUser={user} />}
         {activeTab === "notifications" && <Notifications currentUser={user} />}
         {activeTab === "auditLog" && <AuditLog />}
