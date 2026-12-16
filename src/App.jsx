@@ -34,6 +34,7 @@ const PublicMeasuringTools = lazy(() => import("./components/PublicMeasuringTool
 const KpiAdmin = lazy(() => import("./dashboard/KpiAdmin"));
 const Notifications = lazy(() => import("./components/Notifications"));
 const AuditLog = lazy(() => import("./components/AuditLog"));
+const PluginManager = lazy(() => import("./components/PluginManager"));
 
 
 const today = new Date().toLocaleDateString("sv-SE", {
@@ -53,6 +54,7 @@ export default function App() {
   const [notificationAttention, setNotificationAttention] = useState(false);
   const [notificationToast, setNotificationToast] = useState(false);
   const [canAccessMeasuringTools, setCanAccessMeasuringTools] = useState(false);
+  const [installedPlugins, setInstalledPlugins] = useState([]);
   const [maintenanceStatus, setMaintenanceStatus] = useState(null);
   
   /* ------------------- FULLSCREEN ------------------- */
@@ -208,6 +210,35 @@ export default function App() {
       });
 
     return () => { active = false; };
+  }, [user]);
+
+  /* ------------------- INSTALLED PLUGINS ------------------- */
+  useEffect(() => {
+    if (!user) {
+      setInstalledPlugins([]);
+      return;
+    }
+    let active = true;
+    const loadPlugins = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        const response = await fetch(`${API_URL}/plugins/active`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (active) setInstalledPlugins(Array.isArray(data.plugins) ? data.plugins : []);
+      } catch (error) {
+        console.warn("Kunde inte läsa aktiva plugins:", error.message);
+      }
+    };
+    loadPlugins();
+    window.addEventListener("pluginsUpdated", loadPlugins);
+    return () => {
+      active = false;
+      window.removeEventListener("pluginsUpdated", loadPlugins);
+    };
   }, [user]);
 
   /* ------------------- NOTIFICATION BADGE ------------------- */
@@ -521,6 +552,19 @@ return (
                 >
                   Låna mätverktyg
                 </button>
+                {installedPlugins.map((plugin) => (
+                  <button
+                    key={plugin.id}
+                    className={activeTab === `plugin:${plugin.id}` ? "active" : ""}
+                    onClick={() => {
+                      setActiveTab(`plugin:${plugin.id}`);
+                      setOpenMenu(false);
+                    }}
+                  >
+                    {plugin.name}
+                  </button>
+                ))}
+
                 {(() => {
                   const configuredUrl = settings?.quickLinkUrl;
                   let safeUrl = "";
@@ -549,6 +593,17 @@ return (
                     }}
                   >
                     Händelselogg
+                  </button>
+                )}
+                {user?.role === "suAdmin" && (
+                  <button
+                    className={activeTab === "plugins" ? "active" : ""}
+                    onClick={() => {
+                      setActiveTab("plugins");
+                      setOpenMenu(false);
+                    }}
+                  >
+                    Pluginhanterare
                   </button>
                 )}
                 {(user?.role === "admin" || user?.role === "suAdmin") && (
@@ -630,6 +685,19 @@ return (
         {activeTab === "kpis" && <KpiAdmin currentUser={user} />}
         {activeTab === "notifications" && <Notifications currentUser={user} />}
         {activeTab === "auditLog" && <AuditLog />}
+        {activeTab === "plugins" && user?.role === "suAdmin" && <PluginManager />}
+        {activeTab.startsWith("plugin:") && (() => {
+          const plugin = installedPlugins.find((item) => `plugin:${item.id}` === activeTab);
+          return plugin ? (
+            <iframe
+              className="installed-plugin-frame"
+              title={plugin.name}
+              src={`/plugin-view/${encodeURIComponent(plugin.id)}`}
+              sandbox="allow-scripts"
+              referrerPolicy="no-referrer"
+            />
+          ) : <div className="page-loading">Pluginet är inte längre aktivt.</div>;
+        })()}
       </Suspense>
     </main>
   </div>
