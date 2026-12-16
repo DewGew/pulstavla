@@ -12,7 +12,7 @@
       <div>
         <p class="eyebrow">PULSTAVLAN · PLUGIN</p>
         <h1>Dokumentstyrning</h1>
-        <p class="intro">Register över styrda dokument och deras aktuella status.</p>
+        <p class="intro">Register över styrda dokument, filer och revisionshistorik.</p>
       </div>
       <div class="connection" id="connection" role="status">Ansluter till Pulstavlan…</div>
     </header>
@@ -49,6 +49,65 @@
       <div><strong id="archived">–</strong><span>Arkiverade</span></div>
     </section>
 
+    <section id="write-tools" class="write-tools" hidden>
+      <div class="write-panel">
+        <h2>Ladda upp nytt dokument</h2>
+        <p class="panel-intro">Filen sparas i Dokumentstyrning och skapas som ett utkast. Den blir inte gällande förrän gransknings- och godkännandeflödet är klart.</p>
+        <form id="upload-form" novalidate>
+          <div class="form-grid">
+            <label>Dokumentfil *
+              <input id="new-file" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.md" required>
+              <small>PDF, Word, Excel, PNG, JPG eller MD · max 5 MB</small>
+            </label>
+            <label>Dokumentnamn *
+              <input id="new-title" type="text" maxlength="200" required>
+            </label>
+            <label>Kategori *
+              <select id="new-category" required></select>
+            </label>
+            <label>Dokumentansvarig
+              <input id="new-owner" type="text" maxlength="120">
+            </label>
+            <label>Dokumentnummer (valfritt)
+              <input id="new-number" type="text" maxlength="80" placeholder="Skapas automatiskt om tomt">
+            </label>
+            <label class="wide">Beskrivning / kommentar
+              <textarea id="new-description" rows="2" maxlength="1000"></textarea>
+            </label>
+          </div>
+          <button id="upload-document" class="button-primary" type="button">Ladda upp och registrera</button>
+        </form>
+      </div>
+
+      <div class="write-panel">
+        <h2>Registrera befintlig fil</h2>
+        <p class="panel-intro">Välj en fil som redan finns i Pulstavlans dokumentmapp. Filen flyttas eller kopieras inte.</p>
+        <form id="register-form" novalidate>
+          <div class="form-grid">
+            <label>Befintlig fil *
+              <select id="existing-file" required><option value="">Välj fil i dokumentmappen</option></select>
+            </label>
+            <label>Dokumentnamn *
+              <input id="existing-title" type="text" maxlength="200" required>
+            </label>
+            <label>Kategori *
+              <select id="existing-category" required></select>
+            </label>
+            <label>Dokumentansvarig
+              <input id="existing-owner" type="text" maxlength="120">
+            </label>
+            <label>Dokumentnummer (valfritt)
+              <input id="existing-number" type="text" maxlength="80">
+            </label>
+            <label class="wide">Beskrivning / kommentar
+              <textarea id="existing-description" rows="2" maxlength="1000"></textarea>
+            </label>
+          </div>
+          <button id="register-existing" class="button-primary" type="button">Registrera befintlig fil</button>
+        </form>
+      </div>
+    </section>
+
     <section class="register">
       <div class="register-heading">
         <h2>Dokumentregister</h2>
@@ -58,7 +117,7 @@
         <div class="empty">Anslut till Pulstavlan för att läsa dokumentregistret.</div>
       </div>
     </section>
-    <footer>Förhandsversion 0.1 · Läsbehörighet via Pulstavlans plugin-API</footer>
+    <footer>Dokumentmetadata, filer och revisioner hanteras via Pulstavlans behörighetskontrollerade plugin-API.</footer>
   </main>
   <script src="app.js"></script>
 </body>
