@@ -4557,6 +4557,9 @@ app.post("/plugins/:id/api/documents/workflow", requireAuth, requirePluginApiPer
       res.json({
         ok: true,
         workflow,
+        canManage: isAdmin,
+        canReview: Boolean(workflow && (workflow.reviewerIds || []).includes(req.user.id) && !workflow.reviews?.[req.user.id] && doc.status === "in-review"),
+        canApprove: Boolean(workflow && (workflow.approverIds || []).includes(req.user.id) && !workflow.approvals?.[req.user.id] && doc.status === "awaiting-approval"),
         events: (events || []).map((event) => ({
           eventType: event.eventType || "",
           actorName: event.actorName || "",
