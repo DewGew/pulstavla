@@ -72,7 +72,7 @@ Relativa länkar till CSS, JavaScript och bilder fungerar. Pluginet öppnas i en
 
 Pluginet och Pulstavlan kommunicerar via ett begränsat `window.postMessage`-protokoll. Bryggan exponerar ett uttryckligt urval av dataoperationer; varje operation skyddas både i värdsidans allowlist och av serverns behörighetskontroll.
 
-- Iframen använder `sandbox="allow-scripts"` utan `allow-same-origin`. Pluginets dokument får därför en ogenomskinlig origin (`"null"`) och kan inte läsa Pulstavlans DOM, cookies eller `localStorage`.
+- Iframen använder `sandbox="allow-scripts allow-downloads"` utan `allow-same-origin`. Pluginets dokument får därför en ogenomskinlig origin (`"null"`) och kan inte läsa Pulstavlans DOM, cookies eller `localStorage`.
 - Pulstavlan accepterar endast meddelanden från exakt den aktuella iframe-instansen och med `event.origin === "null"`.
 - Alla meddelanden måste använda namespace `pulstavla` och bryggversion `1`.
 - Pluginet inleder meddelandeflödet genom att skicka `ready` med sin manifestversion som `apiVersion`. Pulstavlan svarar med `init` endast om versionerna matchar.
