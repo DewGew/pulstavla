@@ -83,7 +83,7 @@ export async function installPluginArchive(buffer, pluginRoot) {
   try {
     for (const [relativePath, data] of Object.entries(inspected.files)) {
       if (relativePath.endsWith("/")) continue;
-      if (/^(server|backend)(\/|$)|(^|\/)server[.](?:js|mjs|cjs)$/i.test(relativePath)) continue;
+      if (/(^|\/)(server|backend)(\/|$)|(^|\/)server[.](?:js|mjs|cjs)$/i.test(relativePath)) continue;
       const destination = path.resolve(staging, relativePath);
       if (!destination.startsWith(staging + path.sep)) {
         throw new Error("Pluginet innehåller en otillåten filsökväg.");
