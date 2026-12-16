@@ -872,7 +872,7 @@ app.post("/plugins/:id/api/documents/revisions", requireAuth, requirePluginApiPe
           changeDescription: "Ursprunglig fil vid registrering",
           createdAt: doc.createdAt || null,
           createdBy: doc.createdBy || "",
-          originalFileName: doc.originalOriginalFileName || doc.originalFileName || initialFileName,
+          originalFileName: doc.originalFileName || initialFileName,
           isInitial: true,
           isCurrent: (doc.currentFileName || doc.fileName) === initialFileName,
           isPublished: doc.status === "published" && doc.publishedFileName === initialFileName,
@@ -1013,6 +1013,7 @@ app.post("/plugins/:id/api/documents/revisions/upload", requireAuth, requirePlug
 app.post("/plugins/:id/api/documents/file", requireAuth, requirePluginApiPermission("documents.read"), (req, res) => {
   const documentId = typeof req.body?.documentId === "string" ? req.body.documentId.trim() : "";
   const revisionId = typeof req.body?.revisionId === "string" ? req.body.revisionId.trim() : "";
+  const publishedOnly = req.body?.published === true;
   if (!documentId || documentId.length > 100 || revisionId.length > 100) return res.status(400).json({ error: "Ogiltig dokument- eller revisionsreferens." });
   documentControlDB.findOne({ documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, doc) => {
     if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
@@ -1026,13 +1027,18 @@ app.post("/plugins/:id/api/documents/file", requireAuth, requirePluginApiPermiss
       const filePath = path.join(directory, fileName);
       if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Dokumentfilen saknas på servern." });
       res.set("Cache-Control", "no-store");
+      res.set("Access-Control-Expose-Headers", "Content-Disposition");
       res.download(filePath, path.basename(originalName || fileName), (downloadErr) => {
         if (downloadErr && !res.headersSent) res.status(500).json({ error: "Kunde inte ladda ner dokumentfilen." });
       });
     };
-    if (!isAdmin) {
+    if (publishedOnly || !isAdmin) {
       if (doc.status !== "published" || !doc.publishedFileName) return res.status(403).json({ error: "Endast senaste publicerade revisionen kan laddas ner." });
-      return send(doc.publishedFileName, doc.publishedFileStorage, doc.originalFileName);
+      documentControlDB.findOne({ recordType: "revision", documentId, fileName: doc.publishedFileName }, (revisionErr, publishedRevision) => {
+        if (revisionErr) return res.status(500).json({ error: "Kunde inte läsa publicerad revision." });
+        send(doc.publishedFileName, doc.publishedFileStorage, publishedRevision?.originalFileName || doc.originalFileName);
+      });
+      return;
     }
     if (!revisionId) return send(doc.currentFileName || doc.fileName, doc.currentFileStorage || doc.fileStorage, doc.originalFileName);
     if (revisionId === "initial") {
