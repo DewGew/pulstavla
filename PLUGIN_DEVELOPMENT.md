@@ -30,6 +30,7 @@ Superadministratören godkänner eller återkallar varje begärd behörighet sep
 **Viktigt:** detta steg implementerar endast begäran och administrativt godkännande. Behörigheterna ger ännu ingen faktisk åtkomst till data eller API:er. De skickas inte som aktiva capabilities till iframe-bryggan. Varje framtida API-operation måste kontrollera inloggad användare, pluginets aktiva status och aktuell godkänd behörighet på servern vid varje anrop.
 
 En pluginuppdatering som begär nya behörigheter ska behandlas som en ny begäran. Tidigare godkännanden får inte automatiskt utökas till nya behörighets-ID:n.
+
 ## ZIP-format
 
 Ett plugin installeras som en ZIP-fil. `manifest.json` måste ligga i ZIP-filens rot och peka på en HTML-startfil.
