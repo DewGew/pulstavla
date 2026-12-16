@@ -129,6 +129,36 @@ export default function PluginManager() {
                   {plugin.source === "builtin" && <span className="plugin-status">Inbyggd</span>}
                 </div>
                 <p>{plugin.description || "Ingen beskrivning."}</p>
+                {plugin.id === "measuring-tools" && plugin.source === "builtin" && (
+                  <div className="plugin-public-access">
+                    <strong>Publik utlåning</strong>
+                    <label className="plugin-public-access-option">
+                      <input
+                        type="checkbox"
+                        checked={plugin.publicLoanMenuEnabled !== false}
+                        disabled={!plugin.enabled}
+                        onChange={(event) => updatePlugin(plugin.id, "public-access", {
+                          publicLoanMenuEnabled: event.target.checked,
+                          publicLoanPageEnabled: plugin.publicLoanPageEnabled !== false,
+                        })}
+                      />
+                      <span>Visa menyvalet ”Låna mätverktyg” i Pulstavlan</span>
+                    </label>
+                    <label className="plugin-public-access-option">
+                      <input
+                        type="checkbox"
+                        checked={plugin.publicLoanPageEnabled !== false}
+                        disabled={!plugin.enabled}
+                        onChange={(event) => updatePlugin(plugin.id, "public-access", {
+                          publicLoanMenuEnabled: plugin.publicLoanMenuEnabled !== false,
+                          publicLoanPageEnabled: event.target.checked,
+                        })}
+                      />
+                      <span>Tillåt publik sida på /låna</span>
+                    </label>
+                    {!plugin.enabled && <small>Aktivera Mätverktyg för att ändra dessa inställningar.</small>}
+                  </div>
+                )}
                 <small>{plugin.source === "builtin" ? "Inbyggd funktion" : `Version ${plugin.version}`} · ID: {plugin.id}</small>
                 {plugin.hasServerCode && (
                   <div className="plugin-warning">
