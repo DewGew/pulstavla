@@ -2,7 +2,7 @@
 
 Detta är en fristående pluginversion av Dokumentstyrning. Den använder Pulstavlans behörighetskontrollerade plugin-API och samma dokumentregister och filarkiv som den inbyggda modulen.
 
-## Funktioner i 0.2.1
+## Funktioner i 0.3.0
 
 - Läser dokumentregistret och visar dokumentnummer, titel, kategori, ansvarig, filnamn, revision och status.
 - Filtrerar dokument lokalt på fritext, kategori och status.
@@ -11,6 +11,10 @@ Detta är en fristående pluginversion av Dokumentstyrning. Den använder Pulsta
 - Registrerar befintliga filer från Pulstavlans vanliga dokumentmapp utan att flytta eller kopiera dem.
 - Visar revisionshistorik med revisionsbeteckning, ändringsbeskrivning, datum, registrerare och aktuell/publicerad status.
 - Laddar upp nya revisioner. Äldre revisionsfiler behålls och skrivs aldrig över. En ny revision sätter dokumentet till **Behöver bearbetas** och nollställer det tidigare granskningsflödet.
+- Tilldelar en eller flera administratörer som granskare och godkännare.
+- Kräver att samtliga tilldelade granskare godkänner innan dokumentet går vidare till godkännande.
+- Publicerar revisionen först när samtliga tilldelade godkännare har godkänt. Den tidigare publicerade revisionen fortsätter vara gällande fram till dess.
+- Visar granskningsbeslut, kommentarer och händelsehistorik. Avslag/återföring kräver kommentar i pluginens gränssnitt.
 - Tillåter nedladdning av senaste publicerade revision för vanliga användare. Administratörer kan även ladda ner äldre och opublicerade revisioner.
 
 ## Installera eller uppdatera
@@ -31,8 +35,18 @@ Plugin-ID är `document-control-standalone` för att inte krocka med den befintl
 - Arkiverade dokument kan inte få nya revisioner eller laddas ner.
 - Uppladdade dokument och revisioner sparas i Pulstavlans befintliga dokumentlagring. Pluginet skapar inte en separat databas.
 
+## Granskningsflöde
+
+1. En administratör öppnar ett dokument med status **Behöver bearbetas** och väljer granskare samt godkännare.
+2. Varje tilldelad granskare lämnar ett godkännande eller återför dokumentet med kommentar.
+3. När alla granskare har godkänt flyttas dokumentet till **Väntar på godkännande**.
+4. Varje tilldelad godkännare lämnar sitt beslut. Först när alla har godkänt publiceras revisionen.
+5. Vid återföring blir dokumentet **Behöver bearbetas**. Administratören kan ladda upp en ny revision och starta ett nytt flöde.
+
+Granskare och godkännare måste vara administratörer. Pluginet visar granskningsdetaljer endast för administratörer och användare som är tilldelade det aktuella flödet. Alla beslut hanteras på servern och kontrolleras mot aktuell revision och fil, så ett gammalt flöde kan inte godkänna en ny revision.
+
 ## Viktigt under migreringen
 
-Den här versionen innehåller filhantering och revisionshistorik, men inte hela dokumentflödet. Tilldelning av granskare/godkännare, granskning, godkännande/publicering, arkivering och borttagning ligger fortfarande i den inbyggda modulen.
+Den fristående pluginen innehåller nu uppladdning, revisionshistorik samt gransknings- och publiceringsflöde. Arkivering och borttagning ligger fortfarande i den inbyggda modulen.
 
 Den inbyggda modulen ska ligga kvar tills hela funktionaliteten har flyttats och verifierats. Pluginet tar inte bort eller migrerar befintliga dokument, revisionsfiler eller historik.
