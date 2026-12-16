@@ -70,7 +70,7 @@ Pluginet och Pulstavlan kommunicerar via ett begränsat `window.postMessage`-pro
 - Pulstavlan accepterar endast meddelanden från exakt den aktuella iframe-instansen och med `event.origin === "null"`.
 - Alla meddelanden måste använda namespace `pulstavla` och bryggversion `1`.
 - Pluginet inleder meddelandeflödet genom att skicka `ready` med sin manifestversion som `apiVersion`. Pulstavlan svarar med `init` endast om versionerna matchar.
-- `init` innehåller pluginets ID, API-version och endast de capabilities som både begärts i manifestet och godkänts av superadministratören. Inga användaruppgifter eller tokens skickas.
+- `init` innehåller pluginets ID, API-version, den ofarliga diagnostiska capabilityn `api.ping` samt data-capabilities som både begärts i manifestet och godkänts av superadministratören. Inga användaruppgifter eller tokens skickas.
 - `ping`/`pong` är en lokal bryggkontroll. Pluginet kan även begära `api.ping` och, om godkänd, `api.profile.read` via meddelandetypen `api-request`.
 - Värdsidan gör HTTP-anropet till `POST /plugins/:id/api/ping` med Pulstavlans befintliga inloggningstoken. Token läses och används endast i värdsidans kontext och skickas aldrig till iframen.
 - Servern kräver en giltig användarsession och kontrollerar på nytt att pluginet finns, är aktivt och inte innehåller spärrad serverkod. Svaret innehåller endast pluginets ID, namn, API-version och serverns tid.
