@@ -27,7 +27,7 @@ Följande behörighets-ID:n kan deklareras i manifestet:
 
 Superadministratören godkänner eller återkallar varje begärd behörighet separat i pluginhanteraren. Servern accepterar endast behörigheter som både finns i katalogen och uttryckligen begärts av pluginet. Godkända ID:n sparas separat från manifestets `permissions`, tillsammans med tidpunkt och administratörens ID. Ändringar registreras i Pulstavlans granskningslogg.
 
-**Viktigt:** detta steg implementerar endast begäran och administrativt godkännande. Behörigheterna ger ännu ingen faktisk åtkomst till data eller API:er. De skickas inte som aktiva capabilities till iframe-bryggan. Varje framtida API-operation måste kontrollera inloggad användare, pluginets aktiva status och aktuell godkänd behörighet på servern vid varje anrop.
+**Viktigt:** godkända behörigheter blir aktiva capabilities i iframe-bryggan. Varje dataoperation måste fortfarande kontrollera inloggad användare, pluginets aktiva status och aktuell godkänd behörighet på servern vid varje anrop.
 
 En pluginuppdatering som begär nya behörigheter ska behandlas som en ny begäran. Tidigare godkännanden får inte automatiskt utökas till nya behörighets-ID:n.
 
@@ -71,7 +71,7 @@ Pluginet och Pulstavlan kommunicerar via ett begränsat `window.postMessage`-pro
 - Alla meddelanden måste använda namespace `pulstavla` och bryggversion `1`.
 - Pluginet inleder meddelandeflödet genom att skicka `ready` med sin manifestversion som `apiVersion`. Pulstavlan svarar med `init` endast om versionerna matchar.
 - `init` innehåller pluginets ID, API-version och endast de capabilities som både begärts i manifestet och godkänts av superadministratören. Inga användaruppgifter eller tokens skickas.
-- `ping`/`pong` är en lokal bryggkontroll. Därutöver kan pluginet begära den enda serveroperationen `api.ping` via meddelandetypen `api-request`.
+- `ping`/`pong` är en lokal bryggkontroll. Pluginet kan även begära `api.ping` och, om godkänd, `api.profile.read` via meddelandetypen `api-request`.
 - Värdsidan gör HTTP-anropet till `POST /plugins/:id/api/ping` med Pulstavlans befintliga inloggningstoken. Token läses och används endast i värdsidans kontext och skickas aldrig till iframen.
 - Servern kräver en giltig användarsession och kontrollerar på nytt att pluginet finns, är aktivt och inte innehåller spärrad serverkod. Svaret innehåller endast pluginets ID, namn, API-version och serverns tid.
 - Värdsidan accepterar endast operationer som finns i dess explicita allowlist och vars capability finns i pluginets godkända lista. Den kontrollerar iframe-källa/origin, begränsar anropsfrekvensen och skickar svaret tillbaka till samma iframe. Servern gör en separat behörighetskontroll vid varje anrop.
@@ -120,6 +120,24 @@ function pingPulstavlan(requestId) {
 ```
 
 Den första serveroperationen är medvetet begränsad till diagnostisk ping och ger ingen dataåtkomst. Nästa steg är att koppla varje framtida dataoperation till en specifik godkänd behörighet och kontrollera den på servern vid varje anrop. Lägg inte till dataåtkomst genom att utöka meddelandehanteraren utan sådan kontroll.
+
+### Första dataoperationen: `profile.read`
+
+Ett plugin kan begära `profile.read` i sitt manifest. När superadministratören har godkänt behörigheten blir capabilityn `api.profile.read` tillgänglig i `init`. Pluginet skickar då:
+
+```js
+window.parent.postMessage({
+  namespace: "pulstavla",
+  bridgeVersion: 1,
+  type: "api-request",
+  operation: "profile.read",
+  requestId: crypto.randomUUID()
+}, "*");
+```
+
+Värdsidan skickar begäran till `POST /plugins/:id/api/profile`. Servern kontrollerar inloggningen, pluginets aktiva status och att `profile.read` både begärts och godkänts. Svaret innehåller endast den inloggade användarens `username`, `name` och `role`. E-postadress, anställningsnummer, lösenord, token och andra användares uppgifter lämnas inte ut. Klienten kan inte välja användar-ID eller begära andra profilfält.
+
+Om behörigheten inte är godkänd visas ingen capability i `init`, värdbryggan avvisar anropet och servern avvisar det också om någon försöker anropa endpointen direkt.
 
 ## Säkerhetsregler i nuvarande version
 
