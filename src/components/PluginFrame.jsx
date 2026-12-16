@@ -13,7 +13,7 @@ function isRequestId(value) {
 /**
  * Visar ett externt plugin i en isolerad iframe.
  *
- * Pluginet kan endast begära den uttryckligen tillåtna ping-operationen.
+ * Pluginet kan endast begära operationer som uttryckligen godkänts.
  * HTTP-anropet görs av värdsidan; Pulstavlans token skickas aldrig till iframen.
  */
 export default function PluginFrame({ plugin }) {
@@ -37,7 +37,16 @@ export default function PluginFrame({ plugin }) {
     };
 
     const handleApiRequest = async (message) => {
-      if (!initialized || message.operation !== "ping" || !isRequestId(message.requestId)) return;
+      if (!initialized || !isRequestId(message.requestId)) return;
+      const operationRoutes = {
+        ping: { capability: "api.ping", path: "ping" },
+        "profile.read": { capability: "api.profile.read", path: "profile" },
+      };
+      const operation = operationRoutes[message.operation];
+      if (!operation || !plugin.capabilities?.includes(operation.capability)) {
+        postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "PERMISSION_DENIED", message: "Pluginet saknar godkänd behörighet för operationen." } });
+        return;
+      }
       if (pending.has(message.requestId)) return;
 
       const now = Date.now();
@@ -56,7 +65,7 @@ export default function PluginFrame({ plugin }) {
           return;
         }
 
-        const response = await fetch(`${API_URL}/plugins/${encodeURIComponent(plugin.id)}/api/ping`, {
+        const response = await fetch(`${API_URL}/plugins/${encodeURIComponent(plugin.id)}/api/${operation.path}`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: "{}",
@@ -94,7 +103,7 @@ export default function PluginFrame({ plugin }) {
         postToPlugin({
           type: "init",
           plugin: { id: plugin.id, apiVersion: plugin.apiVersion },
-          capabilities: ["api.ping"],
+          capabilities: Array.isArray(plugin.capabilities) ? plugin.capabilities : [],
         });
         return;
       }
