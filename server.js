@@ -843,6 +843,208 @@ app.post("/plugins/:id/api/documents/write", requireAuth, requirePluginApiPermis
   });
 });
 
+// Läs revisionshistorik utan att exponera interna filvägar eller arbetsflödesobjekt.
+app.post("/plugins/:id/api/documents/revisions", requireAuth, requirePluginApiPermission("documents.read"), (req, res) => {
+  const documentId = typeof req.body?.documentId === "string" ? req.body.documentId.trim() : "";
+  if (!documentId || documentId.length > 100) return res.status(400).json({ error: "Ett giltigt dokument-ID krävs." });
+  documentControlDB.findOne({ documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, doc) => {
+    if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc || doc.status === "deleted") return res.status(404).json({ error: "Dokumentet hittades inte." });
+    documentControlDB.find({ recordType: "revision", documentId }).sort({ createdAt: -1 }).exec((historyErr, revisions) => {
+      if (historyErr) return res.status(500).json({ error: "Kunde inte läsa revisionshistoriken." });
+      const safeRevisions = (revisions || []).map((revision) => ({
+        revisionId: revision.revisionId || "",
+        revision: revision.revision || "",
+        changeDescription: revision.changeDescription || "",
+        createdAt: revision.createdAt || null,
+        createdBy: revision.createdBy || "",
+        originalFileName: revision.originalFileName || "",
+        isInitial: false,
+        isCurrent: (doc.currentFileName || doc.fileName) === revision.fileName,
+        isPublished: doc.status === "published" && doc.publishedFileName === revision.fileName,
+      }));
+      const initialFileName = doc.initialFileName || doc.fileName;
+      if (initialFileName && !revisions.some((revision) => revision.isInitial)) {
+        safeRevisions.push({
+          revisionId: "initial",
+          revision: "00",
+          changeDescription: "Ursprunglig fil vid registrering",
+          createdAt: doc.createdAt || null,
+          createdBy: doc.createdBy || "",
+          originalFileName: doc.originalOriginalFileName || doc.originalFileName || initialFileName,
+          isInitial: true,
+          isCurrent: (doc.currentFileName || doc.fileName) === initialFileName,
+          isPublished: doc.status === "published" && doc.publishedFileName === initialFileName,
+        });
+      }
+      res.set("Cache-Control", "no-store");
+      res.json({ ok: true, operation: "documents.revisions.read", documentId, revisions: safeRevisions });
+    });
+  });
+});
+
+// Ladda upp ett nytt styrt dokument. Filen får ett internt unikt namn och skrivs aldrig över.
+app.post("/plugins/:id/api/documents/upload", requireAuth, requirePluginApiPermission("documents.write"), requireAdmin, (req, res) => {
+  const controlledStorage = multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, documentControlDir),
+    filename: (_req, file, cb) => cb(null, "controlled-" + randomUUID() + path.extname(file.originalname).toLowerCase()),
+  });
+  const controlledUpload = multer({ storage: controlledStorage, limits: { fileSize: 5 * 1024 * 1024 } }).single("file");
+  controlledUpload(req, res, (uploadErr) => {
+    if (uploadErr) return res.status(uploadErr.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: uploadErr.code === "LIMIT_FILE_SIZE" ? "Filen får vara högst 5 MB." : "Uppladdningen kunde inte läsas." });
+    if (!req.file) return res.status(400).json({ error: "Välj en dokumentfil." });
+    validateUploadedFile(documentFileTypes)(req, res, () => {
+      const title = String(req.body?.title || "").trim();
+      const category = String(req.body?.category || "").trim();
+      const requestedNumber = String(req.body?.documentNumber || "").trim();
+      const owner = String(req.body?.owner || "").trim();
+      const description = String(req.body?.description || "").trim();
+      if (!title || title.length > 200 || !Object.hasOwn(DOCUMENT_NUMBER_PREFIXES, category) ||
+          requestedNumber.length > 80 || owner.length > 120 || description.length > 1000) {
+        fs.unlink(req.file.path, () => {});
+        return res.status(400).json({ error: "Ogiltiga dokumentuppgifter." });
+      }
+      const createRecord = (documentNumber) => {
+        documentControlDB.findOne({ documentNumber }, (findErr, existing) => {
+          if (findErr || existing) {
+            fs.unlink(req.file.path, () => {});
+            return res.status(findErr ? 500 : 409).json({ error: findErr ? "Kunde inte kontrollera dokumentnumret." : "Dokumentnumret används redan." });
+          }
+          const now = new Date().toISOString();
+          const originalFileName = Buffer.from(req.file.originalname, "latin1").toString("utf8");
+          const record = {
+            documentId: randomUUID(), documentNumber, title, category, owner, description,
+            fileName: req.file.filename, initialFileName: req.file.filename, currentFileName: req.file.filename,
+            fileStorage: "document-control", initialFileStorage: "document-control", currentFileStorage: "document-control",
+            originalFileName, status: "needs-review", revision: "00",
+            createdAt: now, updatedAt: now,
+            createdBy: req.user.name || req.user.username, updatedBy: req.user.name || req.user.username,
+          };
+          documentControlDB.insert(record, (insertErr, saved) => {
+            if (insertErr) {
+              fs.unlink(req.file.path, () => {});
+              return res.status(500).json({ error: "Filen laddades upp men dokumentposten kunde inte sparas." });
+            }
+            recordPluginApiAudit(req, "Laddade upp nytt dokument via plugin-API", "Document", saved.documentId, saved.documentNumber + " – " + saved.title, 201);
+            res.set("Cache-Control", "no-store");
+            res.status(201).json({ ok: true, operation: "documents.upload", document: { documentId: saved.documentId, documentNumber: saved.documentNumber, title: saved.title } });
+          });
+        });
+      };
+      const allocateNumber = () => nextDocumentNumber(category, (numberErr, generatedNumber) => {
+        if (numberErr) {
+          fs.unlink(req.file.path, () => {});
+          return res.status(500).json({ error: "Kunde inte generera dokumentnummer." });
+        }
+        documentControlDB.findOne({ documentNumber: generatedNumber }, (checkErr, duplicate) => {
+          if (checkErr) {
+            fs.unlink(req.file.path, () => {});
+            return res.status(500).json({ error: "Kunde inte kontrollera dokumentnumret." });
+          }
+          if (duplicate) return allocateNumber();
+          createRecord(generatedNumber);
+        });
+      });
+      if (requestedNumber) return createRecord(requestedNumber);
+      allocateNumber();
+    });
+  });
+});
+
+// Ladda upp en ny revision. Äldre revisionsfiler behålls och skrivs aldrig över.
+app.post("/plugins/:id/api/documents/revisions/upload", requireAuth, requirePluginApiPermission("documents.write"), requireAdmin, (req, res) => {
+  const revisionStorage = multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, documentControlDir),
+    filename: (_req, file, cb) => cb(null, "revision-" + randomUUID() + path.extname(file.originalname).toLowerCase()),
+  });
+  const revisionUpload = multer({ storage: revisionStorage, limits: { fileSize: 5 * 1024 * 1024 } }).single("file");
+  revisionUpload(req, res, (uploadErr) => {
+    if (uploadErr) return res.status(uploadErr.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: uploadErr.code === "LIMIT_FILE_SIZE" ? "Filen får vara högst 5 MB." : "Uppladdningen kunde inte läsas." });
+    if (!req.file) return res.status(400).json({ error: "Välj en revisionsfil." });
+    validateUploadedFile(documentFileTypes)(req, res, () => {
+      const documentId = String(req.body?.documentId || "").trim();
+      const revision = String(req.body?.revision || "").trim();
+      const changeDescription = String(req.body?.changeDescription || "").trim();
+      if (!documentId || documentId.length > 100 || !revision || revision.length > 40 || !changeDescription || changeDescription.length > 2000) {
+        fs.unlink(req.file.path, () => {});
+        return res.status(400).json({ error: "Ange dokument-ID, revisionsbeteckning och ändringsbeskrivning." });
+      }
+      documentControlDB.findOne({ documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, doc) => {
+        if (docErr || !doc || ["archived", "deleted"].includes(doc.status)) {
+          fs.unlink(req.file.path, () => {});
+          return res.status(docErr ? 500 : doc ? 409 : 404).json({ error: docErr ? "Kunde inte läsa dokumentet." : doc ? "Ett arkiverat eller borttaget dokument kan inte få en ny revision." : "Dokumentet hittades inte." });
+        }
+        documentControlDB.findOne({ documentId, revision, recordType: "revision" }, (duplicateErr, duplicate) => {
+          if (duplicateErr || duplicate) {
+            fs.unlink(req.file.path, () => {});
+            return res.status(duplicateErr ? 500 : 409).json({ error: duplicateErr ? "Kunde inte kontrollera revisionsnumret." : "Revisionsbeteckningen finns redan för dokumentet." });
+          }
+          const now = new Date().toISOString();
+          const revisionRecord = {
+            recordType: "revision", revisionId: randomUUID(), documentId, revision,
+            fileName: req.file.filename, fileStorage: "document-control",
+            originalFileName: Buffer.from(req.file.originalname, "latin1").toString("utf8"),
+            changeDescription, createdAt: now, createdBy: req.user.name || req.user.username,
+          };
+          documentControlDB.insert(revisionRecord, (insertErr) => {
+            if (insertErr) {
+              fs.unlink(req.file.path, () => {});
+              return res.status(500).json({ error: "Kunde inte spara revisionen." });
+            }
+            documentControlDB.update({ _id: doc._id }, { $set: {
+              currentFileName: req.file.filename, currentFileStorage: "document-control",
+              revision, status: "needs-review", workflow: null,
+              updatedAt: now, updatedBy: req.user.name || req.user.username,
+            } }, {}, (updateErr, count) => {
+              if (updateErr || !count) return res.status(500).json({ error: "Revisionen sparades men dokumentets aktuella revision kunde inte uppdateras." });
+              recordPluginApiAudit(req, "Laddade upp dokumentrevision via plugin-API", "Document", documentId, doc.documentNumber + " – revision " + revision, 201);
+              res.set("Cache-Control", "no-store");
+              res.status(201).json({ ok: true, operation: "documents.revisions.write", revision: { revisionId: revisionRecord.revisionId, revision, documentId } });
+            });
+          });
+        });
+      });
+    });
+  });
+});
+
+// Ladda ner filer via dokument-ID och revisions-ID, aldrig via en fri filväg.
+app.post("/plugins/:id/api/documents/file", requireAuth, requirePluginApiPermission("documents.read"), (req, res) => {
+  const documentId = typeof req.body?.documentId === "string" ? req.body.documentId.trim() : "";
+  const revisionId = typeof req.body?.revisionId === "string" ? req.body.revisionId.trim() : "";
+  if (!documentId || documentId.length > 100 || revisionId.length > 100) return res.status(400).json({ error: "Ogiltig dokument- eller revisionsreferens." });
+  documentControlDB.findOne({ documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, doc) => {
+    if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc || ["archived", "deleted"].includes(doc.status)) return res.status(404).json({ error: "Dokumentet är inte tillgängligt för nedladdning." });
+    const isAdmin = ["admin", "suAdmin"].includes(req.user?.role);
+    const send = (fileName, storage, originalName) => {
+      if (!fileName || path.basename(fileName) !== fileName || !documentControlAllowedExtensions.has(path.extname(fileName).toLowerCase())) {
+        return res.status(404).json({ error: "Dokumentfilen hittades inte." });
+      }
+      const directory = storage === "document-control" ? documentControlDir : docsDir;
+      const filePath = path.join(directory, fileName);
+      if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Dokumentfilen saknas på servern." });
+      res.set("Cache-Control", "no-store");
+      res.download(filePath, path.basename(originalName || fileName), (downloadErr) => {
+        if (downloadErr && !res.headersSent) res.status(500).json({ error: "Kunde inte ladda ner dokumentfilen." });
+      });
+    };
+    if (!isAdmin) {
+      if (doc.status !== "published" || !doc.publishedFileName) return res.status(403).json({ error: "Endast senaste publicerade revisionen kan laddas ner." });
+      return send(doc.publishedFileName, doc.publishedFileStorage, doc.originalFileName);
+    }
+    if (!revisionId) return send(doc.currentFileName || doc.fileName, doc.currentFileStorage || doc.fileStorage, doc.originalFileName);
+    if (revisionId === "initial") {
+      return send(doc.initialFileName || doc.fileName, doc.initialFileStorage || doc.fileStorage, doc.originalFileName);
+    }
+    documentControlDB.findOne({ recordType: "revision", documentId, revisionId }, (revisionErr, revisionRecord) => {
+      if (revisionErr) return res.status(500).json({ error: "Kunde inte läsa revisionsfilen." });
+      if (!revisionRecord) return res.status(404).json({ error: "Revisionen hittades inte." });
+      send(revisionRecord.fileName, revisionRecord.fileStorage, revisionRecord.originalFileName);
+    });
+  });
+});
+
 // Mätverktygsläsning motsvarar befintligt register men exkluderar fullständig historik.
 app.post("/plugins/:id/api/measuring-tools", requireAuth, requirePluginApiPermission("measuring-tools.read"), (req, res) => {
   measuringToolsDB.find({}).sort({ toolNumber: 1 }).limit(1000).exec((err, tools) => {
