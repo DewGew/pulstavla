@@ -1637,3 +1637,13 @@ textarea:disabled {
     padding: 0.5rem 0.25rem;
   }
 }
+
+
+/* Sandboxed view for separately installed frontend plugins. */
+.installed-plugin-frame {
+  display: block;
+  width: 100%;
+  min-height: calc(100vh - 180px);
+  border: 0;
+  background: var(--card-background, #fff);
+}
