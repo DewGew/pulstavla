@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect, useCallback } from "react";
 import { useSettings } from "./components/SettingsContext";
 import { isPluginEnabled } from "../shared/pluginContract.js";
+import PluginFrame from "./components/PluginFrame";
 import Login from "./components/Login";
 import DashboardView from "./dashboard/DashboardView";
 
@@ -701,13 +702,7 @@ return (
         {activeTab.startsWith("plugin:") && (() => {
           const plugin = installedPlugins.find((item) => `plugin:${item.id}` === activeTab);
           return plugin ? (
-            <iframe
-              className="installed-plugin-frame"
-              title={plugin.name}
-              src={`/plugin-view/${encodeURIComponent(plugin.id)}`}
-              sandbox="allow-scripts"
-              referrerPolicy="no-referrer"
-            />
+            <PluginFrame plugin={plugin} />
           ) : <div className="page-loading">Pluginet är inte längre aktivt.</div>;
         })()}
       </Suspense>
