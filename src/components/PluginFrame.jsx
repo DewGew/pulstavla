@@ -68,24 +68,28 @@ export default function PluginFrame({ plugin }) {
 
       if (operation.fileWrite) {
         const payload = message.payload;
-        if (!payload || typeof payload !== "object" || Array.isArray(payload) || typeof File === "undefined" || !(payload.file instanceof File)) {
-          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Uppladdningen kräver en fil." } });
+        const binaryData = payload?.fileData;
+        const isArrayBuffer = Object.prototype.toString.call(binaryData) === "[object ArrayBuffer]";
+        if (!payload || typeof payload !== "object" || Array.isArray(payload) || !isArrayBuffer ||
+            typeof payload.fileName !== "string" || !payload.fileName.trim() || payload.fileName.length > 255) {
+          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Uppladdningen saknar en giltig fil." } });
           return;
         }
-        if (payload.file.size <= 0 || payload.file.size > 5 * 1024 * 1024) {
+        if (binaryData.byteLength <= 0 || binaryData.byteLength > 5 * 1024 * 1024) {
           postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "FILE_SIZE_INVALID", message: "Filen måste vara större än 0 byte och högst 5 MB." } });
           return;
         }
         const formData = new FormData();
         for (const [key, value] of Object.entries(payload)) {
-          if (key === "file") continue;
+          if (key === "fileData" || key === "fileName" || key === "fileType") continue;
           if (!/^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(key) || !["string", "number", "boolean"].includes(typeof value)) {
             postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Uppladdningen innehåller ogiltiga formulärfält." } });
             return;
           }
           formData.append(key, String(value));
         }
-        formData.append("file", payload.file, payload.file.name);
+        const fileBlob = new Blob([binaryData], { type: typeof payload.fileType === "string" ? payload.fileType : "application/octet-stream" });
+        formData.append("file", fileBlob, payload.fileName);
         requestBody = formData;
       } else if (operation.write || operation.payload) {
         if (!message.payload || typeof message.payload !== "object" || Array.isArray(message.payload)) {
