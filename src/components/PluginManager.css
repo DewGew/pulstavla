@@ -321,3 +321,8 @@
   --plugin-warning-text: #fcd34d;
   --plugin-error-text: #fca5a5;
 }
+
+.plugin-manager h2,
+.plugin-manager h3 {
+  color: var(--header-text);
+}
