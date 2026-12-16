@@ -64,14 +64,14 @@ Relativa länkar till CSS, JavaScript och bilder fungerar. Pluginet öppnas i en
 
 ## Iframe-bryggan (första API-steget)
 
-Pluginet och Pulstavlan kommunicerar via ett begränsat `window.postMessage`-protokoll. Bryggan är ännu **inte** en data-API och ger inga åtkomster till Pulstavlans funktioner eller information.
+Pluginet och Pulstavlan kommunicerar via ett begränsat `window.postMessage`-protokoll. Bryggan exponerar ett uttryckligt urval av dataoperationer; varje operation skyddas både i värdsidans allowlist och av serverns behörighetskontroll.
 
 - Iframen använder `sandbox="allow-scripts"` utan `allow-same-origin`. Pluginets dokument får därför en ogenomskinlig origin (`"null"`) och kan inte läsa Pulstavlans DOM, cookies eller `localStorage`.
 - Pulstavlan accepterar endast meddelanden från exakt den aktuella iframe-instansen och med `event.origin === "null"`.
 - Alla meddelanden måste använda namespace `pulstavla` och bryggversion `1`.
 - Pluginet inleder meddelandeflödet genom att skicka `ready` med sin manifestversion som `apiVersion`. Pulstavlan svarar med `init` endast om versionerna matchar.
 - `init` innehåller pluginets ID, API-version, den ofarliga diagnostiska capabilityn `api.ping` samt data-capabilities som både begärts i manifestet och godkänts av superadministratören. Inga användaruppgifter eller tokens skickas.
-- `ping`/`pong` är en lokal bryggkontroll. Pluginet kan även begära `api.ping` och, om godkänd, `api.profile.read` via meddelandetypen `api-request`.
+- `ping`/`pong` är en lokal bryggkontroll. Via `api-request` kan pluginet begära `api.ping`, `api.profile.read` och de dataoperationer som listas nedan. Skrivoperationer skickar ett JSON-objekt i `payload` (max 16 kB); läsoperationer får inte skicka payload.
 - Värdsidan gör HTTP-anropet till `POST /plugins/:id/api/ping` med Pulstavlans befintliga inloggningstoken. Token läses och används endast i värdsidans kontext och skickas aldrig till iframen.
 - Servern kräver en giltig användarsession och kontrollerar på nytt att pluginet finns, är aktivt och inte innehåller spärrad serverkod. Svaret innehåller endast pluginets ID, namn, API-version och serverns tid.
 - Värdsidan accepterar endast operationer som finns i dess explicita allowlist och vars capability finns i pluginets godkända lista. Den kontrollerar iframe-källa/origin, begränsar anropsfrekvensen och skickar svaret tillbaka till samma iframe. Servern gör en separat behörighetskontroll vid varje anrop.
@@ -119,7 +119,7 @@ function pingPulstavlan(requestId) {
 }
 ```
 
-Den första serveroperationen är medvetet begränsad till diagnostisk ping och ger ingen dataåtkomst. Nästa steg är att koppla varje framtida dataoperation till en specifik godkänd behörighet och kontrollera den på servern vid varje anrop. Lägg inte till dataåtkomst genom att utöka meddelandehanteraren utan sådan kontroll.
+Diagnostisk ping ger ingen dataåtkomst. Alla dataoperationer nedan är kopplade till en specifik godkänd behörighet och servern kontrollerar pluginets status samt begärd och godkänd behörighet vid varje anrop. Lägg inte till nya operationer utan motsvarande serverkontroll.
 
 ### Första dataoperationen: `profile.read`
 
@@ -138,6 +138,63 @@ window.parent.postMessage({
 Värdsidan skickar begäran till `POST /plugins/:id/api/profile`. Servern kontrollerar inloggningen, pluginets aktiva status och att `profile.read` både begärts och godkänts. Svaret innehåller endast den inloggade användarens `username`, `name` och `role`. E-postadress, anställningsnummer, lösenord, token och andra användares uppgifter lämnas inte ut. Klienten kan inte välja användar-ID eller begära andra profilfält.
 
 Om behörigheten inte är godkänd visas ingen capability i `init`, värdbryggan avvisar anropet och servern avvisar det också om någon försöker anropa endpointen direkt.
+
+### Tillgängliga dataoperationer
+
+Alla anrop görs genom meddelandetypen `api-request`. Värdsidan skickar HTTP-anropet med användarens sessionstoken; token skickas aldrig till pluginets iframe.
+
+Exempel på en läsoperation:
+
+```js
+const requestId = crypto.randomUUID();
+window.parent.postMessage({
+  namespace: "pulstavla",
+  bridgeVersion: 1,
+  type: "api-request",
+  operation: "orders.read",
+  requestId
+}, "*");
+```
+
+Exempel på en skrivoperation:
+
+```js
+window.parent.postMessage({
+  namespace: "pulstavla",
+  bridgeVersion: 1,
+  type: "api-request",
+  operation: "activities.write",
+  requestId: crypto.randomUUID(),
+  payload: {
+    action: "create",
+    title: "Kontrollera maskin",
+    responsible: "Anna Andersson",
+    deadline: "2026-12-20",
+    description: "Kontrollera enligt rutin."
+  }
+}, "*");
+```
+
+Svaret kommer som `api-response` med samma `requestId` och antingen `result` eller ett strukturerat `error`.
+
+| Operation | Behörighet | Funktion och begränsningar |
+|---|---|---|
+| `activities.read` | `activities.read` | Läser upp till 500 aktiviteter med grundfält och kommentarer. Samma åtkomstnivå som Pulstavlans befintliga aktivitetslista; eftersom aktivitetsmodellen saknar ägar-ID görs ingen egen filtrering per användare. |
+| `activities.write` | `activities.write` | Skapar eller uppdaterar aktivitet via `payload.action` (`create`/`update`). Tillåtna fält är titel, kategori, deadline, ansvarig, beskrivning, bildreferens, flagga, crossId, sticky och done. Kräver dessutom Pulstavlans redigerarroll. Kommentarer, bilagor, borttagning och interna metadata kan inte ändras via operationen. |
+| `orders.read` | `orders.read` | Läser upp till 5 000 kundorderrader. Returnerar endast artikelnummer, benämning, ordernummer, kundnamn, leveransdatum och antal. |
+| `documents.read` | `documents.read` | Läser upp till 1 000 dokumentposter med dokumentnummer, titel, kategori, ägare, beskrivning, status, revision och publiceringsmetadata. Filinnehåll, revisionshistorik, granskningsflöden och händelselogg exponeras inte. |
+| `documents.write` | `documents.write` | Registrerar en redan befintlig fil i Pulstavlans `docs`-mapp som styrt dokument. Flyttar eller laddar inte upp filer. Kräver dessutom admin eller suAdmin. |
+| `measuring-tools.read` | `measuring-tools.read` | Läser upp till 1 000 mätverktyg inklusive aktuell status och utlåning. Fullständig utlånings-, reservations- och kontrollhistorik lämnas inte ut. |
+| `measuring-tools.write` | `measuring-tools.write` | Skapar eller uppdaterar verktygets grunduppgifter. Kräver dessutom att användaren har Pulstavlans mätverktygsbehörighet. Utlåning, återlämning, reservationer och kontrollhistorik kan inte ändras via operationen. |
+
+#### Viktiga åtkomstregler
+
+- Servern kontrollerar vid varje anrop att pluginet finns, är aktivt, saknar spärrad serverkod och både har begärt samt fått den aktuella behörigheten godkänd.
+- En godkänd pluginbehörighet ersätter aldrig Pulstavlans vanliga användarroll eller funktionsbehörighet. Exempelvis kräver dokumentregistrering fortfarande admin, och mätverktygsskrivning kräver även mätverktygsbehörighet.
+- Skrivoperationer accepterar högst 16 kB JSON-payload. Servern använder egna fältlistor och ignorerar inte bara okända fält på klienten; otillåtna fält kan inte användas för att skriva interna ID:n, historik eller användaruppgifter.
+- Läsoperationernas svar begränsas i antal och skickas med `Cache-Control: no-store`.
+- Dokumentoperationerna ger metadataåtkomst. Dokumentfiler laddas inte ned genom pluginbryggan i denna API-version.
+- Mätverktygens skrivoperation hanterar endast grunduppgifter. Separata operationer för utlåning, reservation och kontroll kan läggas till senare med egna behörighets- och verksamhetsregler.
 
 ## Säkerhetsregler i nuvarande version
 
