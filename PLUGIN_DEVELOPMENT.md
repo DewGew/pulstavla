@@ -234,4 +234,6 @@ Filöverföring sker genom värdsidans pluginbrygga. Filobjekt skickas som struk
 
 Paketera innehållet i mappen som ZIP så att `manifest.json` ligger i ZIP-filens rot. Installera eller uppdatera via Pluginhanteraren och godkänn både `documents.read` och `documents.write`. En ny behörighet kan behöva godkännas separat vid uppdatering.
 
-Granskningsflöde, tilldelning av granskare/godkännare, godkännande/publicering, arkivering och borttagning ligger fortfarande i den inbyggda modulen. Den inbyggda Dokumentstyrningen ska inte tas bort eller inaktiveras förrän hela funktionaliteten har flyttats och verifierats i pluginet.
+Den fristående Dokumentstyrning-pluginen exponerar även granskningsflödet via separata plugin-API-operationer: `documents.reviewers.read`, `documents.workflow.read`, `documents.workflow.submit`, `documents.review` och `documents.approval`. Dessa använder samma serverkontrollerade tilldelning, beslut, aviseringar och publiceringsstatus som den inbyggda dokumentstyrningen. Granskare och godkännare måste vara administratörer; granskningsdetaljer lämnas endast till administratörer och tilldelade användare. Alla beslut binds till aktuell revision och fil.
+
+Arkivering och borttagning ligger fortfarande i den inbyggda modulen. Den inbyggda Dokumentstyrningen ska inte tas bort eller inaktiveras förrän hela funktionaliteten har flyttats och verifierats i pluginet.
