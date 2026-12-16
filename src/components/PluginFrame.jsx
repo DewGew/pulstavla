@@ -39,14 +39,18 @@ export default function PluginFrame({ plugin }) {
     const handleApiRequest = async (message) => {
       if (!initialized || !isRequestId(message.requestId)) return;
       const operationRoutes = {
-        ping: { capability: "api.ping", path: "ping", write: false },
-        "profile.read": { capability: "api.profile.read", path: "profile", write: false },
-        "activities.read": { capability: "api.activities.read", path: "activities", write: false },
+        ping: { capability: "api.ping", path: "ping" },
+        "profile.read": { capability: "api.profile.read", path: "profile" },
+        "activities.read": { capability: "api.activities.read", path: "activities" },
         "activities.write": { capability: "api.activities.write", path: "activities/write", write: true },
-        "orders.read": { capability: "api.orders.read", path: "orders", write: false },
-        "documents.read": { capability: "api.documents.read", path: "documents", write: false },
+        "orders.read": { capability: "api.orders.read", path: "orders" },
+        "documents.read": { capability: "api.documents.read", path: "documents" },
         "documents.write": { capability: "api.documents.write", path: "documents/write", write: true },
-        "measuring-tools.read": { capability: "api.measuring-tools.read", path: "measuring-tools", write: false },
+        "documents.revisions.read": { capability: "api.documents.read", path: "documents/revisions", payload: true },
+        "documents.upload": { capability: "api.documents.write", path: "documents/upload", fileWrite: true },
+        "documents.revisions.write": { capability: "api.documents.write", path: "documents/revisions/upload", fileWrite: true },
+        "documents.file.download": { capability: "api.documents.read", path: "documents/file", payload: true, download: true },
+        "measuring-tools.read": { capability: "api.measuring-tools.read", path: "measuring-tools" },
         "measuring-tools.write": { capability: "api.measuring-tools.write", path: "measuring-tools/write", write: true },
       };
       const operation = operationRoutes[message.operation];
@@ -54,10 +58,38 @@ export default function PluginFrame({ plugin }) {
         postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "PERMISSION_DENIED", message: "Pluginet saknar godkänd behörighet för operationen." } });
         return;
       }
-      let requestBody = {};
-      if (operation.write) {
+
+      let requestBody;
+      const headers = { Authorization: `Bearer ${localStorage.getItem("token") || ""}` };
+      if (!headers.Authorization || headers.Authorization === "Bearer ") {
+        postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "AUTH_REQUIRED", message: "Logga in i Pulstavlan igen." } });
+        return;
+      }
+
+      if (operation.fileWrite) {
+        const payload = message.payload;
+        if (!payload || typeof payload !== "object" || Array.isArray(payload) || typeof File === "undefined" || !(payload.file instanceof File)) {
+          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Uppladdningen kräver en fil." } });
+          return;
+        }
+        if (payload.file.size <= 0 || payload.file.size > 5 * 1024 * 1024) {
+          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "FILE_SIZE_INVALID", message: "Filen måste vara större än 0 byte och högst 5 MB." } });
+          return;
+        }
+        const formData = new FormData();
+        for (const [key, value] of Object.entries(payload)) {
+          if (key === "file") continue;
+          if (!/^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(key) || !["string", "number", "boolean"].includes(typeof value)) {
+            postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Uppladdningen innehåller ogiltiga formulärfält." } });
+            return;
+          }
+          formData.append(key, String(value));
+        }
+        formData.append("file", payload.file, payload.file.name);
+        requestBody = formData;
+      } else if (operation.write || operation.payload) {
         if (!message.payload || typeof message.payload !== "object" || Array.isArray(message.payload)) {
-          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Skrivoperationen kräver ett payload-objekt." } });
+          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Operationen kräver ett payload-objekt." } });
           return;
         }
         let serialized;
@@ -66,12 +98,13 @@ export default function PluginFrame({ plugin }) {
           return;
         }
         if (!serialized || serialized.length > 16000) {
-          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "PAYLOAD_TOO_LARGE", message: "Begäran får vara högst 16 kB." } });
+          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "PAYLOAD_TOO_LARGE", message: "Begäran får vara högst 16 kB utöver eventuell fil." } });
           return;
         }
-        requestBody = message.payload;
+        headers["Content-Type"] = "application/json";
+        requestBody = serialized;
       } else if (message.payload !== undefined) {
-        postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Läsoperationer accepterar inget payload." } });
+        postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "INVALID_REQUEST", message: "Operationen accepterar inget payload." } });
         return;
       }
       if (pending.has(message.requestId)) return;
@@ -86,25 +119,30 @@ export default function PluginFrame({ plugin }) {
       requestTimes.push(now);
       pending.add(message.requestId);
       try {
-        const token = localStorage.getItem("token");
-        if (!token) {
-          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "AUTH_REQUIRED", message: "Logga in i Pulstavlan igen." } });
-          return;
-        }
-
         const response = await fetch(`${API_URL}/plugins/${encodeURIComponent(plugin.id)}/api/${operation.path}`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify(requestBody),
+          headers,
+          body: requestBody === undefined ? "{}" : requestBody,
           cache: "no-store",
         });
-        const result = await response.json().catch(() => ({}));
         if (!response.ok) {
-          const code = response.status === 401 ? "AUTH_REQUIRED" : response.status === 404 ? "PLUGIN_UNAVAILABLE" : "API_ERROR";
-          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code, message: code === "AUTH_REQUIRED" ? "Logga in i Pulstavlan igen." : code === "PLUGIN_UNAVAILABLE" ? "Pluginet är inte längre aktivt." : "API-anropet kunde inte genomföras." } });
+          const errorBody = await response.json().catch(() => ({}));
+          const code = response.status === 401 ? "AUTH_REQUIRED" : response.status === 403 ? "PERMISSION_DENIED" : response.status === 404 ? "NOT_FOUND" : response.status === 413 ? "FILE_TOO_LARGE" : "API_ERROR";
+          const messageText = errorBody.error || (code === "AUTH_REQUIRED" ? "Logga in i Pulstavlan igen." : code === "PERMISSION_DENIED" ? "Du saknar behörighet för åtgärden." : code === "NOT_FOUND" ? "Dokumentet eller filen hittades inte." : code === "FILE_TOO_LARGE" ? "Filen är större än tillåtet." : "API-anropet kunde inte genomföras.");
+          postToPlugin({ type: "api-response", requestId: message.requestId, error: { code, message: messageText } });
           return;
         }
-        postToPlugin({ type: "api-response", requestId: message.requestId, result });
+        if (operation.download) {
+          const blob = await response.blob();
+          const disposition = response.headers.get("content-disposition") || "";
+          const filenameMatch = disposition.match(/filename\\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
+          let fileName = "dokument";
+          try { fileName = decodeURIComponent(filenameMatch?.[1] || filenameMatch?.[2] || fileName); } catch {}
+          postToPlugin({ type: "api-response", requestId: message.requestId, result: { blob, fileName } });
+        } else {
+          const result = await response.json().catch(() => ({}));
+          postToPlugin({ type: "api-response", requestId: message.requestId, result });
+        }
       } catch {
         postToPlugin({ type: "api-response", requestId: message.requestId, error: { code: "NETWORK_ERROR", message: "Pulstavlans API kunde inte nås." } });
       } finally {
