@@ -118,9 +118,16 @@
     return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("sv-SE");
   }
 
-  function triggerDownload(blob, fileName) {
+  function triggerDownload(blob, fileName, iosWindow = null) {
     if (!(blob instanceof Blob)) throw new Error("Servern returnerade ingen fil.");
     const url = URL.createObjectURL(blob);
+    if (iosWindow && !iosWindow.closed) {
+      // iOS Safari stöder inte alltid automatiska länkklick med download-attribut.
+      // Visa filen i den flik som öppnades direkt i användarens klickhändelse.
+      iosWindow.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+      return;
+    }
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = String(fileName || "dokument").replace(/[\\/:*?"<>|]/g, "_");
@@ -131,15 +138,21 @@
   }
 
   async function downloadFile(documentId, revisionId) {
+    // Safari på iPhone kräver ofta att en ny flik öppnas synkront i klickhändelsen,
+    // innan det asynkrona API-anropet startar.
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const iosWindow = isIOS ? window.open("about:blank", "_blank") : null;
     try {
       setNotice("Förbereder nedladdning…");
       const payload = { documentId };
       if (revisionId) payload.revisionId = revisionId;
       else payload.published = true;
       const result = await request("documents.file.download", payload);
-      triggerDownload(result.blob, result.fileName);
-      setNotice("Nedladdningen har startats.", "success");
+      triggerDownload(result.blob, result.fileName, iosWindow);
+      setNotice(isIOS ? "Dokumentet öppnas i en ny flik. Använd Dela-menyn om du vill spara det i Filer." : "Nedladdningen har startats.", "success");
     } catch (error) {
+      if (iosWindow && !iosWindow.closed) iosWindow.close();
       setNotice(error.message || "Kunde inte ladda ner filen.", "error");
     }
   }
