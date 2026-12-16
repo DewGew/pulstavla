@@ -219,12 +219,19 @@ Svaret kommer som `api-response` med samma `requestId` och antingen `result` ell
 Det gemensamma plugin-kontraktet och API-versioneringen är nu på plats. Pluginet körs fortfarande som en fristående frontend i en sandboxad iframe. Det finns ännu inget behörighetsstyrt API för plugin-till-data, ingen automatisk uppdateringskanal och ingen publik pluginbutik. Lägg inte hemligheter eller känslig information i pluginpaket.
 
 
-## Fristående Dokumentstyrning (migreringsetapp 1)
+## Fristående Dokumentstyrning (migreringsetapp 2)
 
-Ett fristående plugin-prototyp finns i `examples/document-control-plugin/`. Paketet använder plugin-ID `document-control-standalone` för att kunna installeras parallellt med den befintliga inbyggda Dokumentstyrningen.
+Ett fristående plugin finns i `examples/document-control-plugin/`. Paketet använder plugin-ID `document-control-standalone` för att kunna installeras parallellt med den befintliga inbyggda Dokumentstyrningen.
 
-Version `0.1.0` begär endast `documents.read`. Den visar dokumentregistret med sökning och filter för kategori/status samt en sammanfattning av dokumentstatus. Den använder befintlig dokumentdata via pluginbryggan och ändrar inga poster eller filer.
+Version `0.2.0` begär `documents.read` och `documents.write`:
+- `documents.read` visar dokumentregistret och revisionshistorik. Vanliga användare får endast ladda ner senaste publicerade revisionen.
+- `documents.write` låter administratörer ladda upp nya dokument, registrera befintliga filer och lägga till nya revisioner.
+- Uppladdningar begränsas till 5 MB och tillåtna filtyper kontrolleras både via filändelse och filsignatur.
+- Filer lagras i Pulstavlans befintliga dokumentarkiv med interna unika filnamn. Pluginet får aldrig ange fria sökvägar.
+- Nya revisioner bevarar äldre filer, uppdaterar aktuell revision och återställer dokumentstatus till `needs-review`. Befintligt granskningsflöde nollställs för den nya revisionen.
 
-Paketera innehållet i mappen som ZIP så att `manifest.json` ligger i ZIP-filens rot. Installera via Pluginhanteraren och godkänn `documents.read`.
+Filöverföring sker genom värdsidans pluginbrygga. Filobjekt skickas som strukturerade meddelanden och Pulstavlans autentiseringstoken stannar på värdsidan. Servern kontrollerar pluginets aktiva status, godkänd behörighet, inloggning och administratörsroll för varje skrivoperation.
 
-Detta är en avsiktligt begränsad första etapp. Filuppladdning, filhämtning, revisioner, granskningsflöde, godkännande/publicering och arkivering kräver separata API-operationer. Den inbyggda Dokumentstyrningen ska inte tas bort eller inaktiveras förrän dessa funktioner har flyttats och verifierats i pluginet.
+Paketera innehållet i mappen som ZIP så att `manifest.json` ligger i ZIP-filens rot. Installera eller uppdatera via Pluginhanteraren och godkänn både `documents.read` och `documents.write`. En ny behörighet kan behöva godkännas separat vid uppdatering.
+
+Granskningsflöde, tilldelning av granskare/godkännare, godkännande/publicering, arkivering och borttagning ligger fortfarande i den inbyggda modulen. Den inbyggda Dokumentstyrningen ska inte tas bort eller inaktiveras förrän hela funktionaliteten har flyttats och verifierats i pluginet.
