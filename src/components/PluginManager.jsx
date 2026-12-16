@@ -128,7 +128,7 @@ export default function PluginManager() {
                   </span>
                 </div>
                 <p>{plugin.description || "Ingen beskrivning."}</p>
-                <small>Version {plugin.version} · ID: {plugin.id}</small>
+                <small>{plugin.source === "builtin" ? "Inbyggd funktion" : `Version ${plugin.version}`} · ID: {plugin.id}</small>
                 {plugin.hasServerCode && (
                   <div className="plugin-warning">
                     Paketet innehåller serverkod. Den körs aldrig direkt från ZIP-filen. Även efter godkänd granskning måste serverdelen integreras separat i en betrodd serverversion.
@@ -150,7 +150,7 @@ export default function PluginManager() {
                     {plugin.enabled ? "Inaktivera" : "Aktivera"}
                   </button>
                 )}
-                <button type="button" className="plugin-uninstall" onClick={() => uninstallPlugin(plugin)}>Avinstallera</button>
+                {plugin.source !== "builtin" && (\n                  <button type="button" className="plugin-uninstall" onClick={() => uninstallPlugin(plugin)}>Avinstallera</button>\n                )}
               </div>
             </article>
           ))}
