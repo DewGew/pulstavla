@@ -126,6 +126,7 @@ export default function PluginManager() {
                   <span className={plugin.enabled ? "plugin-status active" : "plugin-status"}>
                     {plugin.enabled ? "Aktiv" : "Inaktiv"}
                   </span>
+                  {plugin.source === "builtin" && <span className="plugin-status">Inbyggd</span>}
                 </div>
                 <p>{plugin.description || "Ingen beskrivning."}</p>
                 <small>{plugin.source === "builtin" ? "Inbyggd funktion" : `Version ${plugin.version}`} · ID: {plugin.id}</small>
@@ -150,7 +151,9 @@ export default function PluginManager() {
                     {plugin.enabled ? "Inaktivera" : "Aktivera"}
                   </button>
                 )}
-                {plugin.source !== "builtin" && (\n                  <button type="button" className="plugin-uninstall" onClick={() => uninstallPlugin(plugin)}>Avinstallera</button>\n                )}
+                {plugin.source !== "builtin" && (
+                  <button type="button" className="plugin-uninstall" onClick={() => uninstallPlugin(plugin)}>Avinstallera</button>
+                )}
               </div>
             </article>
           ))}
