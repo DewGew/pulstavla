@@ -28,6 +28,7 @@ export default function PublicMeasuringTools() {
   const [employeeNumber, setEmployeeNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [accessDisabled, setAccessDisabled] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -45,6 +46,15 @@ export default function PublicMeasuringTools() {
   const loadTools = useCallback(async () => {
     try {
       setError("");
+      const statusResponse = await fetch(`${API_URL}/plugins/public-status`, { cache: "no-store" });
+      const statusData = await statusResponse.json();
+      if (!statusResponse.ok) throw new Error(statusData.error || "Kunde inte kontrollera lånesidans status.");
+      if (!statusData.enabled) {
+        setAccessDisabled(true);
+        setTools([]);
+        return;
+      }
+      setAccessDisabled(false);
       const response = await fetch(`${API_URL}/public/measuring-tools`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Kunde inte hämta mätverktyg.");
@@ -194,6 +204,17 @@ export default function PublicMeasuringTools() {
       setBusy(false);
     }
   };
+
+  if (accessDisabled) {
+    return (
+      <div className="public-loan-page" data-theme={theme}>
+        <main className="public-loan-disabled">
+          <h1>Låna mätverktyg</h1>
+          <p>Den publika lånesidan är för närvarande inaktiverad.</p>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="public-loan-page" data-theme={theme}>
