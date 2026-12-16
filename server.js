@@ -4527,6 +4527,170 @@ app.post("/quality-records/next-measurement-number", requireAuth, requireEditor,
   );
 });
 
+
+/* ---------------- DOCUMENT CONTROL PLUGIN WORKFLOW API ---------------- */
+// Plugin-facing workflow endpoints mirror the built-in document-control process.
+// Every operation checks the plugin permission as well as the user's own role/assignment.
+app.post("/plugins/:id/api/documents/reviewers", requireAuth, requirePluginApiPermission("documents.write"), requireAdmin, (_req, res) => {
+  usersDB.find({ role: { $in: ["admin", "suAdmin"] } }, (err, users) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa administratörslistan." });
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, users: users.map(({ _id, username, name, role }) => ({ id: _id, username, name: name || username, role })) });
+  });
+});
+
+app.post("/plugins/:id/api/documents/workflow", requireAuth, requirePluginApiPermission("documents.read"), (req, res) => {
+  const documentId = typeof req.body?.documentId === "string" ? req.body.documentId.trim() : "";
+  if (!documentId || documentId.length > 100) return res.status(400).json({ error: "Ett giltigt dokument-ID krävs." });
+  documentControlDB.findOne({ documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, doc) => {
+    if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    const workflow = doc.workflow || null;
+    const isAdmin = ["admin", "suAdmin"].includes(req.user.role);
+    const isAssigned = workflow && [
+      ...(workflow.reviewerIds || []), ...(workflow.approverIds || [])
+    ].includes(req.user.id);
+    if (!isAdmin && !isAssigned) return res.status(403).json({ error: "Du saknar behörighet att se granskningsflödet." });
+    documentControlDB.find({ recordType: "event", documentId }).sort({ createdAt: -1 }).exec((eventErr, events) => {
+      if (eventErr) return res.status(500).json({ error: "Kunde inte läsa händelsehistoriken." });
+      res.set("Cache-Control", "no-store");
+      res.json({
+        ok: true,
+        workflow,
+        events: (events || []).map((event) => ({
+          eventType: event.eventType || "",
+          actorName: event.actorName || "",
+          createdAt: event.createdAt || null,
+          details: event.details || {},
+        })),
+      });
+    });
+  });
+});
+
+app.post("/plugins/:id/api/documents/workflow/submit", requireAuth, requirePluginApiPermission("documents.write"), requireAdmin, (req, res) => {
+  const reviewerIds = Array.isArray(req.body?.reviewerIds) ? [...new Set(req.body.reviewerIds.filter((id) => typeof id === "string" && id))] : [];
+  const approverIds = Array.isArray(req.body?.approverIds) ? [...new Set(req.body.approverIds.filter((id) => typeof id === "string" && id))] : [];
+  const documentId = typeof req.body?.documentId === "string" ? req.body.documentId.trim() : "";
+  if (!documentId || documentId.length > 100 || !reviewerIds.length || !approverIds.length || reviewerIds.length > 20 || approverIds.length > 20) {
+    return res.status(400).json({ error: "Ange dokument, minst en granskare och minst en godkännare." });
+  }
+  const assignedIds = [...new Set([...reviewerIds, ...approverIds])];
+  usersDB.find({ _id: { $in: assignedIds } }, (usersErr, users) => {
+    if (usersErr) return res.status(500).json({ error: "Kunde inte kontrollera valda användare." });
+    if (users.length !== assignedIds.length || users.some((user) => !["admin", "suAdmin"].includes(user.role))) {
+      return res.status(400).json({ error: "Granskare och godkännare måste vara administratörer." });
+    }
+    documentControlDB.findOne({ documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (docErr, doc) => {
+      if (docErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+      if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+      if (!doc.currentFileName && !doc.fileName) return res.status(400).json({ error: "Dokumentet saknar en aktuell fil." });
+      if (doc.status !== "needs-review") return res.status(409).json({ error: "Dokumentet kan endast skickas till granskning när det är markerat som ej granskat." });
+      const now = new Date().toISOString();
+      const workflow = {
+        revision: doc.revision || "00",
+        fileName: doc.currentFileName || doc.fileName,
+        fileStorage: doc.currentFileStorage || doc.fileStorage || "documents",
+        reviewerIds, approverIds, reviews: {}, approvals: {},
+        submittedAt: now, submittedBy: req.user.id,
+        submittedByName: req.user.name || req.user.username,
+      };
+      documentControlDB.update({ _id: doc._id, status: "needs-review" }, {
+        $set: { workflow, revision: workflow.revision, status: "in-review", updatedAt: now, updatedBy: req.user.name || req.user.username }
+      }, {}, (updateErr, changed) => {
+        if (updateErr) return res.status(500).json({ error: "Kunde inte starta granskningsflödet." });
+        if (!changed) return res.status(409).json({ error: "Dokumentets status har ändrats. Uppdatera registret." });
+        documentControlEvent(doc.documentId, "submitted-for-review", { revision: workflow.revision }, req);
+        documentControlNotify(reviewerIds, "Dokument väntar på granskning", doc.documentNumber + " – " + doc.title + " (revision " + workflow.revision + ") väntar på din granskning.");
+        recordPluginApiAudit(req, "Startade dokumentgranskning via plugin-API", "Document", doc.documentId, doc.documentNumber + " – " + doc.title, 200);
+        res.set("Cache-Control", "no-store");
+        res.json({ ok: true, status: "in-review" });
+      });
+    });
+  });
+});
+
+app.post("/plugins/:id/api/documents/workflow/review", requireAuth, requirePluginApiPermission("documents.write"), (req, res) => {
+  const documentId = typeof req.body?.documentId === "string" ? req.body.documentId.trim() : "";
+  const decision = req.body?.decision;
+  const comment = typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+  if (!documentId || documentId.length > 100 || !["approved", "rejected"].includes(decision) || comment.length > 2000) {
+    return res.status(400).json({ error: "Ogiltigt granskningsbeslut eller kommentar." });
+  }
+  documentControlDB.findOne({ documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (err, doc) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    const workflow = doc.workflow;
+    if (!workflow || workflow.revision !== (doc.revision || "") || workflow.fileName !== (doc.currentFileName || doc.fileName)) {
+      return res.status(409).json({ error: "Granskningsflödet gäller inte längre aktuell revision. Starta ett nytt flöde." });
+    }
+    if (doc.status !== "in-review" || !(workflow.reviewerIds || []).includes(req.user.id)) {
+      return res.status(403).json({ error: "Du är inte tilldelad granskning av den aktuella revisionen." });
+    }
+    if (workflow.reviews?.[req.user.id]) return res.status(409).json({ error: "Du har redan lämnat ett granskningsbeslut." });
+    const now = new Date().toISOString();
+    const reviews = { ...(workflow.reviews || {}), [req.user.id]: { decision, comment, decidedAt: now, userName: req.user.name || req.user.username } };
+    const rejected = decision === "rejected";
+    const allReviewed = !rejected && workflow.reviewerIds.every((id) => reviews[id]?.decision === "approved");
+    const nextStatus = rejected ? "needs-review" : allReviewed ? "awaiting-approval" : "in-review";
+    const nextWorkflow = { ...workflow, reviews, reviewCompletedAt: allReviewed ? now : workflow.reviewCompletedAt || null };
+    documentControlDB.update({ _id: doc._id, status: "in-review" }, {
+      $set: { workflow: nextWorkflow, status: nextStatus, updatedAt: now, updatedBy: req.user.name || req.user.username }
+    }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte spara granskningsbeslutet." });
+      if (!changed) return res.status(409).json({ error: "Dokumentets status har ändrats. Uppdatera registret." });
+      documentControlEvent(doc.documentId, "review-" + decision, { revision: workflow.revision, comment }, req);
+      if (rejected) documentControlNotify([workflow.submittedBy], "Dokument behöver ändras", doc.documentNumber + " – " + doc.title + " har fått granskningsanmärkning: " + (comment || "Ingen kommentar angavs."));
+      else if (allReviewed) documentControlNotify(workflow.approverIds, "Dokument väntar på godkännande", doc.documentNumber + " – " + doc.title + " (revision " + workflow.revision + ") är granskat och väntar på godkännande.");
+      recordPluginApiAudit(req, "Registrerade dokumentgranskning via plugin-API", "Document", doc.documentId, doc.documentNumber + " – " + doc.title, 200);
+      res.set("Cache-Control", "no-store");
+      res.json({ ok: true, status: nextStatus });
+    });
+  });
+});
+
+app.post("/plugins/:id/api/documents/workflow/approval", requireAuth, requirePluginApiPermission("documents.write"), (req, res) => {
+  const documentId = typeof req.body?.documentId === "string" ? req.body.documentId.trim() : "";
+  const decision = req.body?.decision;
+  const comment = typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+  if (!documentId || documentId.length > 100 || !["approved", "rejected"].includes(decision) || comment.length > 2000) {
+    return res.status(400).json({ error: "Ogiltigt godkännandebeslut eller kommentar." });
+  }
+  documentControlDB.findOne({ documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (err, doc) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    const workflow = doc.workflow;
+    if (!workflow || workflow.revision !== (doc.revision || "") || workflow.fileName !== (doc.currentFileName || doc.fileName)) {
+      return res.status(409).json({ error: "Godkännandeflödet gäller inte längre aktuell revision. Starta ett nytt flöde." });
+    }
+    if (doc.status !== "awaiting-approval" || !(workflow.approverIds || []).includes(req.user.id)) {
+      return res.status(403).json({ error: "Du är inte tilldelad godkännande av den aktuella revisionen." });
+    }
+    if (workflow.approvals?.[req.user.id]) return res.status(409).json({ error: "Du har redan lämnat ett godkännandebeslut." });
+    const now = new Date().toISOString();
+    const approvals = { ...(workflow.approvals || {}), [req.user.id]: { decision, comment, decidedAt: now, userName: req.user.name || req.user.username } };
+    const rejected = decision === "rejected";
+    const allApproved = !rejected && workflow.approverIds.every((id) => approvals[id]?.decision === "approved");
+    const nextStatus = rejected ? "needs-review" : allApproved ? "published" : "awaiting-approval";
+    const nextWorkflow = { ...workflow, approvals, approvedAt: allApproved ? now : workflow.approvedAt || null };
+    documentControlDB.update({ _id: doc._id, status: "awaiting-approval" }, {
+      $set: {
+        workflow: nextWorkflow, status: nextStatus, updatedAt: now, updatedBy: req.user.name || req.user.username,
+        ...(allApproved ? { publishedAt: now, publishedRevision: workflow.revision, publishedFileName: workflow.fileName, publishedFileStorage: workflow.fileStorage || "documents" } : {})
+      }
+    }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte spara godkännandebeslutet." });
+      if (!changed) return res.status(409).json({ error: "Dokumentets status har ändrats. Uppdatera registret." });
+      documentControlEvent(doc.documentId, "approval-" + decision, { revision: workflow.revision, comment }, req);
+      if (rejected) documentControlNotify([workflow.submittedBy], "Dokument behöver ändras", doc.documentNumber + " – " + doc.title + " har inte godkänts: " + (comment || "Ingen kommentar angavs."));
+      else if (allApproved) documentControlNotify([workflow.submittedBy], "Dokument publicerat", doc.documentNumber + " – " + doc.title + " revision " + workflow.revision + " är nu godkänd och publicerad.");
+      recordPluginApiAudit(req, "Registrerade dokumentgodkännande via plugin-API", "Document", doc.documentId, doc.documentNumber + " – " + doc.title, 200);
+      res.set("Cache-Control", "no-store");
+      res.json({ ok: true, status: nextStatus });
+    });
+  });
+});
+
 /* ---------------- QUALITY RECORDS ---------------- */
 app.get("/quality-records", requireAuth, (req, res) => {
   documentControlDB.find({ recordType: "quality-record" }).sort({ createdAt: -1 }).exec((err, records) => {
