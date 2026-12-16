@@ -554,11 +554,23 @@ app.post("/plugins/:id/api/ping", requireAuth, (req, res) => {
 
 // Gemensam serverkontroll för alla dataoperationer i plugin-API:t.
 // Manifestet måste begära behörigheten och superadministratören måste ha godkänt den.
+const pluginApiRequestWindows = new Map();
 function requirePluginApiPermission(permission) {
   return (req, res, next) => {
     const id = String(req.params.id || "").toLowerCase();
     if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(id)) {
       return res.status(400).json({ error: "Ogiltigt plugin-ID." });
+    }
+    const now = Date.now();
+    const rateKey = `${req.user.id}:${id}`;
+    const recent = (pluginApiRequestWindows.get(rateKey) || []).filter((timestamp) => now - timestamp < 60000);
+    if (recent.length >= 60) return res.status(429).json({ error: "Pluginet har gjort för många API-anrop. Försök igen om en minut." });
+    recent.push(now);
+    pluginApiRequestWindows.set(rateKey, recent);
+    if (pluginApiRequestWindows.size > 5000) {
+      for (const [key, timestamps] of pluginApiRequestWindows) {
+        if (!timestamps.some((timestamp) => now - timestamp < 60000)) pluginApiRequestWindows.delete(key);
+      }
     }
     pluginsDB.findOne({ id }, (pluginError, plugin) => {
       if (pluginError) return res.status(500).json({ error: "Kunde inte kontrollera pluginets behörighet." });
