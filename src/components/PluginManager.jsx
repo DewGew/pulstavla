@@ -1,0 +1,154 @@
+import { useEffect, useState } from "react";
+import { apiFetch } from "../api";
+import "./PluginManager.css";
+
+export default function PluginManager() {
+  const [plugins, setPlugins] = useState([]);
+  const [file, setFile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [installing, setInstalling] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function loadPlugins() {
+    setLoading(true);
+    try {
+      const response = await apiFetch("/plugins/manage");
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Kunde inte läsa plugins.");
+      setPlugins(Array.isArray(data.plugins) ? data.plugins : []);
+      setError("");
+    } catch (err) {
+      setError(err.message || "Kunde inte läsa plugins.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { loadPlugins(); }, []);
+
+  async function installPlugin(event) {
+    event.preventDefault();
+    if (!file) return setError("Välj en ZIP-fil först.");
+    setInstalling(true);
+    setError("");
+    setMessage("");
+    try {
+      const body = new FormData();
+      body.append("plugin", file);
+      const response = await apiFetch("/plugins/install", { method: "POST", body });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Installationen misslyckades.");
+      setMessage(data.message || "Pluginet installerades.");
+      setFile(null);
+      event.target.reset();
+      await loadPlugins();
+    } catch (err) {
+      setError(err.message || "Installationen misslyckades.");
+    } finally {
+      setInstalling(false);
+    }
+  }
+
+  async function updatePlugin(id, action, value) {
+    setError("");
+    setMessage("");
+    try {
+      const response = await apiFetch(`/plugins/${encodeURIComponent(id)}/${action}`, {
+        method: "PUT",
+        body: JSON.stringify(value),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Kunde inte uppdatera pluginet.");
+      setMessage(data.message || "Pluginet uppdaterades.");
+      await loadPlugins();
+    } catch (err) {
+      setError(err.message || "Kunde inte uppdatera pluginet.");
+    }
+  }
+
+  async function uninstallPlugin(plugin) {
+    if (!window.confirm(`Avinstallera ${plugin.name}? Pluginets sparade data lämnas kvar.`)) return;
+    setError("");
+    setMessage("");
+    try {
+      const response = await apiFetch(`/plugins/${encodeURIComponent(plugin.id)}`, { method: "DELETE" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Kunde inte avinstallera pluginet.");
+      setMessage("Pluginet avinstallerades. Eventuell plugin-data har lämnats kvar.");
+      await loadPlugins();
+    } catch (err) {
+      setError(err.message || "Kunde inte avinstallera pluginet.");
+    }
+  }
+
+  return (
+    <section className="plugin-manager">
+      <header className="plugin-manager-header">
+        <div>
+          <h2>Pluginhanterare</h2>
+          <p>Installera och hantera tillägg i Pulstavlan.</p>
+        </div>
+      </header>
+
+      <form className="plugin-install-panel" onSubmit={installPlugin}>
+        <div>
+          <h3>Installera plugin</h3>
+          <p>Välj ett ZIP-paket som innehåller manifest.json och en HTML-startfil.</p>
+        </div>
+        <label className="plugin-file-input">
+          <span>Pluginpaket (.zip)</span>
+          <input type="file" accept=".zip,application/zip" onChange={(event) => setFile(event.target.files?.[0] || null)} />
+        </label>
+        <button type="submit" disabled={!file || installing}>
+          {installing ? "Installerar…" : "Installera plugin"}
+        </button>
+      </form>
+
+      {message && <p className="plugin-message success" role="status">{message}</p>}
+      {error && <p className="plugin-message error" role="alert">{error}</p>}
+
+      <div className="plugin-list-heading">
+        <h3>Installerade plugins</h3>
+        <button type="button" className="plugin-refresh" onClick={loadPlugins} disabled={loading}>Uppdatera</button>
+      </div>
+
+      {loading ? <p>Läser installerade plugins…</p> : plugins.length === 0 ? (
+        <div className="plugin-empty">Inga plugins är installerade ännu.</div>
+      ) : (
+        <div className="plugin-list">
+          {plugins.map((plugin) => (
+            <article className="plugin-card" key={plugin.id}>
+              <div className="plugin-card-main">
+                <div className="plugin-card-title">
+                  <h3>{plugin.name}</h3>
+                  <span className={plugin.enabled ? "plugin-status active" : "plugin-status"}>
+                    {plugin.enabled ? "Aktiv" : "Inaktiv"}
+                  </span>
+                </div>
+                <p>{plugin.description || "Ingen beskrivning."}</p>
+                <small>Version {plugin.version} · ID: {plugin.id}</small>
+                {plugin.hasServerCode && (
+                  <div className="plugin-warning">
+                    Paketet innehåller serverkod. Den sparas inte som körbar kod och pluginet kan inte aktiveras förrän serverdelen har granskats och integrerats separat i en betrodd serverversion.
+                  </div>
+                )}
+              </div>
+              <div className="plugin-card-actions">
+                {!plugin.hasServerCode && (
+                  <button type="button" onClick={() => updatePlugin(plugin.id, "enabled", { enabled: !plugin.enabled })}>
+                    {plugin.enabled ? "Inaktivera" : "Aktivera"}
+                  </button>
+                )}
+                <button type="button" className="plugin-uninstall" onClick={() => uninstallPlugin(plugin)}>Avinstallera</button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+      <p className="plugin-manager-note">
+        Plugindata lagras separat från själva pluginpaketet. Avinstallation tar bort programfilerna men raderar inte pluginets sparade data.
+      </p>
+    </section>
+  );
+}
