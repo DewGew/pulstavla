@@ -17,6 +17,7 @@ export default function PluginManager() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Kunde inte läsa plugins.");
       setPlugins(Array.isArray(data.plugins) ? data.plugins : []);
+      window.dispatchEvent(new Event("pluginsUpdated"));
       setError("");
     } catch (err) {
       setError(err.message || "Kunde inte läsa plugins.");
