@@ -525,6 +525,24 @@ auditLogDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 70000);
 const pluginsDB = new Datastore({ filename: path.join(DB_DIR, "plugins.db"), autoload: true });
 pluginsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 71000);
 
+// Registrera inbyggda plugins från det gemensamma pluginregistret.
+// Befintliga poster lämnas orörda så att administratörens aktiveringsval bevaras.
+for (const builtin of BUILTIN_PLUGINS) {
+  pluginsDB.findOne({ id: builtin.id }, (err, existing) => {
+    if (err || existing) return;
+    pluginsDB.insert({
+      ...builtin,
+      source: "builtin",
+      enabled: true,
+      hasServerCode: false,
+      serverCodeApproved: false,
+      installedAt: new Date().toISOString(),
+    }, (insertError) => {
+      if (insertError) console.error("Kunde inte registrera inbyggt plugin:", builtin.id, insertError);
+    });
+  });
+}
+
 const pluginArchiveUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 },
