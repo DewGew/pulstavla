@@ -1,5 +1,17 @@
 export const PLUGIN_API_VERSION = 1;
 
+// Behörigheter som kan deklareras av externa plugins. Godkännande ger ännu ingen API-åtkomst.
+export const PLUGIN_PERMISSION_CATALOG = Object.freeze({
+  "profile.read": { label: "Läsa grundläggande profiluppgifter", description: "Framtida åtkomst till begränsade profiluppgifter.", risk: "low" },
+  "activities.read": { label: "Läsa aktiviteter", description: "Framtida läsåtkomst till aktiviteter.", risk: "low" },
+  "activities.write": { label: "Skapa och ändra aktiviteter", description: "Framtida möjlighet att skapa eller ändra aktiviteter.", risk: "high" },
+  "orders.read": { label: "Läsa orderinformation", description: "Framtida läsåtkomst till orderinformation.", risk: "low" },
+  "documents.read": { label: "Läsa dokument", description: "Framtida läsåtkomst till dokument och dokumentmetadata.", risk: "low" },
+  "documents.write": { label: "Hantera dokument", description: "Framtida möjlighet att skapa eller ändra dokument.", risk: "high" },
+  "measuring-tools.read": { label: "Läsa mätverktyg", description: "Framtida läsåtkomst till mätverktygsregistret.", risk: "low" },
+  "measuring-tools.write": { label: "Hantera mätverktyg", description: "Framtida möjlighet att ändra mätverktygsinformation.", risk: "high" },
+});
+
 export const BUILTIN_PLUGINS = Object.freeze([
   { id: "measuring-tools", name: "Mätverktyg", version: "Inbyggd", description: "Register, utlåning och kontroll av mätverktyg.", tab: "measuringTools", publicLoanMenuEnabled: true, publicLoanPageEnabled: true, apiVersion: PLUGIN_API_VERSION, permissions: [] },
   { id: "measurement-protocol", name: "Mätprotokoll", version: "Inbyggd", description: "Skapa och hantera mätprotokoll.", tab: "matprotokoll", apiVersion: PLUGIN_API_VERSION, permissions: [] },
@@ -30,8 +42,8 @@ export function normalizePluginManifest(manifest) {
   if (!SEMVER_PATTERN.test(version)) throw new Error("Pluginets version måste följa SemVer, exempelvis 1.0.0.");
   if (!isSafeRelativePath(entry) || !entry.endsWith(".html")) throw new Error("Pluginets entry måste vara en säker relativ sökväg till en HTML-fil.");
   const permissions = manifest.permissions === undefined ? [] : manifest.permissions;
-  if (!Array.isArray(permissions) || permissions.length > 20 || permissions.some((permission) => typeof permission !== "string" || !permission.trim() || permission.length > 80)) {
-    throw new Error("Pluginets permissions måste vara en lista med högst 20 behörighetsnamn.");
+  if (!Array.isArray(permissions) || permissions.length > 20 || permissions.some((permission) => typeof permission !== "string" || !Object.hasOwn(PLUGIN_PERMISSION_CATALOG, permission))) {
+    throw new Error("Pluginet begär en okänd behörighet. Kontrollera behörighetsnamnen i dokumentationen.");
   }
   return {
     apiVersion, id, name, version,
@@ -60,7 +72,10 @@ export function toPublicPluginRecord(plugin) {
     apiVersion: Number.isInteger(plugin.apiVersion) ? plugin.apiVersion : PLUGIN_API_VERSION,
     description: plugin.description || "",
     entry: plugin.entry || "index.html",
-    permissions: Array.isArray(plugin.permissions) ? plugin.permissions.filter((value) => typeof value === "string") : [],
+    permissions: Array.isArray(plugin.permissions) ? plugin.permissions.filter((value) => typeof value === "string" && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value)) : [],
+    approvedPermissions: Array.isArray(plugin.approvedPermissions)
+      ? [...new Set(plugin.approvedPermissions)].filter((value) => Array.isArray(plugin.permissions) && plugin.permissions.includes(value) && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value))
+      : [],
     enabled: plugin.enabled === true,
     hasServerCode: plugin.hasServerCode === true,
     serverCodeApproved: plugin.serverCodeApproved === true,
