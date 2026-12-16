@@ -131,7 +131,16 @@ export default function PluginManager() {
                 <small>Version {plugin.version} · ID: {plugin.id}</small>
                 {plugin.hasServerCode && (
                   <div className="plugin-warning">
-                    Paketet innehåller serverkod. Den sparas inte som körbar kod och pluginet kan inte aktiveras förrän serverdelen har granskats och integrerats separat i en betrodd serverversion.
+                    Paketet innehåller serverkod. Den körs aldrig direkt från ZIP-filen. Även efter godkänd granskning måste serverdelen integreras separat i en betrodd serverversion.
+                    <div className="plugin-review-row">
+                      <span>{plugin.serverCodeApproved ? "Granskning godkänd – separat driftsättning krävs" : "Väntar på superadministratörens granskning"}</span>
+                      <button
+                        type="button"
+                        onClick={() => updatePlugin(plugin.id, "server-approval", { approved: !plugin.serverCodeApproved })}
+                      >
+                        {plugin.serverCodeApproved ? "Återkalla godkännande" : "Godkänn granskning"}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
