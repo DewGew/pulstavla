@@ -1,5 +1,9 @@
 # Utveckla plugins för Pulstavlan
 
+## Inbyggda plugins
+
+Mätverktyg, Mätprotokoll och Dokumentstyrning är registrerade som inbyggda plugins. De visas i pluginhanteraren och kan aktiveras eller inaktiveras där. De fortsätter använda Pulstavlans befintliga React-komponenter och API-routes; deras interna kod har ännu inte flyttats till externa ZIP-paket.
+
 ## ZIP-format
 
 Ett plugin installeras som en ZIP-fil. `manifest.json` måste ligga i ZIP-filens rot och peka på en HTML-startfil.
