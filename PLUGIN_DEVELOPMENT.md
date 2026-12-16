@@ -41,6 +41,62 @@ hello-plugin.zip
 
 Relativa länkar till CSS, JavaScript och bilder fungerar. Pluginet öppnas i en sandboxad iframe med en separat Content Security Policy.
 
+## Iframe-bryggan (första API-steget)
+
+Pluginet och Pulstavlan kommunicerar via ett begränsat `window.postMessage`-protokoll. Bryggan är ännu **inte** en data-API och ger inga åtkomster till Pulstavlans funktioner eller information.
+
+- Iframen använder `sandbox="allow-scripts"` utan `allow-same-origin`. Pluginets dokument får därför en ogenomskinlig origin (`"null"`) och kan inte läsa Pulstavlans DOM, cookies eller `localStorage`.
+- Pulstavlan accepterar endast meddelanden från exakt den aktuella iframe-instansen och med `event.origin === "null"`.
+- Alla meddelanden måste använda namespace `pulstavla` och bryggversion `1`.
+- Pluginet inleder meddelandeflödet genom att skicka `ready` med sin manifestversion som `apiVersion`. Pulstavlan svarar med `init` endast om versionerna matchar.
+- `init` innehåller endast pluginets ID, API-version och en tom lista `capabilities`. Inga användaruppgifter, tokens eller verksamhetsdata skickas.
+- `ping`/`pong` är den enda ytterligare tillåtna operationen. Okända meddelandetyper ignoreras.
+- Pulstavlan måste använda target origin `"*"` när den svarar till iframen, eftersom sandboxen ger den en opaque origin. Det är säkert här eftersom mottagaren först verifieras med `event.source` och `event.origin`, och svaren innehåller ingen känslig information.
+
+Exempel på minsta handshake i pluginets `app.js`:
+
+```js
+const BRIDGE_VERSION = 1;
+let pulstavla = null;
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent || event.origin !== "null") return;
+
+  const message = event.data;
+  if (!message || message.namespace !== "pulstavla" ||
+      message.bridgeVersion !== BRIDGE_VERSION) return;
+
+  if (message.type === "init") {
+    pulstavla = message;
+    console.log("Ansluten till Pulstavlan:", pulstavla.plugin.id);
+  }
+
+  if (message.type === "pong") {
+    console.log("Pulstavlan svarade på ping:", message.requestId);
+  }
+});
+
+window.parent.postMessage({
+  namespace: "pulstavla",
+  bridgeVersion: BRIDGE_VERSION,
+  type: "ready",
+  apiVersion: 1
+}, "*");
+
+// Valfritt: kontrollera att värdsidan svarar efter init.
+function pingPulstavlan(requestId) {
+  if (!pulstavla) return;
+  window.parent.postMessage({
+    namespace: "pulstavla",
+    bridgeVersion: BRIDGE_VERSION,
+    type: "ping",
+    requestId
+  }, "*");
+}
+```
+
+Bryggan är medvetet begränsad till handshake och ping/pong. Nästa steg blir att utforma behörighetsmodellen och därefter lägga till uttryckligen tillåtna API-operationer. Lägg inte till dataåtkomst genom att utöka meddelandehanteraren utan att först införa serverbaserad behörighetskontroll.
+
 ## Säkerhetsregler i nuvarande version
 
 - Endast superadministratör kan installera, aktivera, inaktivera och avinstallera plugins.
