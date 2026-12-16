@@ -1,15 +1,15 @@
 export const PLUGIN_API_VERSION = 1;
 
-// Behörigheter som kan deklareras av externa plugins. Godkännande ger ännu ingen API-åtkomst.
+// Behörigheter som kan deklareras av externa plugins. Godkända behörigheter exponeras som begränsade API-capabilities.
 export const PLUGIN_PERMISSION_CATALOG = Object.freeze({
   "profile.read": { label: "Läsa grundläggande profiluppgifter", description: "Framtida åtkomst till begränsade profiluppgifter.", risk: "low" },
-  "activities.read": { label: "Läsa aktiviteter", description: "Framtida läsåtkomst till aktiviteter.", risk: "low" },
-  "activities.write": { label: "Skapa och ändra aktiviteter", description: "Framtida möjlighet att skapa eller ändra aktiviteter.", risk: "high" },
-  "orders.read": { label: "Läsa orderinformation", description: "Framtida läsåtkomst till orderinformation.", risk: "low" },
-  "documents.read": { label: "Läsa dokument", description: "Framtida läsåtkomst till dokument och dokumentmetadata.", risk: "low" },
-  "documents.write": { label: "Hantera dokument", description: "Framtida möjlighet att skapa eller ändra dokument.", risk: "high" },
-  "measuring-tools.read": { label: "Läsa mätverktyg", description: "Framtida läsåtkomst till mätverktygsregistret.", risk: "low" },
-  "measuring-tools.write": { label: "Hantera mätverktyg", description: "Framtida möjlighet att ändra mätverktygsinformation.", risk: "high" },
+  "activities.read": { label: "Läsa aktiviteter", description: "Läsa aktiviteternas grundfält och kommentarer enligt Pulstavlans befintliga åtkomstnivå.", risk: "low" },
+  "activities.write": { label: "Skapa och ändra aktiviteter", description: "Skapa och uppdatera begränsade aktivitetsfält; kommentarer och bilagor hanteras separat.", risk: "high" },
+  "orders.read": { label: "Läsa orderinformation", description: "Läsa importerade kundorderfält utan interna importdetaljer.", risk: "low" },
+  "documents.read": { label: "Läsa dokument", description: "Läsa dokumentmetadata och publiceringsstatus; filinnehåll och revisionshistorik exponeras inte via denna operation.", risk: "low" },
+  "documents.write": { label: "Hantera dokument", description: "Registrera en befintlig fil i dokumentmappen som styrt dokument; kräver administratörsroll.", risk: "high" },
+  "measuring-tools.read": { label: "Läsa mätverktyg", description: "Läsa mätverktygsregistret utan fullständig utlånings-, reservations- eller kontrollhistorik.", risk: "low" },
+  "measuring-tools.write": { label: "Hantera mätverktyg", description: "Skapa och ändra grunduppgifter; utlåning, reservationer och kontrollhistorik ändras inte.", risk: "high" },
 });
 
 export const BUILTIN_PLUGINS = Object.freeze([
