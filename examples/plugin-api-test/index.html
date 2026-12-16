@@ -37,7 +37,7 @@
           <label>Titel<input name="title" required maxlength="200" value="TEST – plugin API"></label>
           <label>Ansvarig<input name="responsible" maxlength="120" placeholder="Testanvändare"></label>
           <label>Beskrivning<textarea name="description" maxlength="5000">Skapad från plugin-api-test.</textarea></label>
-          <button type="submit" data-write="activities.write">Skapa aktivitet</button>
+          <button type="button" data-write="activities.write">Skapa aktivitet</button>
         </form>
       </article>
 
@@ -60,7 +60,7 @@
           </select></label>
           <label>Ägare<input name="owner" maxlength="120" placeholder="Testägare"></label>
           <label>Beskrivning<input name="description" maxlength="1000" value="Registrerad via plugin-api-test."></label>
-          <button type="submit" data-write="documents.write">Registrera dokument</button>
+          <button type="button" data-write="documents.write">Registrera dokument</button>
           <p class="hint">Kräver admin eller superadmin och en redan uppladdad fil.</p>
         </form>
       </article>
@@ -77,7 +77,7 @@
           <label>Plats<input name="location" maxlength="120" value="Test"></label>
           <label>Kontrollintervall (dagar)<input name="controlInterval" type="number" min="0" max="3650" value="0"></label>
           <label>Senaste kontrolldatum<input name="lastControlDate" type="date"></label>
-          <button type="submit" data-write="measuring-tools.write">Skapa mätverktyg</button>
+          <button type="button" data-write="measuring-tools.write">Skapa mätverktyg</button>
           <p class="hint">Kräver admin/superadmin eller särskild mätverktygsbehörighet.</p>
         </form>
       </article>
