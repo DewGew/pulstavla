@@ -552,6 +552,43 @@ app.post("/plugins/:id/api/ping", requireAuth, (req, res) => {
   });
 });
 
+// Läs endast den inloggade användarens begränsade profil.
+// Godkännande kontrolleras på servern vid varje anrop; inga profilfält från klienten accepteras.
+app.post("/plugins/:id/api/profile", requireAuth, (req, res) => {
+  const id = String(req.params.id || "").toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(id)) {
+    return res.status(400).json({ error: "Ogiltigt plugin-ID." });
+  }
+  pluginsDB.findOne({ id }, (pluginError, plugin) => {
+    if (pluginError) return res.status(500).json({ error: "Kunde inte kontrollera pluginets behörighet." });
+    if (!plugin || plugin.enabled !== true || plugin.hasServerCode === true) {
+      return res.status(404).json({ error: "Pluginet är inte tillgängligt." });
+    }
+
+    const requested = Array.isArray(plugin.permissions) ? plugin.permissions : [];
+    const approved = Array.isArray(plugin.approvedPermissions) ? plugin.approvedPermissions : [];
+    if (!requested.includes("profile.read") || !approved.includes("profile.read")) {
+      return res.status(403).json({ error: "Pluginet saknar godkänd behörighet: profile.read." });
+    }
+
+    usersDB.findOne({ _id: req.user.id }, (userError, user) => {
+      if (userError) return res.status(500).json({ error: "Kunde inte läsa profiluppgifterna." });
+      if (!user) return res.status(404).json({ error: "Användaren hittades inte." });
+
+      res.set("Cache-Control", "no-store");
+      return res.json({
+        ok: true,
+        operation: "profile.read",
+        profile: {
+          username: typeof user.username === "string" ? user.username : "",
+          name: typeof user.name === "string" ? user.name : "",
+          role: typeof user.role === "string" ? user.role : "",
+        },
+      });
+    });
+  });
+});
+
 // Registrera inbyggda plugins från det gemensamma pluginregistret.
 // Befintliga poster lämnas orörda så att administratörens aktiveringsval bevaras.
 for (const builtin of BUILTIN_PLUGINS) {
