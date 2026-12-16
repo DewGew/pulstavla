@@ -48,14 +48,14 @@ export function inspectPluginArchive(buffer) {
 
   if (!ID_PATTERN.test(id)) throw new Error("Pluginets id får endast innehålla a-z, 0-9, punkt, bindestreck och understreck.");
   if (!name || name.length > 80) throw new Error("Pluginets namn saknas eller är för långt.");
-  if (!/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) throw new Error("Pluginets version måste följa SemVer, exempelvis 1.0.0.");
+  if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) throw new Error("Pluginets version måste följa SemVer, exempelvis 1.0.0.");
   if (!safeArchivePath(entry) || !entry.endsWith(".html") || !files[entry]) {
     throw new Error("Pluginets entry måste peka på en HTML-fil i ZIP-paketet.");
   }
 
   const archiveNames = Object.keys(files);
   const hasServerCode = manifest.serverCode === true || archiveNames.some((file) =>
-    /(^|\/)(server|backend)(\/|$)|(^|\/)server\\.(?:js|mjs|cjs)$/i.test(file)
+    /(^|\/)(server|backend)(\/|$)|(^|\/)server[.](?:js|mjs|cjs)$/i.test(file)
   );
 
   return {
@@ -83,7 +83,7 @@ export async function installPluginArchive(buffer, pluginRoot) {
   try {
     for (const [relativePath, data] of Object.entries(inspected.files)) {
       if (relativePath.endsWith("/")) continue;
-      if (/^(server|backend)(\/|$)|(^|\/)server\\.(?:js|mjs|cjs)$/i.test(relativePath)) continue;
+      if (/^(server|backend)(\/|$)|(^|\/)server[.](?:js|mjs|cjs)$/i.test(relativePath)) continue;
       const destination = path.resolve(staging, relativePath);
       if (!destination.startsWith(staging + path.sep)) {
         throw new Error("Pluginet innehåller en otillåten filsökväg.");
