@@ -524,6 +524,29 @@ auditLogDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 70000);
 const pluginsDB = new Datastore({ filename: path.join(DB_DIR, "plugins.db"), autoload: true });
 pluginsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 71000);
 
+// Befintliga Pulstavla-funktioner registreras som inbyggda plugins.
+// De fortsätter använda sina befintliga React-komponenter och API-routes.
+const BUILTIN_PLUGINS = [
+  { id: "measuring-tools", name: "Mätverktyg", version: "Inbyggd", description: "Register, utlåning och kontroll av mätverktyg.", tab: "measuringTools" },
+  { id: "measurement-protocol", name: "Mätprotokoll", version: "Inbyggd", description: "Skapa och hantera mätprotokoll.", tab: "matprotokoll" },
+  { id: "document-control", name: "Dokumentstyrning", version: "Inbyggd", description: "Styrda dokument, revisioner och granskningar.", tab: "documentControl" },
+];
+for (const builtin of BUILTIN_PLUGINS) {
+  pluginsDB.findOne({ id: builtin.id }, (err, existing) => {
+    if (err || existing) return;
+    pluginsDB.insert({
+      ...builtin,
+      source: "builtin",
+      enabled: true,
+      hasServerCode: false,
+      serverCodeApproved: false,
+      installedAt: new Date().toISOString(),
+    }, (insertError) => {
+      if (insertError) console.error("Kunde inte registrera inbyggt plugin:", builtin.id, insertError);
+    });
+  });
+}
+
 const pluginArchiveUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 },
@@ -539,6 +562,8 @@ function publicPluginRecord(plugin) {
     enabled: plugin.enabled === true,
     hasServerCode: plugin.hasServerCode === true,
     serverCodeApproved: plugin.serverCodeApproved === true,
+    source: plugin.source || "zip",
+    tab: plugin.tab || null,
     installedAt: plugin.installedAt,
   };
 }
@@ -569,12 +594,17 @@ app.post("/plugins/install", requireAuth, requireSuAdmin, (req, res, next) => {
     let installed;
     try {
       installed = await installPluginArchive(req.file.buffer, pluginInstallDir);
-      pluginsDB.insert(installed, async (dbError, saved) => {
-        if (dbError) {
+      pluginsDB.findOne({ id: installed.id }, async (findError, existingPlugin) => {
+        if (findError || existingPlugin) {
           await fs.promises.rm(path.join(pluginInstallDir, installed.id), { recursive: true, force: true }).catch(() => {});
-          return res.status(500).json({ error: "Pluginet packades upp men kunde inte registreras." });
+          return res.status(existingPlugin ? 409 : 500).json({ error: existingPlugin ? "Ett plugin med detta ID är redan registrerat." : "Kunde inte kontrollera pluginregistret." });
         }
-        auditLogDB.insert({
+        pluginsDB.insert({ ...installed, source: "zip" }, async (dbError, saved) => {
+          if (dbError) {
+            await fs.promises.rm(path.join(pluginInstallDir, installed.id), { recursive: true, force: true }).catch(() => {});
+            return res.status(500).json({ error: "Pluginet packades upp men kunde inte registreras." });
+          }
+          auditLogDB.insert({
           timestamp: Date.now(), actor: req.user.name || req.user.username,
           actorId: req.user.id, actorRole: req.user.role,
           action: "Installerade plugin", area: "plugins", entityType: "Plugin",
@@ -586,6 +616,7 @@ app.post("/plugins/install", requireAuth, requireSuAdmin, (req, res, next) => {
           message: saved.hasServerCode
             ? "Pluginets gränssnittsfiler installerades. Serverkod har spärrats och kräver separat granskning och driftsättning."
             : "Pluginet installerades. Aktivera det när du vill göra det tillgängligt i menyn.",
+          });
         });
       });
     } catch (error) {
@@ -653,6 +684,7 @@ app.delete("/plugins/:id", requireAuth, requireSuAdmin, (req, res) => {
   pluginsDB.findOne({ id }, async (findError, plugin) => {
     if (findError) return res.status(500).json({ error: "Kunde inte läsa pluginet." });
     if (!plugin) return res.status(404).json({ error: "Pluginet hittades inte." });
+    if (plugin.source === "builtin") return res.status(409).json({ error: "Inbyggda plugins kan inte avinstalleras. De kan endast inaktiveras." });
     try {
       await fs.promises.rm(path.join(pluginInstallDir, id), { recursive: true, force: true });
     } catch {
