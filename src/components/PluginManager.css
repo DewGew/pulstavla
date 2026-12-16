@@ -6,11 +6,11 @@
   --plugin-control-bg: var(--control-bg, var(--panel, #ffffff));
   --plugin-control-text: var(--control-text, var(--text, #0f172a));
   --plugin-success-bg: color-mix(in srgb, #16a34a 16%, var(--plugin-bg));
-  --plugin-success-text: light-dark(#166534, #86efac);
+  --plugin-success-text: #166534;
   --plugin-warning-bg: color-mix(in srgb, #d97706 16%, var(--plugin-bg));
-  --plugin-warning-text: light-dark(#92400e, #fcd34d);
+  --plugin-warning-text: #92400e;
   --plugin-error-bg: color-mix(in srgb, #dc2626 16%, var(--plugin-bg));
-  --plugin-error-text: light-dark(#991b1b, #fca5a5);
+  --plugin-error-text: #991b1b;
   width: 100%;
   max-width: 1100px;
   margin: 0 auto;
@@ -313,4 +313,11 @@
 
 .plugin-manager .plugin-card-actions .plugin-uninstall {
   color: var(--plugin-error-text);
+}
+
+
+:root[data-theme="dark"] .plugin-manager {
+  --plugin-success-text: #86efac;
+  --plugin-warning-text: #fcd34d;
+  --plugin-error-text: #fca5a5;
 }
