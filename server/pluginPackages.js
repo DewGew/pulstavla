@@ -10,7 +10,8 @@ const MAX_MANIFEST_BYTES = 64 * 1024;
 function safeArchivePath(name) {
   if (typeof name !== "string" || !name || name.includes("\\") || name.startsWith("/")) return false;
   if (/^[a-zA-Z]:/.test(name)) return false;
-  const parts = name.split("/");
+  const normalized = name.endsWith("/") ? name.slice(0, -1) : name;
+  const parts = normalized.split("/");
   return parts.every((part) => part && part !== "." && part !== "..");
 }
 
