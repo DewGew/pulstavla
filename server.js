@@ -12,6 +12,7 @@ import { fileURLToPath } from "url";
 import registerKpis from "./server/kpis.js";
 import { registerMcpOAuth } from "./server/mcpOAuth.js";
 import { registerMcpServer } from "./server/mcpServer.js";
+import { installPluginArchive } from "./server/pluginPackages.js";
 
 // PORT kan vara 0 i desktop-läge för att låta operativsystemet välja en ledig port.
 let PORT;
@@ -44,9 +45,11 @@ const uploadDir = path.join(DATA_DIR, "uploads");
 const docsDir = path.join(DATA_DIR, "docs");
 const documentControlDir = path.join(DATA_DIR, "document-control");
 const qualityRecordDir = path.join(DATA_DIR, "quality-records");
+const pluginInstallDir = path.join(DATA_DIR, "plugins");
+const pluginDataDir = path.join(DATA_DIR, "plugin-data");
 const distDir = path.join(__dirname, "dist");
 
-for (const directory of [DB_DIR, uploadDir, docsDir, documentControlDir, qualityRecordDir]) {
+for (const directory of [DB_DIR, uploadDir, docsDir, documentControlDir, qualityRecordDir, pluginInstallDir, pluginDataDir]) {
   fs.mkdirSync(directory, { recursive: true });
 }
 
@@ -518,6 +521,144 @@ notificationsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 65000);
 /* ---------------- AUDIT LOG DATABASE ---------------- */
 const auditLogDB = new Datastore({ filename: path.join(DB_DIR, "auditLog.db"), autoload: true });
 auditLogDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 70000);
+const pluginsDB = new Datastore({ filename: path.join(DB_DIR, "plugins.db"), autoload: true });
+pluginsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 71000);
+
+const pluginArchiveUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 },
+}).single("plugin");
+
+function publicPluginRecord(plugin) {
+  return {
+    id: plugin.id,
+    name: plugin.name,
+    version: plugin.version,
+    description: plugin.description || "",
+    entry: plugin.entry || "index.html",
+    enabled: plugin.enabled === true,
+    hasServerCode: plugin.hasServerCode === true,
+    installedAt: plugin.installedAt,
+  };
+}
+
+app.get("/plugins/active", requireAuth, (req, res) => {
+  pluginsDB.find({ enabled: true, hasServerCode: { $ne: true } }, (err, plugins) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa aktiva plugins." });
+    res.set("Cache-Control", "no-store");
+    res.json({ plugins: (plugins || []).map(publicPluginRecord) });
+  });
+});
+
+app.get("/plugins/manage", requireAuth, requireSuAdmin, (req, res) => {
+  pluginsDB.find({}).sort({ name: 1 }).exec((err, plugins) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa installerade plugins." });
+    res.json({ plugins: (plugins || []).map(publicPluginRecord) });
+  });
+});
+
+app.post("/plugins/install", requireAuth, requireSuAdmin, (req, res, next) => {
+  pluginArchiveUpload(req, res, async (uploadError) => {
+    if (uploadError) return res.status(400).json({ error: uploadError.message || "Kunde inte ta emot ZIP-filen." });
+    if (!req.file) return res.status(400).json({ error: "Välj en ZIP-fil." });
+    if (path.extname(req.file.originalname || "").toLowerCase() !== ".zip") {
+      return res.status(415).json({ error: "Pluginet måste laddas upp som en ZIP-fil." });
+    }
+
+    let installed;
+    try {
+      installed = await installPluginArchive(req.file.buffer, pluginInstallDir);
+      pluginsDB.insert(installed, async (dbError, saved) => {
+        if (dbError) {
+          await fs.promises.rm(path.join(pluginInstallDir, installed.id), { recursive: true, force: true }).catch(() => {});
+          return res.status(500).json({ error: "Pluginet packades upp men kunde inte registreras." });
+        }
+        auditLogDB.insert({
+          timestamp: Date.now(), actor: req.user.name || req.user.username,
+          actorId: req.user.id, actorRole: req.user.role,
+          action: "Installerade plugin", area: "plugins", entityType: "Plugin",
+          entityId: saved.id, entityLabel: saved.name, method: "POST", statusCode: 201,
+        });
+        res.status(201).json({
+          success: true,
+          plugin: publicPluginRecord(saved),
+          message: saved.hasServerCode
+            ? "Pluginets gränssnittsfiler installerades. Serverkod har spärrats och kräver separat granskning och driftsättning."
+            : "Pluginet installerades. Aktivera det när du vill göra det tillgängligt i menyn.",
+        });
+      });
+    } catch (error) {
+      return res.status(400).json({ error: error.message || "Pluginpaketet kunde inte installeras." });
+    }
+  });
+});
+
+app.put("/plugins/:id/enabled", requireAuth, requireSuAdmin, (req, res) => {
+  const id = String(req.params.id || "").toLowerCase();
+  const enabled = req.body?.enabled === true;
+  pluginsDB.findOne({ id }, (findError, plugin) => {
+    if (findError) return res.status(500).json({ error: "Kunde inte läsa pluginet." });
+    if (!plugin) return res.status(404).json({ error: "Pluginet hittades inte." });
+    if (plugin.hasServerCode) return res.status(409).json({ error: "Plugin med serverkod kan inte aktiveras från ett ZIP-paket. Serverdelen måste granskas och integreras separat i en betrodd serverversion." });
+    pluginsDB.update({ id }, { $set: { enabled, updatedAt: new Date().toISOString(), updatedBy: req.user.id } }, {}, (updateError) => {
+      if (updateError) return res.status(500).json({ error: "Kunde inte ändra pluginets status." });
+      auditLogDB.insert({
+        timestamp: Date.now(), actor: req.user.name || req.user.username,
+        actorId: req.user.id, actorRole: req.user.role,
+        action: enabled ? "Aktiverade plugin" : "Inaktiverade plugin",
+        area: "plugins", entityType: "Plugin", entityId: id,
+        entityLabel: plugin.name, method: "PUT", statusCode: 200,
+      });
+      res.json({ success: true, enabled, message: enabled ? "Pluginet aktiverades." : "Pluginet inaktiverades." });
+    });
+  });
+});
+
+app.delete("/plugins/:id", requireAuth, requireSuAdmin, (req, res) => {
+  const id = String(req.params.id || "").toLowerCase();
+  pluginsDB.findOne({ id }, async (findError, plugin) => {
+    if (findError) return res.status(500).json({ error: "Kunde inte läsa pluginet." });
+    if (!plugin) return res.status(404).json({ error: "Pluginet hittades inte." });
+    try {
+      await fs.promises.rm(path.join(pluginInstallDir, id), { recursive: true, force: true });
+    } catch {
+      return res.status(500).json({ error: "Pluginets programfiler kunde inte tas bort." });
+    }
+    pluginsDB.remove({ id }, {}, (removeError) => {
+      if (removeError) return res.status(500).json({ error: "Programfilerna togs bort men pluginregistret kunde inte uppdateras." });
+      auditLogDB.insert({
+        timestamp: Date.now(), actor: req.user.name || req.user.username,
+        actorId: req.user.id, actorRole: req.user.role,
+        action: "Avinstallerade plugin", area: "plugins", entityType: "Plugin",
+        entityId: id, entityLabel: plugin.name, method: "DELETE", statusCode: 200,
+      });
+      res.json({ success: true });
+    });
+  });
+});
+
+// Pluginfiler är statiska tillgångar, inte serverkod. Själva HTML-sidan
+// öppnas i en sandboxad iframe utan åtkomst till Pulstavlans DOM eller lagring.
+app.get("/plugin-view/:id", (req, res) => {
+  const id = String(req.params.id || "").toLowerCase();
+  pluginsDB.findOne({ id, enabled: true, hasServerCode: { $ne: true } }, (err, plugin) => {
+    if (err || !plugin) return res.sendStatus(404);
+    res.set("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+    res.set("X-Content-Type-Options", "nosniff");
+    res.sendFile(path.join(pluginInstallDir, id, plugin.entry || "index.html"), (sendError) => {
+      if (sendError && !res.headersSent) res.sendStatus(404);
+    });
+  });
+});
+
+app.use("/plugin-assets/:pluginId", (req, res, next) => {
+  const id = String(req.params.pluginId || "").toLowerCase();
+  pluginsDB.findOne({ id, enabled: true, hasServerCode: { $ne: true } }, (err, plugin) => {
+    if (err || !plugin) return res.sendStatus(404);
+    express.static(path.join(pluginInstallDir, id), { index: false, dotfiles: "deny" })(req, res, next);
+  });
+});
+
 
 // Beskriv verksamhetshändelser med tydliga namn och begränsade, ofarliga detaljer.
 function describeAuditEvent(req) {
