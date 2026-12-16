@@ -50,6 +50,11 @@ export default function PluginFrame({ plugin }) {
         "documents.upload": { capability: "api.documents.write", path: "documents/upload", fileWrite: true },
         "documents.revisions.write": { capability: "api.documents.write", path: "documents/revisions/upload", fileWrite: true },
         "documents.file.download": { capability: "api.documents.read", path: "documents/file", payload: true, download: true },
+        "documents.reviewers.read": { capability: "api.documents.write", path: "documents/reviewers" , payload: false },
+        "documents.workflow.read": { capability: "api.documents.read", path: "documents/workflow", payload: true },
+        "documents.workflow.submit": { capability: "api.documents.write", path: "documents/workflow/submit", write: true },
+        "documents.review": { capability: "api.documents.write", path: "documents/workflow/review", write: true },
+        "documents.approval": { capability: "api.documents.write", path: "documents/workflow/approval", write: true },
         "measuring-tools.read": { capability: "api.measuring-tools.read", path: "measuring-tools" },
         "measuring-tools.write": { capability: "api.measuring-tools.write", path: "measuring-tools/write", write: true },
       };
