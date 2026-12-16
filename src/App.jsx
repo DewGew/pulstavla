@@ -450,7 +450,7 @@ return (
         )}
 
 
-        {user?.role !== "view" && (
+        {user?.role !== "view" && installedPlugins.some((plugin) => plugin.id === "checklist" && plugin.enabled) && (
           <button
             className={activeTab === "checklist" ? "active" : ""}
             onClick={() => {
@@ -685,7 +685,7 @@ return (
         {activeTab === "profile" && (
           <Profile user={user} setUser={setUser} setActiveTab={setActiveTab} />
         )}
-        {activeTab === "checklist" && <MachineChecklist currentUser={user} />}
+        {activeTab === "checklist" && installedPlugins.some((plugin) => plugin.id === "checklist" && plugin.enabled) && <MachineChecklist currentUser={user} />}
         {activeTab === "adminUsers" && <AdminUsers currentUser={user} />}
         {activeTab === "documents" && <MachineDocuments />}
         {activeTab === "documentControl" && installedPlugins.some((plugin) => plugin.id === "document-control") && <DocumentControl />}
