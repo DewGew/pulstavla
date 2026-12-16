@@ -13,6 +13,7 @@ import registerKpis from "./server/kpis.js";
 import { registerMcpOAuth } from "./server/mcpOAuth.js";
 import { registerMcpServer } from "./server/mcpServer.js";
 import { installPluginArchive } from "./server/pluginPackages.js";
+import { BUILTIN_PLUGINS, toPublicPluginRecord, withBuiltinPluginDefaults } from "./shared/pluginContract.js";
 
 // PORT kan vara 0 i desktop-läge för att låta operativsystemet välja en ledig port.
 let PORT;
@@ -524,65 +525,10 @@ auditLogDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 70000);
 const pluginsDB = new Datastore({ filename: path.join(DB_DIR, "plugins.db"), autoload: true });
 pluginsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 71000);
 
-// Befintliga Pulstavla-funktioner registreras som inbyggda plugins.
-// De fortsätter använda sina befintliga React-komponenter och API-routes.
-const BUILTIN_PLUGINS = [
-  { id: "measuring-tools", name: "Mätverktyg", version: "Inbyggd", description: "Register, utlåning och kontroll av mätverktyg.", tab: "measuringTools", publicLoanMenuEnabled: true, publicLoanPageEnabled: true },
-  { id: "measurement-protocol", name: "Mätprotokoll", version: "Inbyggd", description: "Skapa och hantera mätprotokoll.", tab: "matprotokoll" },
-  { id: "document-control", name: "Dokumentstyrning", version: "Inbyggd", description: "Styrda dokument, revisioner och granskningar.", tab: "documentControl" },
-  { id: "checklist", name: "Checklista", version: "Inbyggd", description: "Checklistor för resurser och maskiner.", tab: "checklist" },
-];
-for (const builtin of BUILTIN_PLUGINS) {
-  pluginsDB.findOne({ id: builtin.id }, (err, existing) => {
-    if (err || existing) return;
-    pluginsDB.insert({
-      ...builtin,
-      source: "builtin",
-      enabled: true,
-      hasServerCode: false,
-      serverCodeApproved: false,
-      installedAt: new Date().toISOString(),
-    }, (insertError) => {
-      if (insertError) console.error("Kunde inte registrera inbyggt plugin:", builtin.id, insertError);
-    });
-  });
-}
-
 const pluginArchiveUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 },
 }).single("plugin");
-
-function publicPluginRecord(plugin) {
-  return {
-    id: plugin.id,
-    name: plugin.name,
-    version: plugin.version,
-    description: plugin.description || "",
-    entry: plugin.entry || "index.html",
-    enabled: plugin.enabled === true,
-    hasServerCode: plugin.hasServerCode === true,
-    serverCodeApproved: plugin.serverCodeApproved === true,
-    source: plugin.source || "zip",
-    tab: plugin.tab || null,
-    publicLoanMenuEnabled: plugin.publicLoanMenuEnabled !== false,
-    publicLoanPageEnabled: plugin.publicLoanPageEnabled !== false,
-    installedAt: plugin.installedAt,
-  };
-}
-
-function withBuiltinPluginDefaults(plugins = []) {
-  const merged = [...plugins];
-  for (const builtin of BUILTIN_PLUGINS) {
-    if (!merged.some((plugin) => plugin.id === builtin.id)) {
-      merged.push({
-        ...builtin, source: "builtin", enabled: true,
-        hasServerCode: false, serverCodeApproved: false,
-      });
-    }
-  }
-  return merged;
-}
 
 function getPublicLoanSettings(callback) {
   pluginsDB.findOne({ id: "measuring-tools" }, (err, plugin) => {
@@ -656,7 +602,7 @@ app.post("/plugins/install", requireAuth, requireSuAdmin, (req, res, next) => {
         });
         res.status(201).json({
           success: true,
-          plugin: publicPluginRecord(saved),
+          plugin: toPublicPluginRecord(saved),
           message: saved.hasServerCode
             ? "Pluginets gränssnittsfiler installerades. Serverkod har spärrats och kräver separat granskning och driftsättning."
             : "Pluginet installerades. Aktivera det när du vill göra det tillgängligt i menyn.",
