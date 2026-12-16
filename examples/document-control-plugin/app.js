@@ -286,9 +286,6 @@
       const reviewerIds = [...reviewers.selectedOptions].map((option) => option.value);
       const approverIds = [...approvers.selectedOptions].map((option) => option.value);
       if (!reviewerIds.length || !approverIds.length) return setNotice("Välj minst en granskare och en godkännare.", "error");
-      if (reviewerIds.some((id) => approverIds.includes(id))) {
-        return setNotice("Samma person kan inte vara både granskare och godkännare i samma flöde.", "error");
-      }
       submit.disabled = true;
       try {
         await request("documents.workflow.submit", { documentId: doc.documentId, reviewerIds, approverIds });
@@ -403,14 +400,14 @@
       list.className = "workflow-events";
       events.forEach((event) => {
         const item = document.createElement("li");
-        item.textContent = formatDate(event.createdAt) + " · " + safeText(event.actorName) + " · " +
-          ({
-            "submitted-for-review": "Skickade till granskning",
-            "review-approved": "Granskning godkänd",
-            "review-rejected": "Granskning återförd",
-            "approval-approved": "Godkännande klart",
-            "approval-rejected": "Godkännande nekat"
-          })[event.eventType] || event.eventType;
+        const eventLabel = ({
+          "submitted-for-review": "Skickade till granskning",
+          "review-approved": "Granskning godkänd",
+          "review-rejected": "Granskning återförd",
+          "approval-approved": "Godkännande klart",
+          "approval-rejected": "Godkännande nekat"
+        })[event.eventType] || event.eventType;
+        item.textContent = formatDate(event.createdAt) + " · " + safeText(event.actorName) + " · " + eventLabel;
         if (event.details?.comment) item.textContent += " · " + event.details.comment;
         list.appendChild(item);
       });
@@ -425,6 +422,7 @@
       const result = await request("documents.reviewers.read");
       reviewerUsers = Array.isArray(result?.users) ? result.users : [];
       canManageWorkflow = true;
+      if (expandedDocumentId) render();
     } catch {
       reviewerUsers = [];
       canManageWorkflow = false;
