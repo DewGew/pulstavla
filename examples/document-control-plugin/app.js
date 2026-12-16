@@ -27,16 +27,28 @@
     notice.className = "notice" + (type ? " " + type : "");
   }
 
-  function request(operation, payload) {
+  async function request(operation, payload) {
+    if (!connected) throw new Error("Pluginet är inte anslutet till Pulstavlan.");
+    const requestId = "document-control-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+    const message = {
+      namespace: "pulstavla", bridgeVersion: BRIDGE_VERSION,
+      type: "api-request", operation, requestId
+    };
+    if (payload !== undefined) {
+      const preparedPayload = { ...payload };
+      if (payload.file instanceof Blob) {
+        if (payload.file.size <= 0 || payload.file.size > MAX_FILE_SIZE) {
+          throw new Error("Filen måste vara större än 0 byte och högst 5 MB.");
+        }
+        preparedPayload.fileName = payload.file.name || "uppladdad-fil";
+        preparedPayload.fileType = payload.file.type || "application/octet-stream";
+        preparedPayload.fileData = await payload.file.arrayBuffer();
+        delete preparedPayload.file;
+      }
+      message.payload = preparedPayload;
+    }
     return new Promise((resolve, reject) => {
-      if (!connected) return reject(new Error("Pluginet är inte anslutet till Pulstavlan."));
-      const requestId = "document-control-" + Date.now() + "-" + Math.random().toString(16).slice(2);
       pending.set(requestId, { resolve, reject });
-      const message = {
-        namespace: "pulstavla", bridgeVersion: BRIDGE_VERSION,
-        type: "api-request", operation, requestId
-      };
-      if (payload !== undefined) message.payload = payload;
       window.parent.postMessage(message, "*");
       setTimeout(() => {
         const item = pending.get(requestId);
