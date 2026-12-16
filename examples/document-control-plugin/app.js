@@ -1,5 +1,6 @@
 (() => {
   const BRIDGE_VERSION = 1;
+  const MAX_FILE_SIZE = 5 * 1024 * 1024;
   const pending = new Map();
   const categories = [
     ["POL", "Policy och mål"], ["KM", "Kvalitetsmanual"],
@@ -9,28 +10,40 @@
     ["ORG", "Organisation och roller"], ["EXT", "Externa dokument"]
   ];
   let connected = false;
+  let canRead = false;
+  let canWrite = false;
   let documents = [];
+  let availableFiles = [];
+  let expandedDocumentId = "";
 
-  const $ = (selector) => document.querySelector(selector);
+  const $ = (selector, root = document) => root.querySelector(selector);
   const connection = $("#connection");
   const notice = $("#notice");
   const list = $("#documents");
+  const revisionCache = new Map();
 
-  function request(operation) {
+  function setNotice(message, type = "") {
+    notice.textContent = message;
+    notice.className = "notice" + (type ? " " + type : "");
+  }
+
+  function request(operation, payload) {
     return new Promise((resolve, reject) => {
       if (!connected) return reject(new Error("Pluginet är inte anslutet till Pulstavlan."));
       const requestId = "document-control-" + Date.now() + "-" + Math.random().toString(16).slice(2);
       pending.set(requestId, { resolve, reject });
-      window.parent.postMessage({
+      const message = {
         namespace: "pulstavla", bridgeVersion: BRIDGE_VERSION,
         type: "api-request", operation, requestId
-      }, "*");
+      };
+      if (payload !== undefined) message.payload = payload;
+      window.parent.postMessage(message, "*");
       setTimeout(() => {
         const item = pending.get(requestId);
         if (!item) return;
         pending.delete(requestId);
         reject(new Error("Pulstavlan svarade inte inom tidsgränsen."));
-      }, 20000);
+      }, 60000);
     });
   }
 
@@ -59,13 +72,201 @@
     return value === undefined || value === null || value === "" ? fallback : String(value);
   }
 
+  function addCategoryOptions(select, includeAll = false) {
+    select.replaceChildren();
+    if (includeAll) select.add(new Option("Alla kategorier", ""));
+    categories.forEach(([code, label]) => select.add(new Option(code + " · " + label, code)));
+  }
+
+  function populateCategories() {
+    const select = $("#category");
+    const selected = select.value;
+    select.replaceChildren(new Option("Alla kategorier", ""));
+    const used = new Set(documents.map((doc) => categoryCode(doc.category)).filter(Boolean));
+    categories.filter(([code]) => used.has(code)).forEach(([code, label]) => {
+      select.add(new Option(code + " · " + label, code));
+    });
+    if ([...select.options].some((option) => option.value === selected)) select.value = selected;
+  }
+
+  function updateSummary() {
+    $("#total").textContent = documents.length;
+    $("#published").textContent = documents.filter((doc) => doc.status === "published").length;
+    $("#review").textContent = documents.filter((doc) => ["in-review", "awaiting-approval", "needs-review"].includes(doc.status)).length;
+    $("#archived").textContent = documents.filter((doc) => doc.status === "archived").length;
+  }
+
+  function formatDate(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("sv-SE");
+  }
+
+  function triggerDownload(blob, fileName) {
+    if (!(blob instanceof Blob)) throw new Error("Servern returnerade ingen fil.");
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = String(fileName || "dokument").replace(/[\\/:*?"<>|]/g, "_");
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  async function downloadFile(documentId, revisionId) {
+    try {
+      setNotice("Förbereder nedladdning…");
+      const payload = { documentId };
+      if (revisionId) payload.revisionId = revisionId;
+      const result = await request("documents.file.download", payload);
+      triggerDownload(result.blob, result.fileName);
+      setNotice("Nedladdningen har startats.", "success");
+    } catch (error) {
+      setNotice(error.message || "Kunde inte ladda ner filen.", "error");
+    }
+  }
+
+  function makeButton(label, className, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className || "button-secondary";
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function renderRevisionPanel(doc, panel) {
+    panel.replaceChildren();
+    const heading = document.createElement("h4");
+    heading.textContent = "Revisionshistorik";
+    panel.appendChild(heading);
+    const data = revisionCache.get(doc.documentId);
+    if (!data) {
+      const loading = document.createElement("p");
+      loading.className = "muted";
+      loading.textContent = "Hämtar revisionshistorik…";
+      panel.appendChild(loading);
+      return;
+    }
+    if (!data.revisions?.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "Ingen revisionshistorik finns ännu.";
+      panel.appendChild(empty);
+    }
+    (data.revisions || []).forEach((revision) => {
+      const item = document.createElement("article");
+      item.className = "revision-item";
+      const top = document.createElement("div");
+      top.className = "revision-top";
+      const title = document.createElement("strong");
+      title.textContent = "Rev. " + safeText(revision.revision, "00");
+      const status = document.createElement("span");
+      status.className = "revision-tag";
+      status.textContent = revision.isPublished ? "Publicerad" : revision.isCurrent ? "Aktuell" : revision.isInitial ? "Ursprunglig fil" : "Ersatt";
+      top.append(title, status);
+      const description = document.createElement("p");
+      description.textContent = safeText(revision.changeDescription, "Ingen ändringsbeskrivning.");
+      const meta = document.createElement("small");
+      meta.textContent = formatDate(revision.createdAt) + " · " + safeText(revision.createdBy);
+      const file = document.createElement("small");
+      file.textContent = "Fil: " + safeText(revision.originalFileName);
+      item.append(top, description, meta, file);
+      if (revision.isPublished || canWrite) {
+        item.appendChild(makeButton("Ladda ner fil", "button-secondary small-button", () => downloadFile(doc.documentId, revision.revisionId)));
+      } else {
+        const restricted = document.createElement("small");
+        restricted.className = "muted";
+        restricted.textContent = "Endast senaste publicerade revisionen kan laddas ner.";
+        item.appendChild(restricted);
+      }
+      panel.appendChild(item);
+    });
+
+    if (canWrite && !["archived", "deleted"].includes(doc.status)) {
+      const form = document.createElement("div");
+      form.className = "revision-upload";
+      const formTitle = document.createElement("h4");
+      formTitle.textContent = "Lägg till ny revision";
+      const revisionInput = document.createElement("input");
+      revisionInput.type = "text";
+      revisionInput.maxLength = 40;
+      revisionInput.required = true;
+      revisionInput.placeholder = "Revisionsbeteckning, t.ex. 01";
+      revisionInput.setAttribute("aria-label", "Revisionsbeteckning");
+      const descriptionInput = document.createElement("textarea");
+      descriptionInput.maxLength = 2000;
+      descriptionInput.required = true;
+      descriptionInput.rows = 2;
+      descriptionInput.placeholder = "Beskriv vad som har ändrats";
+      descriptionInput.setAttribute("aria-label", "Ändringsbeskrivning");
+      const fileInput = document.createElement("input");
+      fileInput.type = "file";
+      fileInput.accept = ".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.md";
+      fileInput.required = true;
+      fileInput.setAttribute("aria-label", "Ny revisionsfil");
+      const submit = makeButton("Spara ny revision", "button-primary", async () => {
+        if (!revisionInput.reportValidity() || !descriptionInput.reportValidity() || !fileInput.reportValidity()) return;
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        if (file.size > MAX_FILE_SIZE) return setNotice("Filen får vara högst 5 MB.", "error");
+        submit.disabled = true;
+        submit.textContent = "Laddar upp…";
+        try {
+          await request("documents.revisions.write", {
+            documentId: doc.documentId,
+            revision: revisionInput.value.trim(),
+            changeDescription: descriptionInput.value.trim(),
+            file
+          });
+          revisionCache.delete(doc.documentId);
+          await loadDocuments();
+          await loadRevisions(doc);
+          setNotice("Den nya revisionen har sparats och dokumentet har markerats för granskning.", "success");
+        } catch (error) {
+          setNotice(error.message || "Kunde inte spara revisionen.", "error");
+        } finally {
+          submit.disabled = false;
+          submit.textContent = "Spara ny revision";
+        }
+      });
+      form.append(formTitle, revisionInput, descriptionInput, fileInput, submit);
+      panel.appendChild(form);
+    }
+  }
+
+  async function loadRevisions(doc) {
+    expandedDocumentId = doc.documentId;
+    const panel = list.querySelector('[data-revisions="' + CSS.escape(doc.documentId) + '"]');
+    if (panel) {
+      const loading = document.createElement("p");
+      loading.className = "muted";
+      loading.textContent = "Hämtar revisionshistorik…";
+      panel.replaceChildren(loading);
+    }
+    try {
+      const result = await request("documents.revisions.read", { documentId: doc.documentId });
+      revisionCache.set(doc.documentId, result);
+      render();
+    } catch (error) {
+      if (panel) {
+        panel.replaceChildren();
+        const message = document.createElement("p");
+        message.className = "error-text";
+        message.textContent = error.message || "Kunde inte läsa revisionshistoriken.";
+        panel.appendChild(message);
+      }
+    }
+  }
+
   function render() {
     const query = $("#search").value.trim().toLocaleLowerCase("sv");
     const selectedCategory = $("#category").value;
     const selectedStatus = $("#status").value;
     const visible = documents.filter((doc) => {
       const code = categoryCode(doc.category);
-      const searchable = [doc.documentNumber, doc.title, categoryLabel(doc.category), doc.owner, doc.description, doc.fileName]
+      const searchable = [doc.documentNumber, doc.title, categoryLabel(doc.category), doc.owner, doc.description, doc.originalFileName]
         .map((value) => String(value || "").toLocaleLowerCase("sv")).join(" ");
       const statusMatches = !selectedStatus ||
         (selectedStatus === "draft" ? !["published", "in-review", "awaiting-approval", "needs-review", "archived"].includes(doc.status) : doc.status === selectedStatus);
@@ -98,52 +299,118 @@
       meta.textContent = [categoryLabel(doc.category), "Ansvarig: " + safeText(doc.owner), "Revision: " + safeText(doc.publishedRevision || doc.revision, "00")].join(" · ");
       const file = document.createElement("p");
       file.className = "file";
-      file.textContent = "Fil: " + safeText(doc.originalFileName || doc.fileName);
+      file.textContent = "Fil: " + safeText(doc.originalFileName);
       main.append(number, title, meta, file);
 
       const status = document.createElement("span");
       status.className = "status status-" + String(doc.status || "draft").replace(/[^a-z-]/g, "");
       status.textContent = statusLabel(doc.status);
-      card.append(main, status);
+      const actions = document.createElement("div");
+      actions.className = "document-actions";
+      actions.appendChild(makeButton(expandedDocumentId === doc.documentId ? "Dölj revisioner" : "Revisioner", "button-secondary", () => {
+        if (expandedDocumentId === doc.documentId) {
+          expandedDocumentId = "";
+          render();
+        } else {
+          expandedDocumentId = doc.documentId;
+          render();
+          loadRevisions(doc);
+        }
+      }));
+      if (doc.hasPublishedFile) {
+        actions.appendChild(makeButton("Ladda ner publicerad", "button-primary", () => downloadFile(doc.documentId)));
+      }
+      card.append(main, status, actions);
       list.appendChild(card);
-    });
-  }
 
-  function updateSummary() {
-    $("#total").textContent = documents.length;
-    $("#published").textContent = documents.filter((doc) => doc.status === "published").length;
-    $("#review").textContent = documents.filter((doc) => ["in-review", "awaiting-approval", "needs-review"].includes(doc.status)).length;
-    $("#archived").textContent = documents.filter((doc) => doc.status === "archived").length;
-  }
-
-  function populateCategories() {
-    const select = $("#category");
-    const selected = select.value;
-    select.replaceChildren(new Option("Alla kategorier", ""));
-    const used = new Set(documents.map((doc) => categoryCode(doc.category)).filter(Boolean));
-    categories.filter(([code]) => used.has(code)).forEach(([code, label]) => {
-      select.add(new Option(code + " · " + label, code));
+      if (expandedDocumentId === doc.documentId) {
+        const panel = document.createElement("section");
+        panel.className = "revision-panel";
+        panel.dataset.revisions = doc.documentId;
+        renderRevisionPanel(doc, panel);
+        list.appendChild(panel);
+      }
     });
-    if ([...select.options].some((option) => option.value === selected)) select.value = selected;
   }
 
   async function loadDocuments() {
     $("#refresh").disabled = true;
-    notice.textContent = "Hämtar dokumentregistret…";
-    notice.className = "notice";
+    setNotice("Hämtar dokumentregistret…");
     try {
       const result = await request("documents.read");
       documents = Array.isArray(result?.documents) ? result.documents.filter((doc) => doc.status !== "deleted") : [];
+      availableFiles = Array.isArray(result?.availableFiles) ? result.availableFiles : [];
       populateCategories();
+      populateAvailableFiles();
       updateSummary();
       render();
-      notice.textContent = "Dokumentregistret är uppdaterat.";
-      notice.className = "notice success";
+      setNotice("Dokumentregistret är uppdaterat.", "success");
     } catch (error) {
-      notice.textContent = error.message || "Kunde inte läsa dokumentregistret.";
-      notice.className = "notice error";
+      setNotice(error.message || "Kunde inte läsa dokumentregistret.", "error");
     } finally {
-      $("#refresh").disabled = !connected;
+      $("#refresh").disabled = !connected || !canRead;
+    }
+  }
+
+  function populateAvailableFiles() {
+    const select = $("#existing-file");
+    if (!select) return;
+    select.replaceChildren(new Option("Välj fil i dokumentmappen", ""));
+    availableFiles.forEach((name) => select.add(new Option(name, name)));
+  }
+
+  async function handleNewDocumentUpload() {
+    const form = $("#upload-form");
+    if (!form.checkValidity()) return form.reportValidity();
+    const file = $("#new-file").files?.[0];
+    if (!file) return setNotice("Välj en dokumentfil.", "error");
+    if (file.size > MAX_FILE_SIZE) return setNotice("Filen får vara högst 5 MB.", "error");
+    const button = $("#upload-document");
+    button.disabled = true;
+    button.textContent = "Laddar upp…";
+    try {
+      await request("documents.upload", {
+        title: $("#new-title").value.trim(),
+        category: $("#new-category").value,
+        documentNumber: $("#new-number").value.trim(),
+        owner: $("#new-owner").value.trim(),
+        description: $("#new-description").value.trim(),
+        file
+      });
+      form.reset();
+      await loadDocuments();
+      setNotice("Dokumentet har laddats upp och registrerats som utkast för granskning.", "success");
+    } catch (error) {
+      setNotice(error.message || "Kunde inte ladda upp dokumentet.", "error");
+    } finally {
+      button.disabled = false;
+      button.textContent = "Ladda upp och registrera";
+    }
+  }
+
+  async function handleExistingFileRegistration() {
+    const form = $("#register-form");
+    if (!form.checkValidity()) return form.reportValidity();
+    const button = $("#register-existing");
+    button.disabled = true;
+    button.textContent = "Registrerar…";
+    try {
+      await request("documents.write", {
+        fileName: $("#existing-file").value,
+        title: $("#existing-title").value.trim(),
+        category: $("#existing-category").value,
+        documentNumber: $("#existing-number").value.trim(),
+        owner: $("#existing-owner").value.trim(),
+        description: $("#existing-description").value.trim()
+      });
+      form.reset();
+      await loadDocuments();
+      setNotice("Den befintliga filen har registrerats som utkast.", "success");
+    } catch (error) {
+      setNotice(error.message || "Kunde inte registrera filen.", "error");
+    } finally {
+      button.disabled = false;
+      button.textContent = "Registrera befintlig fil";
     }
   }
 
@@ -153,16 +420,20 @@
     if (!message || message.namespace !== "pulstavla" || message.bridgeVersion !== BRIDGE_VERSION) return;
 
     if (message.type === "init") {
-      const granted = Array.isArray(message.capabilities) && message.capabilities.includes("api.documents.read");
+      const capabilities = Array.isArray(message.capabilities) ? message.capabilities : [];
+      canRead = capabilities.includes("api.documents.read");
+      canWrite = capabilities.includes("api.documents.write");
       connected = true;
-      connection.textContent = granted ? "Ansluten · Läsbehörighet aktiv" : "Ansluten · Behörighet saknas";
-      connection.className = "connection " + (granted ? "connected" : "disconnected");
-      $("#refresh").disabled = !granted;
-      if (granted) loadDocuments();
-      else {
-        notice.textContent = "Superadministratören behöver godkänna behörigheten documents.read för pluginet.";
-        notice.className = "notice error";
+      connection.textContent = canRead ? "Ansluten · Läsbehörighet aktiv" : "Ansluten · Behörighet saknas";
+      connection.className = "connection " + (canRead ? "connected" : "disconnected");
+      $("#refresh").disabled = !canRead;
+      $("#write-tools").hidden = !canWrite;
+      if (canWrite) {
+        addCategoryOptions($("#new-category"));
+        addCategoryOptions($("#existing-category"));
       }
+      if (canRead) loadDocuments();
+      else setNotice("Superadministratören behöver godkänna behörigheten documents.read.", "error");
       return;
     }
 
@@ -178,6 +449,8 @@
   $("#category").addEventListener("change", render);
   $("#status").addEventListener("change", render);
   $("#refresh").addEventListener("click", loadDocuments);
+  $("#upload-document").addEventListener("click", handleNewDocumentUpload);
+  $("#register-existing").addEventListener("click", handleExistingFileRegistration);
 
   window.parent.postMessage({
     namespace: "pulstavla", bridgeVersion: BRIDGE_VERSION,
