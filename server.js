@@ -527,7 +527,7 @@ pluginsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 71000);
 // Befintliga Pulstavla-funktioner registreras som inbyggda plugins.
 // De fortsätter använda sina befintliga React-komponenter och API-routes.
 const BUILTIN_PLUGINS = [
-  { id: "measuring-tools", name: "Mätverktyg", version: "Inbyggd", description: "Register, utlåning och kontroll av mätverktyg.", tab: "measuringTools" },
+  { id: "measuring-tools", name: "Mätverktyg", version: "Inbyggd", description: "Register, utlåning och kontroll av mätverktyg.", tab: "measuringTools", publicLoanMenuEnabled: true, publicLoanPageEnabled: true },
   { id: "measurement-protocol", name: "Mätprotokoll", version: "Inbyggd", description: "Skapa och hantera mätprotokoll.", tab: "matprotokoll" },
   { id: "document-control", name: "Dokumentstyrning", version: "Inbyggd", description: "Styrda dokument, revisioner och granskningar.", tab: "documentControl" },
 ];
@@ -564,6 +564,8 @@ function publicPluginRecord(plugin) {
     serverCodeApproved: plugin.serverCodeApproved === true,
     source: plugin.source || "zip",
     tab: plugin.tab || null,
+    publicLoanMenuEnabled: plugin.publicLoanMenuEnabled !== false,
+    publicLoanPageEnabled: plugin.publicLoanPageEnabled !== false,
     installedAt: plugin.installedAt,
   };
 }
@@ -580,6 +582,25 @@ function withBuiltinPluginDefaults(plugins = []) {
   }
   return merged;
 }
+
+function getPublicLoanSettings(callback) {
+  pluginsDB.findOne({ id: "measuring-tools" }, (err, plugin) => {
+    if (err) return callback(err);
+    callback(null, {
+      pluginEnabled: plugin?.enabled !== false,
+      publicLoanMenuEnabled: plugin?.publicLoanMenuEnabled !== false,
+      publicLoanPageEnabled: plugin?.publicLoanPageEnabled !== false,
+    });
+  });
+}
+
+app.get("/plugins/public-status", (req, res) => {
+  getPublicLoanSettings((err, settings) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa lånesidans inställningar." });
+    res.set("Cache-Control", "no-store");
+    res.json({ enabled: settings.pluginEnabled && settings.publicLoanPageEnabled });
+  });
+});
 
 app.get("/plugins/active", requireAuth, (req, res) => {
   pluginsDB.find({}, (err, storedPlugins) => {
@@ -664,6 +685,31 @@ app.put("/plugins/:id/enabled", requireAuth, requireSuAdmin, (req, res) => {
       });
       res.json({ success: true, enabled, message: enabled ? "Pluginet aktiverades." : "Pluginet inaktiverades." });
     });
+  });
+});
+
+app.put("/plugins/:id/public-access", requireAuth, requireSuAdmin, (req, res) => {
+  const id = String(req.params.id || "").toLowerCase();
+  if (id !== "measuring-tools") return res.status(404).json({ error: "Pluginet har inga publika åtkomstinställningar." });
+  const publicLoanMenuEnabled = req.body?.publicLoanMenuEnabled === true;
+  const publicLoanPageEnabled = req.body?.publicLoanPageEnabled === true;
+  pluginsDB.update({ id }, {
+    $set: { publicLoanMenuEnabled, publicLoanPageEnabled, updatedAt: new Date().toISOString(), updatedBy: req.user.id },
+  }, {}, (updateError, count) => {
+    if (updateError) return res.status(500).json({ error: "Kunde inte spara inställningarna för den publika lånesidan." });
+    if (!count) return res.status(404).json({ error: "Mätverktygspluginet hittades inte i registret." });
+    auditLogDB.insert({
+      timestamp: Date.now(), actor: req.user.name || req.user.username,
+      actorId: req.user.id, actorRole: req.user.role,
+      action: "Ändrade publik åtkomst för mätverktyg", area: "plugins",
+      entityType: "Plugin", entityId: id, entityLabel: "Mätverktyg",
+      method: "PUT", statusCode: 200,
+      details: [
+        `Menyval Låna mätverktyg: ${publicLoanMenuEnabled ? "på" : "av"}`,
+        `Publik sida /låna: ${publicLoanPageEnabled ? "på" : "av"}`,
+      ],
+    });
+    res.json({ success: true, publicLoanMenuEnabled, publicLoanPageEnabled });
   });
 });
 
@@ -2073,6 +2119,17 @@ function isMeasuringToolControlOverdue(tool) {
   return nextDate.getTime() < todayDate;
 }
 
+// Publika utlånings-API:er spärras på serversidan när pluginet eller lånesidan är inaktiverad.
+function requirePublicLoanPageEnabled(req, res, next) {
+  getPublicLoanSettings((err, settings) => {
+    if (err) return res.status(503).json({ error: "Kunde inte kontrollera om den publika lånesidan är aktiverad." });
+    if (!settings.pluginEnabled || !settings.publicLoanPageEnabled) {
+      return res.status(404).json({ error: "Den publika lånesidan är inaktiverad." });
+    }
+    next();
+  });
+}
+
 // Publik utlåning via /lanamatverktyg. Anställningsnummer verifieras mot användarregistret.
 const publicLoanAttempts = new Map();
 function allowPublicLoanAttempt(key) {
@@ -2084,7 +2141,7 @@ function allowPublicLoanAttempt(key) {
   return true;
 }
 
-app.get("/public/measuring-tools", (req, res) => {
+app.get("/public/measuring-tools", requirePublicLoanPageEnabled, (req, res) => {
   measuringToolsDB.find({}).sort({ toolNumber: 1 }).exec((err, tools) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa verktygsregistret." });
     const publicTools = tools
@@ -2111,7 +2168,7 @@ app.get("/public/measuring-tools", (req, res) => {
   });
 });
 
-app.post("/public/measuring-tools/:id/checkout", (req, res) => {
+app.post("/public/measuring-tools/:id/checkout", requirePublicLoanPageEnabled, (req, res) => {
   const employeeNumber = String(req.body?.employeeNumber || "").trim();
   const attemptKey = String(req.ip || "unknown");
   if (!employeeNumber || employeeNumber.length > 40) {
@@ -2165,7 +2222,7 @@ app.post("/public/measuring-tools/:id/checkout", (req, res) => {
   });
 });
 
-app.post("/public/measuring-tools/:id/return", (req, res) => {
+app.post("/public/measuring-tools/:id/return", requirePublicLoanPageEnabled, (req, res) => {
   const employeeNumber = String(req.body?.employeeNumber || "").trim();
   const attemptKey = String(req.ip || "unknown");
   if (!employeeNumber || employeeNumber.length > 40) {
