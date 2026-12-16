@@ -1,0 +1,192 @@
+(() => {
+  const BRIDGE_VERSION = 1;
+  const capabilities = new Set();
+  const pending = new Map();
+  let connected = false;
+
+  const $ = (selector) => document.querySelector(selector);
+  const connection = $("#connection");
+  const log = $("#log");
+
+  function showLog(value) {
+    log.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  }
+
+  function request(operation, payload) {
+    return new Promise((resolve, reject) => {
+      if (!connected) return reject(new Error("Pluginet är inte anslutet till Pulstavlan."));
+      const id = `plugin-api-test-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const message = {
+        namespace: "pulstavla",
+        bridgeVersion: BRIDGE_VERSION,
+        type: "api-request",
+        operation,
+        requestId: id,
+      };
+      if (payload !== undefined) message.payload = payload;
+      pending.set(id, { resolve, reject, operation });
+      window.parent.postMessage(message, "*");
+      setTimeout(() => {
+        const item = pending.get(id);
+        if (!item) return;
+        pending.delete(id);
+        reject(new Error("Timeout: inget svar från Pulstavlan."));
+      }, 25000);
+    });
+  }
+
+  function requireCapability(operation) {
+    if (!capabilities.has(`api.${operation}`)) {
+      throw new Error(`Behörigheten ${operation} är inte godkänd för pluginet.`);
+    }
+  }
+
+  async function call(operation, payload) {
+    try {
+      requireCapability(operation);
+      const result = await request(operation, payload);
+      showLog({ operation, ok: true, result });
+      return result;
+    } catch (error) {
+      showLog({ operation, ok: false, error: error.message });
+      throw error;
+    }
+  }
+
+  function renderList(target, items, label) {
+    const element = $(target);
+    if (!Array.isArray(items) || !items.length) {
+      element.textContent = "Inga poster returnerades.";
+      return;
+    }
+    const list = document.createElement("ul");
+    items.slice(0, 30).forEach((item) => {
+      const li = document.createElement("li");
+      li.textContent = label(item);
+      list.appendChild(li);
+    });
+    element.replaceChildren(list);
+    if (items.length > 30) {
+      const more = document.createElement("p");
+      more.textContent = `Visar 30 av ${items.length} poster.`;
+      element.appendChild(more);
+    }
+  }
+
+  function refreshCapabilities() {
+    const target = $("#capabilities");
+    target.replaceChildren();
+    const names = [
+      "activities.read", "activities.write", "orders.read",
+      "documents.read", "documents.write",
+      "measuring-tools.read", "measuring-tools.write",
+    ];
+    names.forEach((name) => {
+      const chip = document.createElement("span");
+      chip.className = `chip ${capabilities.has(`api.${name}`) ? "" : "denied"}`;
+      chip.textContent = name;
+      target.appendChild(chip);
+    });
+    document.querySelectorAll("[data-read],[data-write]").forEach((button) => {
+      const operation = button.dataset.read || button.dataset.write;
+      button.disabled = !capabilities.has(`api.${operation}`);
+    });
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent || event.origin !== "null") return;
+    const message = event.data;
+    if (!message || message.namespace !== "pulstavla" || message.bridgeVersion !== BRIDGE_VERSION) return;
+
+    if (message.type === "init") {
+      connected = true;
+      capabilities.clear();
+      (Array.isArray(message.capabilities) ? message.capabilities : []).forEach((item) => capabilities.add(item));
+      connection.textContent = `Ansluten · API ${message.plugin?.apiVersion ?? "?"}`;
+      connection.className = "status ready";
+      refreshCapabilities();
+      showLog({ connected: true, plugin: message.plugin, capabilities: [...capabilities] });
+      return;
+    }
+
+    if (message.type === "api-response" && pending.has(message.requestId)) {
+      const item = pending.get(message.requestId);
+      pending.delete(message.requestId);
+      if (message.error) item.reject(new Error(message.error.message || message.error.code || "API-fel"));
+      else item.resolve(message.result);
+    }
+  });
+
+  window.parent.postMessage({
+    namespace: "pulstavla",
+    bridgeVersion: BRIDGE_VERSION,
+    type: "ready",
+    apiVersion: 1,
+  }, "*");
+
+  document.querySelectorAll("[data-read]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const operation = button.dataset.read;
+      button.disabled = true;
+      try {
+        const result = await call(operation);
+        if (operation === "activities.read") {
+          renderList("#activities", result.activities, (item) => `#${item.id} · ${item.title} · ${item.responsible || "Ingen ansvarig"}`);
+        } else if (operation === "orders.read") {
+          renderList("#orders", result.orders, (item) => `${item.orderNumber} · ${item.customerName} · ${item.description}`);
+        } else if (operation === "documents.read") {
+          renderList("#documents", result.documents, (item) => `${item.documentNumber} · ${item.title} · ${item.status}`);
+          const select = $('#document-form select[name="fileName"]');
+          select.replaceChildren(new Option("Välj befintlig fil", ""));
+          (result.availableFiles || []).forEach((name) => select.add(new Option(name, name)));
+          $('#document-form button[type="submit"]').disabled = !result.availableFiles?.length || !capabilities.has("api.documents.write");
+        } else if (operation === "measuring-tools.read") {
+          renderList("#tools", result.tools, (item) => `${item.toolNumber} · ${item.type} · ${item.description}`);
+        }
+      } catch (error) {
+        const target = operation === "activities.read" ? "#activities" : operation === "orders.read" ? "#orders" : operation === "documents.read" ? "#documents" : "#tools";
+        $(target).textContent = error.message;
+      } finally {
+        refreshCapabilities();
+      }
+    });
+  });
+
+  $("#activity-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    if (!confirm("Skapa en riktig aktivitet i Pulstavlan?")) return;
+    try {
+      const result = await call("activities.write", {
+        action: "create",
+        title: form.get("title"),
+        responsible: form.get("responsible"),
+        description: form.get("description"),
+      });
+      $("#activities").textContent = `Aktivitet skapad: ${result.activity?.id || ""} · ${result.activity?.title || ""}`;
+    } catch (error) { $("#activities").textContent = error.message; }
+  });
+
+  $("#document-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    if (!form.get("fileName")) return;
+    if (!confirm(`Registrera filen "${form.get("fileName")}" som ett styrt dokument? Detta skapar en riktig dokumentpost.`)) return;
+    try {
+      const result = await call("documents.write", Object.fromEntries(form.entries()));
+      $("#documents").textContent = `Dokument registrerat: ${result.document?.documentNumber || ""} · ${result.document?.title || ""}`;
+    } catch (error) { $("#documents").textContent = error.message; }
+  });
+
+  $("#tool-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const payload = Object.fromEntries(form.entries());
+    payload.controlInterval = Number(payload.controlInterval);
+    if (!confirm(`Skapa mätverktyget "${payload.toolNumber}" i Pulstavlan? Detta skapar en riktig verktygspost.`)) return;
+    try {
+      const result = await call("measuring-tools.write", { action: "create", ...payload });
+      $("#tools").textContent = `Mätverktyg skapat: ${result.toolNumber || payload.toolNumber}`;
+    } catch (error) { $("#tools").textContent = error.message; }
+  });
+})();
