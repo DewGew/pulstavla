@@ -151,7 +151,7 @@ export default function PluginFrame({ plugin }) {
       pending.clear();
       window.removeEventListener("message", handleMessage);
     };
-  }, [plugin.id, plugin.apiVersion]);
+  }, [plugin.id, plugin.apiVersion, plugin.capabilities]);
 
   return (
     <iframe
