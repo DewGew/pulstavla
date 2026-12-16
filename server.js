@@ -780,8 +780,17 @@ app.post("/plugins/:id/api/documents", requireAuth, requirePluginApiPermission("
       createdBy: doc.createdBy || "",
       updatedBy: doc.updatedBy || "",
     }));
-    res.set("Cache-Control", "no-store");
-    res.json({ ok: true, operation: "documents.read", documents, limit: 1000, truncated: docs.length === 1000 });
+    fs.readdir(docsDir, { withFileTypes: true }, (fileErr, entries) => {
+      if (fileErr) return res.status(500).json({ error: "Kunde inte läsa dokumentmappen." });
+      const registeredNames = new Set((docs || []).map((doc) => doc.fileName).filter(Boolean));
+      const availableFiles = entries
+        .filter((entry) => entry.isFile() && !entry.name.startsWith("revision-"))
+        .map((entry) => entry.name)
+        .filter((name) => documentControlAllowedExtensions.has(path.extname(name).toLowerCase()) && !registeredNames.has(name))
+        .sort((a, b) => a.localeCompare(b, "sv"));
+      res.set("Cache-Control", "no-store");
+      res.json({ ok: true, operation: "documents.read", documents, availableFiles, limit: 1000, truncated: docs.length === 1000 });
+    });
   });
 });
 
