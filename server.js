@@ -13,7 +13,7 @@ import registerKpis from "./server/kpis.js";
 import { registerMcpOAuth } from "./server/mcpOAuth.js";
 import { registerMcpServer } from "./server/mcpServer.js";
 import { installPluginArchive } from "./server/pluginPackages.js";
-import { BUILTIN_PLUGINS, toPublicPluginRecord, withBuiltinPluginDefaults } from "./shared/pluginContract.js";
+import { BUILTIN_PLUGINS, PLUGIN_PERMISSION_CATALOG, toPublicPluginRecord, withBuiltinPluginDefaults } from "./shared/pluginContract.js";
 
 // PORT kan vara 0 i desktop-läge för att låta operativsystemet välja en ledig port.
 let PORT;
@@ -654,6 +654,46 @@ app.put("/plugins/:id/enabled", requireAuth, requireSuAdmin, (req, res) => {
   });
 });
 
+// Godkända behörigheter sparas separat från manifestets önskemål.
+// Detta registrerar endast administratörens beslut; det ger ännu ingen API-åtkomst.
+app.put("/plugins/:id/permissions", requireAuth, requireSuAdmin, (req, res) => {
+  const id = String(req.params.id || "").toLowerCase();
+  const requested = req.body?.permissions;
+  if (!Array.isArray(requested) || requested.length > 20 || requested.some((permission) => typeof permission !== "string")) {
+    return res.status(400).json({ error: "Skicka en lista med godkända behörighets-ID:n." });
+  }
+  const approvedPermissions = [...new Set(requested)];
+  if (approvedPermissions.some((permission) => !Object.hasOwn(PLUGIN_PERMISSION_CATALOG, permission))) {
+    return res.status(400).json({ error: "Listan innehåller en behörighet som Pulstavlan inte stöder." });
+  }
+  pluginsDB.findOne({ id }, (findError, plugin) => {
+    if (findError) return res.status(500).json({ error: "Kunde inte läsa pluginet." });
+    if (!plugin) return res.status(404).json({ error: "Pluginet hittades inte." });
+    const requestedPermissions = Array.isArray(plugin.permissions) ? plugin.permissions : [];
+    const notRequested = approvedPermissions.filter((permission) => !requestedPermissions.includes(permission));
+    if (notRequested.length) return res.status(400).json({ error: "Ett plugin kan endast få godkända behörigheter som det självt har begärt." });
+    const previous = Array.isArray(plugin.approvedPermissions) ? plugin.approvedPermissions : [];
+    const added = approvedPermissions.filter((permission) => !previous.includes(permission));
+    const removed = previous.filter((permission) => !approvedPermissions.includes(permission));
+    pluginsDB.update({ id }, {
+      $set: { approvedPermissions, permissionsReviewedAt: new Date().toISOString(), permissionsReviewedBy: req.user.id },
+    }, {}, (updateError) => {
+      if (updateError) return res.status(500).json({ error: "Kunde inte spara pluginets behörighetsbeslut." });
+      auditLogDB.insert({
+        timestamp: Date.now(), actor: req.user.name || req.user.username,
+        actorId: req.user.id, actorRole: req.user.role,
+        action: "Ändrade pluginbehörigheter", area: "plugins",
+        entityType: "Plugin", entityId: id, entityLabel: plugin.name,
+        method: "PUT", statusCode: 200,
+        details: [
+          ...added.map((permission) => "Godkände: " + permission),
+          ...removed.map((permission) => "Återkallade: " + permission),
+        ],
+      });
+      res.json({ success: true, approvedPermissions, message: "Behörighetsbeslutet sparades. Behörigheterna ger ännu ingen åtkomst till Pulstavlans data." });
+    });
+  });
+});
 app.put("/plugins/:id/public-access", requireAuth, requireSuAdmin, (req, res) => {
   const id = String(req.params.id || "").toLowerCase();
   if (id !== "measuring-tools") return res.status(404).json({ error: "Pluginet har inga publika åtkomstinställningar." });
