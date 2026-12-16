@@ -538,6 +538,7 @@ function publicPluginRecord(plugin) {
     entry: plugin.entry || "index.html",
     enabled: plugin.enabled === true,
     hasServerCode: plugin.hasServerCode === true,
+    serverCodeApproved: plugin.serverCodeApproved === true,
     installedAt: plugin.installedAt,
   };
 }
@@ -610,6 +611,39 @@ app.put("/plugins/:id/enabled", requireAuth, requireSuAdmin, (req, res) => {
         entityLabel: plugin.name, method: "PUT", statusCode: 200,
       });
       res.json({ success: true, enabled, message: enabled ? "Pluginet aktiverades." : "Pluginet inaktiverades." });
+    });
+  });
+});
+
+app.put("/plugins/:id/server-approval", requireAuth, requireSuAdmin, (req, res) => {
+  const id = String(req.params.id || "").toLowerCase();
+  const approved = req.body?.approved === true;
+  pluginsDB.findOne({ id }, (findError, plugin) => {
+    if (findError) return res.status(500).json({ error: "Kunde inte läsa pluginet." });
+    if (!plugin) return res.status(404).json({ error: "Pluginet hittades inte." });
+    if (!plugin.hasServerCode) return res.status(400).json({ error: "Pluginet innehåller ingen serverkod att granska." });
+    pluginsDB.update({ id }, {
+      $set: {
+        serverCodeApproved: approved,
+        serverCodeReviewedAt: approved ? new Date().toISOString() : null,
+        serverCodeReviewedBy: approved ? req.user.id : null,
+      },
+    }, {}, (updateError) => {
+      if (updateError) return res.status(500).json({ error: "Kunde inte spara serverkodens granskningsstatus." });
+      auditLogDB.insert({
+        timestamp: Date.now(), actor: req.user.name || req.user.username,
+        actorId: req.user.id, actorRole: req.user.role,
+        action: approved ? "Godkände granskning av plugin-serverkod" : "Återkallade granskning av plugin-serverkod",
+        area: "plugins", entityType: "Plugin", entityId: id,
+        entityLabel: plugin.name, method: "PUT", statusCode: 200,
+      });
+      res.json({
+        success: true,
+        approved,
+        message: approved
+          ? "Granskningen registrerades. Serverkoden körs fortfarande inte från ZIP-filen och måste integreras separat i en betrodd serverversion."
+          : "Serverkodens granskningsstatus återkallades.",
+      });
     });
   });
 });
