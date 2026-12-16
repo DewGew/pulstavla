@@ -62,6 +62,18 @@
     });
   }
 
+  function validateForm(formElement) {
+    formElement.querySelector(".form-error")?.remove();
+    if (formElement.checkValidity()) return true;
+    const invalid = formElement.querySelector(":invalid");
+    const message = document.createElement("p");
+    message.className = "form-error";
+    message.textContent = "Fyll i alla obligatoriska fält korrekt innan du fortsätter.";
+    formElement.appendChild(message);
+    invalid?.focus();
+    return false;
+  }
+
   function requireCapability(operation) {
     if (!capabilities.has(`api.${operation}`)) {
       throw new Error(`Behörigheten ${operation} är inte godkänd för pluginet.`);
@@ -168,7 +180,7 @@
           const select = $('#document-form select[name="fileName"]');
           select.replaceChildren(new Option("Välj befintlig fil", ""));
           (result.availableFiles || []).forEach((name) => select.add(new Option(name, name)));
-          $('#document-form button[type="submit"]').disabled = !result.availableFiles?.length || !capabilities.has("api.documents.write");
+          $('#document-form button[data-write="documents.write"]').disabled = !result.availableFiles?.length || !capabilities.has("api.documents.write");
         } else if (operation === "measuring-tools.read") {
           renderList("#tools", result.tools, (item) => `${item.toolNumber} · ${item.type} · ${item.description}`);
         }
@@ -181,10 +193,11 @@
     });
   });
 
-  $("#activity-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    if (!(await confirmInPage(event.currentTarget, "Skapa en riktig aktivitet i Pulstavlan?"))) return;
+  $('#activity-form button[data-write="activities.write"]').addEventListener("click", async () => {
+    const formElement = $("#activity-form");
+    if (!validateForm(formElement)) return;
+    const form = new FormData(formElement);
+    if (!(await confirmInPage(formElement, "Skapa en riktig aktivitet i Pulstavlan?"))) return;
     try {
       const result = await call("activities.write", {
         action: "create",
@@ -196,23 +209,25 @@
     } catch (error) { $("#activities").textContent = error.message; }
   });
 
-  $("#document-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  $('#document-form button[data-write="documents.write"]').addEventListener("click", async () => {
+    const formElement = $("#document-form");
+    if (!validateForm(formElement)) return;
+    const form = new FormData(formElement);
     if (!form.get("fileName")) return;
-    if (!(await confirmInPage(event.currentTarget, `Registrera filen "${form.get("fileName")}" som ett styrt dokument? Detta skapar en riktig dokumentpost.`))) return;
+    if (!(await confirmInPage(formElement, `Registrera filen "${form.get("fileName")}" som ett styrt dokument? Detta skapar en riktig dokumentpost.`))) return;
     try {
       const result = await call("documents.write", Object.fromEntries(form.entries()));
       $("#documents").textContent = `Dokument registrerat: ${result.document?.documentNumber || ""} · ${result.document?.title || ""}`;
     } catch (error) { $("#documents").textContent = error.message; }
   });
 
-  $("#tool-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  $('#tool-form button[data-write="measuring-tools.write"]').addEventListener("click", async () => {
+    const formElement = $("#tool-form");
+    if (!validateForm(formElement)) return;
+    const form = new FormData(formElement);
     const payload = Object.fromEntries(form.entries());
     payload.controlInterval = Number(payload.controlInterval);
-    if (!(await confirmInPage(event.currentTarget, `Skapa mätverktyget "${payload.toolNumber}" i Pulstavlan? Detta skapar en riktig verktygspost.`))) return;
+    if (!(await confirmInPage(formElement, `Skapa mätverktyget "${payload.toolNumber}" i Pulstavlan? Detta skapar en riktig verktygspost.`))) return;
     try {
       const result = await call("measuring-tools.write", { action: "create", ...payload });
       $("#tools").textContent = `Mätverktyg skapat: ${result.toolNumber || payload.toolNumber}`;
