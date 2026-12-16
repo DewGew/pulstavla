@@ -549,15 +549,20 @@ return (
                     Dokumentstyrning
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenMenu(false);
-                    window.open("/låna", "_blank", "noopener,noreferrer");
-                  }}
-                >
-                  Låna mätverktyg
-                </button>
+                {installedPlugins.some((plugin) =>
+                  plugin.id === "measuring-tools" && plugin.enabled &&
+                  plugin.publicLoanMenuEnabled !== false
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(false);
+                      window.open("/låna", "_blank", "noopener,noreferrer");
+                    }}
+                  >
+                    Låna mätverktyg
+                  </button>
+                )}
                 {installedPlugins.filter((plugin) => plugin.source !== "builtin").map((plugin) => (
                   <button
                     key={plugin.id}
