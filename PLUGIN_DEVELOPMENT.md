@@ -70,8 +70,11 @@ Pluginet och Pulstavlan kommunicerar via ett begränsat `window.postMessage`-pro
 - Pulstavlan accepterar endast meddelanden från exakt den aktuella iframe-instansen och med `event.origin === "null"`.
 - Alla meddelanden måste använda namespace `pulstavla` och bryggversion `1`.
 - Pluginet inleder meddelandeflödet genom att skicka `ready` med sin manifestversion som `apiVersion`. Pulstavlan svarar med `init` endast om versionerna matchar.
-- `init` innehåller endast pluginets ID, API-version och en tom lista `capabilities`. Inga användaruppgifter, tokens eller verksamhetsdata skickas.
-- `ping`/`pong` är den enda ytterligare tillåtna operationen. Okända meddelandetyper ignoreras.
+- `init` innehåller pluginets ID, API-version och capability-listan `["api.ping"]`. Inga användaruppgifter, tokens eller verksamhetsdata skickas.
+- `ping`/`pong` är en lokal bryggkontroll. Därutöver kan pluginet begära den enda serveroperationen `api.ping` via meddelandetypen `api-request`.
+- Värdsidan gör HTTP-anropet till `POST /plugins/:id/api/ping` med Pulstavlans befintliga inloggningstoken. Token läses och används endast i värdsidans kontext och skickas aldrig till iframen.
+- Servern kräver en giltig användarsession och kontrollerar på nytt att pluginet finns, är aktivt och inte innehåller spärrad serverkod. Svaret innehåller endast pluginets ID, namn, API-version och serverns tid.
+- Värdsidan accepterar endast operationen `ping`, kontrollerar iframe-källa/origin, begränsar anropsfrekvensen och skickar ett begränsat svar tillbaka till samma iframe. Andra operationer avvisas.
 - Pulstavlan måste använda target origin `"*"` när den svarar till iframen, eftersom sandboxen ger den en opaque origin. Det är säkert här eftersom mottagaren först verifieras med `event.source` och `event.origin`, och svaren innehåller ingen känslig information.
 
 Exempel på minsta handshake i pluginets `app.js`:
@@ -116,7 +119,7 @@ function pingPulstavlan(requestId) {
 }
 ```
 
-Bryggan är medvetet begränsad till handshake och ping/pong. Nästa steg blir att utforma behörighetsmodellen och därefter lägga till uttryckligen tillåtna API-operationer. Lägg inte till dataåtkomst genom att utöka meddelandehanteraren utan att först införa serverbaserad behörighetskontroll.
+Den första serveroperationen är medvetet begränsad till diagnostisk ping och ger ingen dataåtkomst. Nästa steg är att koppla varje framtida dataoperation till en specifik godkänd behörighet och kontrollera den på servern vid varje anrop. Lägg inte till dataåtkomst genom att utöka meddelandehanteraren utan sådan kontroll.
 
 ## Säkerhetsregler i nuvarande version
 
