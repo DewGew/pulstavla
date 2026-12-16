@@ -643,7 +643,7 @@ app.get("/plugin-view/:id", (req, res) => {
   const id = String(req.params.id || "").toLowerCase();
   pluginsDB.findOne({ id, enabled: true, hasServerCode: { $ne: true } }, (err, plugin) => {
     if (err || !plugin) return res.sendStatus(404);
-    res.set("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+    res.set("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'");
     res.set("X-Content-Type-Options", "nosniff");
     const entryPath = path.join(pluginInstallDir, id, plugin.entry || "index.html");
     fs.readFile(entryPath, "utf8", (readError, html) => {
