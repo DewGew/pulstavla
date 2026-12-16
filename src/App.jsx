@@ -558,7 +558,7 @@ return (
                 >
                   Låna mätverktyg
                 </button>
-                {installedPlugins.map((plugin) => (
+                {installedPlugins.filter((plugin) => plugin.source !== "builtin").map((plugin) => (
                   <button
                     key={plugin.id}
                     className={activeTab === `plugin:${plugin.id}` ? "active" : ""}
