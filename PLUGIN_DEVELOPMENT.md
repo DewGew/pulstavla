@@ -31,6 +31,12 @@ Superadministratören godkänner eller återkallar varje begärd behörighet sep
 
 En pluginuppdatering som begär nya behörigheter ska behandlas som en ny begäran. Tidigare godkännanden får inte automatiskt utökas till nya behörighets-ID:n.
 
+## Referensplugin för API-test
+
+Ett färdigt exempelplugin finns i `examples/plugin-api-test/`. Det begär samtliga sju dataoperationer och visar aktiva capabilities, läsresultat samt formulär för de tre skrivoperationerna. Skrivning kräver alltid ett aktivt klick och en bekräftelsedialog eftersom den påverkar riktiga Pulstavla-poster.
+
+Se `examples/plugin-api-test/README.md` för instruktioner om hur mappen paketeras som ZIP och installeras för test. Lägg endast filerna i pluginmappen i ZIP-filens rot så att `manifest.json` hamnar direkt i roten.
+
 ## ZIP-format
 
 Ett plugin installeras som en ZIP-fil. `manifest.json` måste ligga i ZIP-filens rot och peka på en HTML-startfil.
