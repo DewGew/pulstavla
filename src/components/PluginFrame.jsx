@@ -197,7 +197,7 @@ export default function PluginFrame({ plugin }) {
       className="installed-plugin-frame"
       title={plugin.name}
       src={`/plugin-view/${encodeURIComponent(plugin.id)}`}
-      sandbox="allow-scripts"
+      sandbox="allow-scripts allow-downloads"
       referrerPolicy="no-referrer"
     />
   );
