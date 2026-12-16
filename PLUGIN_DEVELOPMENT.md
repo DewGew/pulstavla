@@ -8,8 +8,28 @@ Mätverktyg, Mätprotokoll och Dokumentstyrning är registrerade som inbyggda pl
 
 Alla plugins följer plugin-API version `1`. Fältet `apiVersion` kan anges i manifestet och utelämnas för äldre paket; utelämnat värde tolkas som version `1`. Okända API-versioner avvisas vid installation.
 
-Pluginets metadata normaliseras enligt ett gemensamt kontrakt: `id`, `name`, `version`, `apiVersion`, `description`, `entry` och `permissions`. Behörighetsnamnen deklareras i manifestet, men ger ännu ingen åtkomst till Pulstavlans data. Det kräver ett separat behörighetsstyrt API i ett senare steg.
+Pluginets metadata normaliseras enligt ett gemensamt kontrakt: `id`, `name`, `version`, `apiVersion`, `description`, `entry` och `permissions`. `permissions` är en lista med ID:n ur Pulstavlans tillåtna behörighetskatalog. Okända behörigheter avvisas vid installation. En begärd behörighet är aldrig automatiskt godkänd.
 
+## Behörighetsmodell
+
+Följande behörighets-ID:n kan deklareras i manifestet:
+
+| ID | Betydelse | Risknivå |
+|---|---|---|
+| `profile.read` | Läsa begränsade profiluppgifter | Lägre |
+| `activities.read` | Läsa aktiviteter | Lägre |
+| `activities.write` | Skapa och ändra aktiviteter | Högre |
+| `orders.read` | Läsa orderinformation | Lägre |
+| `documents.read` | Läsa dokument och metadata | Lägre |
+| `documents.write` | Skapa och ändra dokument | Högre |
+| `measuring-tools.read` | Läsa mätverktygsregistret | Lägre |
+| `measuring-tools.write` | Ändra mätverktygsinformation | Högre |
+
+Superadministratören godkänner eller återkallar varje begärd behörighet separat i pluginhanteraren. Servern accepterar endast behörigheter som både finns i katalogen och uttryckligen begärts av pluginet. Godkända ID:n sparas separat från manifestets `permissions`, tillsammans med tidpunkt och administratörens ID. Ändringar registreras i Pulstavlans granskningslogg.
+
+**Viktigt:** detta steg implementerar endast begäran och administrativt godkännande. Behörigheterna ger ännu ingen faktisk åtkomst till data eller API:er. De skickas inte som aktiva capabilities till iframe-bryggan. Varje framtida API-operation måste kontrollera inloggad användare, pluginets aktiva status och aktuell godkänd behörighet på servern vid varje anrop.
+
+En pluginuppdatering som begär nya behörigheter ska behandlas som en ny begäran. Tidigare godkännanden får inte automatiskt utökas till nya behörighets-ID:n.
 ## ZIP-format
 
 Ett plugin installeras som en ZIP-fil. `manifest.json` måste ligga i ZIP-filens rot och peka på en HTML-startfil.
