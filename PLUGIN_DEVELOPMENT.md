@@ -4,6 +4,12 @@
 
 Mätverktyg, Mätprotokoll och Dokumentstyrning är registrerade som inbyggda plugins. De visas i pluginhanteraren och kan aktiveras eller inaktiveras där. De fortsätter använda Pulstavlans befintliga React-komponenter och API-routes; deras interna kod har ännu inte flyttats till externa ZIP-paket.
 
+## Gemensamt plugin-kontrakt
+
+Alla plugins följer plugin-API version `1`. Fältet `apiVersion` kan anges i manifestet och utelämnas för äldre paket; utelämnat värde tolkas som version `1`. Okända API-versioner avvisas vid installation.
+
+Pluginets metadata normaliseras enligt ett gemensamt kontrakt: `id`, `name`, `version`, `apiVersion`, `description`, `entry` och `permissions`. Behörighetsnamnen deklareras i manifestet, men ger ännu ingen åtkomst till Pulstavlans data. Det kräver ett separat behörighetsstyrt API i ett senare steg.
+
 ## ZIP-format
 
 Ett plugin installeras som en ZIP-fil. `manifest.json` måste ligga i ZIP-filens rot och peka på en HTML-startfil.
@@ -15,6 +21,7 @@ Exempel på `manifest.json`:
   "id": "hello-plugin",
   "name": "Mitt plugin",
   "version": "1.0.0",
+  "apiVersion": 1,
   "description": "Exempel på ett fristående plugin.",
   "entry": "index.html",
   "permissions": [],
@@ -47,4 +54,4 @@ Relativa länkar till CSS, JavaScript och bilder fungerar. Pluginet öppnas i en
 
 ## Begränsningar och nästa steg
 
-Det här är grundversionen av pluginhanteraren. Den har ännu inget behörighetsstyrt API för plugin-till-data, ingen automatisk uppdateringskanal och ingen publik pluginbutik. Lägg inte hemligheter eller känslig information i pluginpaket.
+Det gemensamma plugin-kontraktet och API-versioneringen är nu på plats. Pluginet körs fortfarande som en fristående frontend i en sandboxad iframe. Det finns ännu inget behörighetsstyrt API för plugin-till-data, ingen automatisk uppdateringskanal och ingen publik pluginbutik. Lägg inte hemligheter eller känslig information i pluginpaket.
