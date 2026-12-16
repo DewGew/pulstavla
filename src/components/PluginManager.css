@@ -326,3 +326,35 @@
 .plugin-manager h3 {
   color: var(--header-text);
 }
+
+
+.plugin-permissions {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--plugin-border);
+  border-radius: 9px;
+}
+.plugin-permissions > p {
+  margin: -4px 0 2px;
+  font-size: 0.85rem;
+}
+.plugin-permission-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.plugin-permission-option input {
+  margin-top: 4px;
+  accent-color: var(--primary-color, #2563eb);
+}
+.plugin-permission-option span {
+  display: grid;
+  gap: 3px;
+}
+.plugin-permission-option small {
+  color: var(--plugin-muted);
+  font-weight: 400;
+}
