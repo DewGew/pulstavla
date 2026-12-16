@@ -2,7 +2,7 @@
 
 Detta är en fristående pluginversion av Dokumentstyrning. Den använder Pulstavlans behörighetskontrollerade plugin-API och samma dokumentregister och filarkiv som den inbyggda modulen.
 
-## Funktioner i 0.3.0
+## Funktioner i 0.3.1
 
 - Läser dokumentregistret och visar dokumentnummer, titel, kategori, ansvarig, filnamn, revision och status.
 - Filtrerar dokument lokalt på fritext, kategori och status.
@@ -50,3 +50,8 @@ Granskare och godkännare måste vara administratörer. Pluginet visar gransknin
 Den fristående pluginen innehåller nu uppladdning, revisionshistorik samt gransknings- och publiceringsflöde. Arkivering och borttagning ligger fortfarande i den inbyggda modulen.
 
 Den inbyggda modulen ska ligga kvar tills hela funktionaliteten har flyttats och verifierats. Pluginet tar inte bort eller migrerar befintliga dokument, revisionsfiler eller historik.
+
+
+### Felsökning av granskningsflödet (0.3.1)
+
+Om användarlistan eller granskningsknapparna inte visas visar pluginen nu det faktiska API-felet i stället för att dölja alla fel som ett behörighetsmeddelande. Kontrollera att både servern och frontend är uppdaterade och att pluginen har godkända behörigheter `documents.read` och `documents.write`.
