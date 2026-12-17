@@ -4694,6 +4694,79 @@ app.post("/plugins/:id/api/documents/workflow/approval", requireAuth, requirePlu
   });
 });
 
+
+// Arkivera ett publicerat dokument via det fristående Dokumentstyrningspluginet.
+// Samma regel som den inbyggda modulen: dokumentfil och revisionshistorik bevaras.
+app.post("/plugins/:id/api/documents/archive", requireAuth, requirePluginApiPermission("documents.write"), requireAdmin, (req, res) => {
+  const documentId = typeof req.body?.documentId === "string" ? req.body.documentId.trim() : "";
+  if (!documentId || documentId.length > 100) return res.status(400).json({ error: "Ett giltigt dokument-ID krävs." });
+  documentControlDB.findOne({ documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (findErr, doc) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    if (doc.status !== "published" || !doc.publishedAt) {
+      return res.status(409).json({ error: "Endast publicerade dokument kan arkiveras." });
+    }
+    const now = new Date().toISOString();
+    documentControlDB.update({ _id: doc._id, status: "published" }, {
+      $set: {
+        status: "archived",
+        archivedAt: now,
+        archivedBy: req.user.name || req.user.username,
+        updatedAt: now,
+        updatedBy: req.user.name || req.user.username
+      }
+    }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte arkivera dokumentet." });
+      if (!changed) return res.status(409).json({ error: "Dokumentets status har ändrats. Uppdatera registret." });
+      documentControlEvent(doc.documentId, "document-archived", {
+        documentNumber: doc.documentNumber, title: doc.title
+      }, req, (eventErr) => {
+        if (eventErr) return res.status(500).json({ error: "Dokumentet arkiverades, men händelsen kunde inte loggas." });
+        recordPluginApiAudit(req, "Arkiverade dokument via plugin-API", "Document", doc.documentId, doc.documentNumber + " – " + doc.title, 200);
+        res.set("Cache-Control", "no-store");
+        res.json({ ok: true, status: "archived" });
+      });
+    });
+  });
+});
+
+// Mjuk borttagning av opublicerade dokument. Inga filer, revisioner eller historik raderas.
+app.post("/plugins/:id/api/documents/delete", requireAuth, requirePluginApiPermission("documents.write"), requireAdmin, (req, res) => {
+  const documentId = typeof req.body?.documentId === "string" ? req.body.documentId.trim() : "";
+  if (!documentId || documentId.length > 100) return res.status(400).json({ error: "Ett giltigt dokument-ID krävs." });
+  documentControlDB.findOne({ documentId, recordType: { $nin: ["revision", "counter", "event"] } }, (findErr, doc) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa dokumentet." });
+    if (!doc) return res.status(404).json({ error: "Dokumentet hittades inte." });
+    if (doc.status === "published" || doc.publishedAt) {
+      return res.status(409).json({ error: "Publicerade dokument kan inte tas bort. Arkivera dokumentet i stället." });
+    }
+    if (doc.status === "archived" || doc.status === "deleted") {
+      return res.status(409).json({ error: "Dokumentet är redan avslutat." });
+    }
+    const now = new Date().toISOString();
+    documentControlDB.update({ _id: doc._id, status: doc.status }, {
+      $set: {
+        status: "deleted",
+        deletedAt: now,
+        deletedBy: req.user.name || req.user.username,
+        updatedAt: now,
+        updatedBy: req.user.name || req.user.username
+      }
+    }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte ta bort dokumentet." });
+      if (!changed) return res.status(409).json({ error: "Dokumentets status har ändrats. Uppdatera registret." });
+      documentControlEvent(doc.documentId, "document-deleted", {
+        documentNumber: doc.documentNumber, title: doc.title, previousStatus: doc.status
+      }, req, (eventErr) => {
+        if (eventErr) return res.status(500).json({ error: "Dokumentet markerades som borttaget, men händelsen kunde inte loggas." });
+        recordPluginApiAudit(req, "Markerade dokument som borttagna via plugin-API", "Document", doc.documentId, doc.documentNumber + " – " + doc.title, 200);
+        res.set("Cache-Control", "no-store");
+        res.json({ ok: true, status: "deleted" });
+      });
+    });
+  });
+});
+
 /* ---------------- QUALITY RECORDS ---------------- */
 app.get("/quality-records", requireAuth, (req, res) => {
   documentControlDB.find({ recordType: "quality-record" }).sort({ createdAt: -1 }).exec((err, records) => {
