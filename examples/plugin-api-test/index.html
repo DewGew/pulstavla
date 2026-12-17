@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plugin API – testverktyg</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p class="eyebrow">PULSTAVLA · UTVECKLARVERKTYG</p>
+        <h1>Plugin API – testverktyg</h1>
+        <p class="muted">Testa läs- och skrivoperationer via den sandboxade pluginbryggan.</p>
+      </div>
+      <span id="connection" class="status">Ansluter…</span>
+    </header>
+
+    <section class="notice">
+      <strong>Testmiljö</strong>
+      <p>Skrivoperationerna ändrar riktiga poster i Pulstavlans databas. Använd testvärden och klicka bara när du vill utföra ändringen. Pluginet skapar eller ändrar inget automatiskt.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Behörigheter</h2>
+      <div id="capabilities" class="chips"><span class="muted">Väntar på Pulstavlan…</span></div>
+    </section>
+
+    <section class="grid">
+      <article class="panel">
+        <div class="panel-heading"><h2>Aktiviteter</h2><button data-read="activities.read">Läs aktiviteter</button></div>
+        <div id="activities" class="result muted">Inga data hämtade.</div>
+        <form id="activity-form">
+          <h3>Skapa testaktivitet</h3>
+          <label>Titel<input name="title" required maxlength="200" value="TEST – plugin API"></label>
+          <label>Ansvarig<input name="responsible" maxlength="120" placeholder="Testanvändare"></label>
+          <label>Beskrivning<textarea name="description" maxlength="5000">Skapad från plugin-api-test.</textarea></label>
+          <button type="button" data-write="activities.write">Skapa aktivitet</button>
+        </form>
+      </article>
+
+      <article class="panel">
+        <div class="panel-heading"><h2>Order</h2><button data-read="orders.read">Läs order</button></div>
+        <div id="orders" class="result muted">Inga data hämtade.</div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-heading"><h2>Dokument</h2><button data-read="documents.read">Läs dokument</button></div>
+        <div id="documents" class="result muted">Inga data hämtade.</div>
+        <form id="document-form">
+          <h3>Registrera befintlig fil</h3>
+          <label>Fil i dokumentmappen<select name="fileName" required><option value="">Läs dokument först</option></select></label>
+          <label>Titel<input name="title" required maxlength="200" value="TEST – plugin API"></label>
+          <label>Kategori<select name="category" required>
+            <option value="RUT">RUT – Rutiner</option><option value="INS">INS – Instruktioner</option>
+            <option value="MAL">MAL – Mallar och formulär</option><option value="PRO">PRO – Processbeskrivningar</option>
+            <option value="POL">POL – Policy och mål</option>
+          </select></label>
+          <label>Ägare<input name="owner" maxlength="120" placeholder="Testägare"></label>
+          <label>Beskrivning<input name="description" maxlength="1000" value="Registrerad via plugin-api-test."></label>
+          <button type="button" data-write="documents.write">Registrera dokument</button>
+          <p class="hint">Kräver admin eller superadmin och en redan uppladdad fil.</p>
+        </form>
+      </article>
+
+      <article class="panel">
+        <div class="panel-heading"><h2>Mätverktyg</h2><button data-read="measuring-tools.read">Läs mätverktyg</button></div>
+        <div id="tools" class="result muted">Inga data hämtade.</div>
+        <form id="tool-form">
+          <h3>Skapa testverktyg</h3>
+          <label>Verktygsnummer<input name="toolNumber" required maxlength="80" placeholder="TEST-API-001"></label>
+          <label>Typ<input name="type" required maxlength="80" value="Testverktyg"></label>
+          <label>Beskrivning<input name="description" required maxlength="200" value="Test från plugin API"></label>
+          <label>Tillverkare<input name="manufacturer" maxlength="120" value="Test"></label>
+          <label>Plats<input name="location" maxlength="120" value="Test"></label>
+          <label>Kontrollintervall (dagar)<input name="controlInterval" type="number" min="0" max="3650" value="0"></label>
+          <label>Senaste kontrolldatum<input name="lastControlDate" type="date"></label>
+          <button type="button" data-write="measuring-tools.write">Skapa mätverktyg</button>
+          <p class="hint">Kräver admin/superadmin eller särskild mätverktygsbehörighet.</p>
+        </form>
+      </article>
+    </section>
+
+    <section class="panel">
+      <h2>Senaste API-svar</h2>
+      <pre id="log" aria-live="polite">Väntar på anrop…</pre>
+    </section>
+  </main>
+</body>
+</html>

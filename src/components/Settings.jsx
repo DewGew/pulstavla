@@ -37,6 +37,7 @@ export default function Settings() {
 	const [saving, setSaving] = useState(false);
 	const [message, setMessage] = useState("");
 	const [activeTab, setActiveTab] = useState("general");
+	const [checklistPluginEnabled, setChecklistPluginEnabled] = useState(null);
 	const [selectedGroup, setSelectedGroup] = useState("");
 	const [mcpUsers, setMcpUsers] = useState([]);
 	const [mcpAllowedUsers, setMcpAllowedUsers] = useState([]);
@@ -56,6 +57,40 @@ export default function Settings() {
 	const currentUser = JSON.parse(localStorage.getItem("user"));
 	const canEdit = currentUser?.role === "suAdmin";
 	const canManageMcp = ["admin", "suAdmin"].includes(currentUser?.role);
+
+  useEffect(() => {
+    let active = true;
+    const loadChecklistPlugin = async () => {
+      try {
+        const response = await apiFetch("/plugins/active", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const data = await response.json();
+        const enabled = Array.isArray(data.plugins) &&
+          data.plugins.some((plugin) => plugin.id === "checklist" && plugin.enabled === true);
+        if (active) setChecklistPluginEnabled(enabled);
+      } catch (error) {
+        console.warn("Kunde inte läsa checklistpluginets status:", error);
+        if (active) setChecklistPluginEnabled(false);
+      }
+    };
+
+    loadChecklistPlugin();
+    window.addEventListener("pluginsUpdated", loadChecklistPlugin);
+    return () => {
+      active = false;
+      window.removeEventListener("pluginsUpdated", loadChecklistPlugin);
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (checklistPluginEnabled === false && activeTab === "checklistor") {
+      setActiveTab("general");
+    }
+  }, [checklistPluginEnabled, activeTab]);
+
 	const [imageExists, setImageExists] = useState(true);
 	
 	const FRAS_DEFAULT_CHECKLIST = {
@@ -430,12 +465,14 @@ export default function Settings() {
 				>
 					Resurser
 				</button>
-				<button
-					className={activeTab === "checklistor" ? "active" : ""}
-					onClick={() => setActiveTab("checklistor")}
-				>
-					Checklistor
-				</button>
+{checklistPluginEnabled === true && (
+					<button
+						className={activeTab === "checklistor" ? "active" : ""}
+						onClick={() => setActiveTab("checklistor")}
+					>
+						Checklistor
+					</button>
+				)}
 				
 				{canManageMcp && (
 					<button

@@ -1,5 +1,7 @@
 import { lazy, Suspense, useState, useEffect, useCallback } from "react";
 import { useSettings } from "./components/SettingsContext";
+import { isPluginEnabled } from "../shared/pluginContract.js";
+import PluginFrame from "./components/PluginFrame";
 import Login from "./components/Login";
 import DashboardView from "./dashboard/DashboardView";
 
@@ -33,6 +35,7 @@ const PublicMeasuringTools = lazy(() => import("./components/PublicMeasuringTool
 const KpiAdmin = lazy(() => import("./dashboard/KpiAdmin"));
 const Notifications = lazy(() => import("./components/Notifications"));
 const AuditLog = lazy(() => import("./components/AuditLog"));
+const PluginManager = lazy(() => import("./components/PluginManager"));
 
 
 const today = new Date().toLocaleDateString("sv-SE", {
@@ -52,6 +55,7 @@ export default function App() {
   const [notificationAttention, setNotificationAttention] = useState(false);
   const [notificationToast, setNotificationToast] = useState(false);
   const [canAccessMeasuringTools, setCanAccessMeasuringTools] = useState(false);
+  const [installedPlugins, setInstalledPlugins] = useState([]);
   const [maintenanceStatus, setMaintenanceStatus] = useState(null);
   
   /* ------------------- FULLSCREEN ------------------- */
@@ -207,6 +211,35 @@ export default function App() {
       });
 
     return () => { active = false; };
+  }, [user]);
+
+  /* ------------------- INSTALLED PLUGINS ------------------- */
+  useEffect(() => {
+    if (!user) {
+      setInstalledPlugins([]);
+      return;
+    }
+    let active = true;
+    const loadPlugins = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        const response = await fetch(`${API_URL}/plugins/active`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (active) setInstalledPlugins(Array.isArray(data.plugins) ? data.plugins : []);
+      } catch (error) {
+        console.warn("Kunde inte läsa aktiva plugins:", error.message);
+      }
+    };
+    loadPlugins();
+    window.addEventListener("pluginsUpdated", loadPlugins);
+    return () => {
+      active = false;
+      window.removeEventListener("pluginsUpdated", loadPlugins);
+    };
   }, [user]);
 
   /* ------------------- NOTIFICATION BADGE ------------------- */
@@ -405,18 +438,20 @@ return (
           Aktiviteter
         </button>
 
-        <button
-          className={activeTab === "measuringTools" ? "active" : ""}
-          onClick={() => {
-            setActiveTab("measuringTools");
-            setOpenMenu(false);
-          }}
-        >
-          Mätverktyg
-        </button>
+        {isPluginEnabled(installedPlugins, "measuring-tools") && (
+          <button
+            className={activeTab === "measuringTools" ? "active" : ""}
+            onClick={() => {
+              setActiveTab("measuringTools");
+              setOpenMenu(false);
+            }}
+          >
+            Mätverktyg
+          </button>
+        )}
 
 
-        {user?.role !== "view" && (
+        {user?.role !== "view" && isPluginEnabled(installedPlugins, "checklist") && (
           <button
             className={activeTab === "checklist" ? "active" : ""}
             onClick={() => {
@@ -462,7 +497,7 @@ return (
                   Kundorder
                 </button>
 
-                {user?.role === "suAdmin" && (
+                {["admin", "suAdmin"].includes(user?.role) && (
                   <button
                     className={activeTab === "production" ? "active" : ""}
                     onClick={() => {
@@ -484,15 +519,17 @@ return (
                     Nyckeltal
                   </button>
                 )}
-                <button
-                  className={activeTab === "matprotokoll" ? "active" : ""}
-                  onClick={() => {
-                    setActiveTab("matprotokoll");
-                    setOpenMenu(false);
-                  }}
-                >
-                  Mätprotokoll
-                </button>
+                {isPluginEnabled(installedPlugins, "measurement-protocol") && (
+                  <button
+                    className={activeTab === "matprotokoll" ? "active" : ""}
+                    onClick={() => {
+                      setActiveTab("matprotokoll");
+                      setOpenMenu(false);
+                    }}
+                  >
+                    Mätprotokoll
+                  </button>
+                )}
                 <button
                   className={activeTab === "documents" ? "active" : ""}
                   onClick={() => {
@@ -502,15 +539,33 @@ return (
                 >
                   Dokument
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenMenu(false);
-                    window.open("/låna", "_blank", "noopener,noreferrer");
-                  }}
-                >
-                  Låna mätverktyg
-                </button>
+                {installedPlugins.some((plugin) =>
+                  plugin.id === "measuring-tools" && plugin.enabled &&
+                  plugin.publicLoanMenuEnabled !== false
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(false);
+                      window.open("/låna", "_blank", "noopener,noreferrer");
+                    }}
+                  >
+                    Låna mätverktyg
+                  </button>
+                )}
+                {installedPlugins.filter((plugin) => plugin.source !== "builtin").map((plugin) => (
+                  <button
+                    key={plugin.id}
+                    className={activeTab === `plugin:${plugin.id}` ? "active" : ""}
+                    onClick={() => {
+                      setActiveTab(`plugin:${plugin.id}`);
+                      setOpenMenu(false);
+                    }}
+                  >
+                    {plugin.name}
+                  </button>
+                ))}
+
                 {(() => {
                   const configuredUrl = settings?.quickLinkUrl;
                   let safeUrl = "";
@@ -539,6 +594,17 @@ return (
                     }}
                   >
                     Händelselogg
+                  </button>
+                )}
+                {user?.role === "suAdmin" && (
+                  <button
+                    className={activeTab === "plugins" ? "active" : ""}
+                    onClick={() => {
+                      setActiveTab("plugins");
+                      setOpenMenu(false);
+                    }}
+                  >
+                    Pluginhanterare
                   </button>
                 )}
                 {(user?.role === "admin" || user?.role === "suAdmin") && (
@@ -601,7 +667,7 @@ return (
     {/* Main Content */}
     <main className="content">
 	
-      {activeTab === "overview" && <DashboardView user={user} />}
+      {activeTab === "overview" && <DashboardView user={user} plugins={installedPlugins} theme={theme} />}
 
       <Suspense fallback={<div className="page-loading">Laddar sida…</div>}>
         {activeTab === "activities" && <Activities />}
@@ -609,16 +675,23 @@ return (
         {activeTab === "profile" && (
           <Profile user={user} setUser={setUser} setActiveTab={setActiveTab} />
         )}
-        {activeTab === "checklist" && <MachineChecklist currentUser={user} />}
+        {activeTab === "checklist" && isPluginEnabled(installedPlugins, "checklist") && <MachineChecklist currentUser={user} />}
         {activeTab === "adminUsers" && <AdminUsers currentUser={user} />}
         {activeTab === "documents" && <MachineDocuments />}
         {activeTab === "orders" && <OrderImport />}
         {activeTab === "production" && <ProductionOrderImport />}
-        {activeTab === "matprotokoll" && <Matprotokoll />}
-        {activeTab === "measuringTools" && <MeasuringTools currentUser={user} />}
+        {activeTab === "matprotokoll" && isPluginEnabled(installedPlugins, "measurement-protocol") && <Matprotokoll />}
+        {activeTab === "measuringTools" && isPluginEnabled(installedPlugins, "measuring-tools") && <MeasuringTools currentUser={user} />}
         {activeTab === "kpis" && <KpiAdmin currentUser={user} />}
         {activeTab === "notifications" && <Notifications currentUser={user} />}
         {activeTab === "auditLog" && <AuditLog />}
+        {activeTab === "plugins" && user?.role === "suAdmin" && <PluginManager />}
+        {activeTab.startsWith("plugin:") && (() => {
+          const plugin = installedPlugins.find((item) => `plugin:${item.id}` === activeTab);
+          return plugin ? (
+            <PluginFrame plugin={plugin} theme={theme} userRole={user?.role} />
+          ) : <div className="page-loading">Pluginet är inte längre aktivt.</div>;
+        })()}
       </Suspense>
     </main>
   </div>

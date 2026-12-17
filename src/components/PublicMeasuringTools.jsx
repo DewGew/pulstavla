@@ -3,6 +3,23 @@ import { API_URL } from "../config";
 import { Html5Qrcode } from "html5-qrcode";
 import "./PublicMeasuringTools.css";
 
+const measuringToolImage = (tool) => {
+  const searchable = [tool.type, tool.description, tool.manufacturer]
+    .filter(Boolean).join(" ").toLocaleLowerCase("sv")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (searchable.includes("halindikator") || searchable.includes("matur inv") || searchable.includes("mätur inv")) return "/images/measuring-tools/halindikator.webp";
+  if (searchable.includes("vinkelhake")) return "/images/measuring-tools/vinkelhake.webp";
+  if (searchable.includes("gangtolk utv")) return "/images/measuring-tools/gangtolk_utv.webp";
+  if (searchable.includes("gangtolk")) return "/images/measuring-tools/gangtolk.webp";
+  if (searchable.includes("skjutmatt")) return "/images/measuring-tools/skjutmatt.webp";
+  if (searchable.includes("indikatorklocka") || searchable.includes("indikatorklock")) return "/images/measuring-tools/indikatorklocka.webp";
+  if (searchable.includes("invandig") && (searchable.includes("mikrometer") || searchable.includes("trepunkts") || searchable.includes("tva punkts") || searchable.includes("tvapunkts"))) return "/images/measuring-tools/invandig_mikrometer.webp";
+  if (searchable.includes("mikrometer")) return "/images/measuring-tools/mikrometer.webp";
+  if (searchable.includes("kontrollring")) return "/images/measuring-tools/kontrollring.webp";
+  if (searchable.includes("passbit")) return "/images/measuring-tools/passbit.webp";
+  return "";
+};
+
 export default function PublicMeasuringTools() {
   const [tools, setTools] = useState([]);
   const [activeTab, setActiveTab] = useState("available");
@@ -11,6 +28,7 @@ export default function PublicMeasuringTools() {
   const [employeeNumber, setEmployeeNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [accessDisabled, setAccessDisabled] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -28,6 +46,15 @@ export default function PublicMeasuringTools() {
   const loadTools = useCallback(async () => {
     try {
       setError("");
+      const statusResponse = await fetch(`${API_URL}/plugins/public-status`, { cache: "no-store" });
+      const statusData = await statusResponse.json();
+      if (!statusResponse.ok) throw new Error(statusData.error || "Kunde inte kontrollera lånesidans status.");
+      if (!statusData.enabled) {
+        setAccessDisabled(true);
+        setTools([]);
+        return;
+      }
+      setAccessDisabled(false);
       const response = await fetch(`${API_URL}/public/measuring-tools`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Kunde inte hämta mätverktyg.");
@@ -178,6 +205,17 @@ export default function PublicMeasuringTools() {
     }
   };
 
+  if (accessDisabled) {
+    return (
+      <div className="public-loan-page" data-theme={theme}>
+        <main className="public-loan-disabled">
+          <h1>Låna mätverktyg</h1>
+          <p>Den publika lånesidan är för närvarande inaktiverad.</p>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="public-loan-page" data-theme={theme}>
       <header className="public-loan-header">
@@ -254,6 +292,11 @@ export default function PublicMeasuringTools() {
                   </span>
                   <span className="public-loan-number">{tool.toolNumber}</span>
                 </div>
+                {measuringToolImage(tool) && (
+                  <div className="public-loan-card-image">
+                    <img src={measuringToolImage(tool)} alt={tool.description || tool.type || "Mätverktyg"} loading="lazy" />
+                  </div>
+                )}
                 <h2>{tool.description || tool.type || "Mätverktyg"}</h2>
                 {tool.type && <p className="public-loan-type">{tool.type}</p>}
                 {tool.comment && <p className="public-loan-comment"><strong>Kommentar:</strong> {tool.comment}</p>}
