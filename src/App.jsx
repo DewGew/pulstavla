@@ -497,7 +497,7 @@ return (
                   Kundorder
                 </button>
 
-                {user?.role === "suAdmin" && (
+                {["admin", "suAdmin"].includes(user?.role) && (
                   <button
                     className={activeTab === "production" ? "active" : ""}
                     onClick={() => {
