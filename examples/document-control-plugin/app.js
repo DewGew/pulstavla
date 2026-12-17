@@ -28,6 +28,11 @@
   const list = $("#documents");
   const revisionCache = new Map();
 
+  function applyTheme(value) {
+    document.documentElement.dataset.theme = value === "dark" ? "dark" : "light";
+    document.documentElement.style.colorScheme = value === "dark" ? "dark" : "light";
+  }
+
   function setNotice(message, type = "") {
     notice.textContent = message;
     notice.className = "notice" + (type ? " " + type : "");
@@ -716,7 +721,13 @@
     const message = event.data;
     if (!message || message.namespace !== "pulstavla" || message.bridgeVersion !== BRIDGE_VERSION) return;
 
+    if (message.type === "theme-change") {
+      applyTheme(message.theme);
+      return;
+    }
+
     if (message.type === "init") {
+      applyTheme(message.theme);
       const capabilities = Array.isArray(message.capabilities) ? message.capabilities : [];
       canRead = capabilities.includes("api.documents.read");
       canWrite = capabilities.includes("api.documents.write");
