@@ -1168,6 +1168,7 @@ app.get("/plugins/active", requireAuth, (req, res) => {
   pluginsDB.find({}, (err, storedPlugins) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa aktiva plugins." });
     const plugins = withBuiltinPluginDefaults(storedPlugins)
+      .filter((plugin) => plugin.id !== "document-control")
       .filter((plugin) => plugin.enabled === true && plugin.hasServerCode !== true);
     res.set("Cache-Control", "no-store");
     res.json({ plugins: plugins.map(toPublicPluginRecord) });
@@ -1178,6 +1179,7 @@ app.get("/plugins/manage", requireAuth, requireSuAdmin, (req, res) => {
   pluginsDB.find({}, (err, storedPlugins) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa installerade plugins." });
     const plugins = withBuiltinPluginDefaults(storedPlugins)
+      .filter((plugin) => plugin.id !== "document-control")
       .sort((a, b) => String(a.name).localeCompare(String(b.name), "sv"));
     res.json({ plugins: plugins.map((plugin) => toPublicPluginRecord(plugin, { includeAdminDetails: true })) });
   });
