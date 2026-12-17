@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { API_URL } from "../config";
 
 const PLUGIN_BRIDGE_VERSION = 1;
@@ -16,7 +16,7 @@ function isRequestId(value) {
  * Pluginet kan endast begära operationer som uttryckligen godkänts.
  * HTTP-anropet görs av värdsidan; Pulstavlans token skickas aldrig till iframen.
  */
-export default function PluginFrame({ plugin }) {
+export default function PluginFrame({ plugin, theme = "light" }) {
   const frameRef = useRef(null);
 
   useLayoutEffect(() => {
@@ -179,6 +179,7 @@ export default function PluginFrame({ plugin }) {
         postToPlugin({
           type: "init",
           plugin: { id: plugin.id, apiVersion: plugin.apiVersion },
+          theme: theme === "dark" ? "dark" : "light",
           capabilities: Array.isArray(plugin.capabilities) ? plugin.capabilities : [],
         });
         return;
@@ -201,6 +202,17 @@ export default function PluginFrame({ plugin }) {
       window.removeEventListener("message", handleMessage);
     };
   }, [plugin.id, plugin.apiVersion, plugin.capabilities]);
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame?.contentWindow) return;
+    frame.contentWindow.postMessage({
+      namespace: "pulstavla",
+      bridgeVersion: PLUGIN_BRIDGE_VERSION,
+      type: "theme-change",
+      theme: theme === "dark" ? "dark" : "light",
+    }, "*");
+  }, [theme]);
 
   return (
     <iframe
