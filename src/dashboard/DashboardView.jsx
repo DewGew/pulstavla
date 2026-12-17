@@ -3,6 +3,7 @@ import { useSettings } from "../components/SettingsContext";
 import { apiFetch } from "../api";
 import { useKpis } from "./kpiStore";
 import { WIDGET_TYPES, newWidget, uid } from "./registry.jsx";
+import PluginFrame from "../components/PluginFrame";
 import { buildDefaultConfig } from "./defaultDashboards";
 import "./dashboard.css";
 
@@ -61,9 +62,30 @@ const SCREEN_FORMATS = [
   ["ultra-3840", "Ultra 4K (3840)"],
 ];
 
-export default function DashboardView({ user }) {
+export default function DashboardView({ user, plugins = [], theme = "light" }) {
   const { settings } = useSettings();
   const canEdit = user?.role === "admin" || user?.role === "suAdmin";
+  const pluginWidgetTypes = useMemo(() => {
+    const types = {};
+    for (const plugin of plugins) {
+      if (!plugin || plugin.enabled !== true || plugin.source === "builtin" || !Array.isArray(plugin.widgets)) continue;
+      for (const widget of plugin.widgets) {
+        if (!widget?.id || !widget?.label) continue;
+        const type = `plugin:${plugin.id}:${widget.id}`;
+        types[type] = {
+          group: `Plugins · ${widget.group || plugin.name}`,
+          label: widget.label,
+          icon: widget.icon || "🧩",
+          desc: widget.description || `Widget från ${plugin.name}`,
+          size: widget.size || { w: 3, h: 2 },
+          fields: [],
+          render: () => <PluginFrame plugin={plugin} theme={theme} widget={widget} />,
+        };
+      }
+    }
+    return types;
+  }, [plugins, theme]);
+  const widgetTypes = useMemo(() => ({ ...WIDGET_TYPES, ...pluginWidgetTypes }), [pluginWidgetTypes]);
   const stored = settings?.dashboards;
   const config = useMemo(() => (stored?.items?.length ? stored : buildDefaultConfig()), [stored]);
 
@@ -161,7 +183,7 @@ export default function DashboardView({ user }) {
     updateActive((d) => ({ ...d, widgets: d.widgets.map((w) => (w.id === id ? { ...w, ...patch } : w)) }));
   const removeWidget = (id) => { updateActive((d) => ({ ...d, widgets: d.widgets.filter((w) => w.id !== id) })); setSelectedId(null); };
   const addWidget = (type) => {
-    const w = newWidget(type);
+    const w = newWidget(type, widgetTypes);
     updateActive((d) => ({ ...d, widgets: [...d.widgets, w] }));
     setSelectedId(w.id); setPicker(false);
   };
@@ -250,6 +272,7 @@ export default function DashboardView({ user }) {
             onRemove={removeWidget}
             onMove={moveWidget}
             ctx={ctx}
+            widgetTypes={widgetTypes}
           />
           {active.widgets.length === 0 && (
             <div className="kpi-empty big">
@@ -268,15 +291,16 @@ export default function DashboardView({ user }) {
           onChange={(patch) => updateWidget(selected.id, patch)}
           onRemove={() => removeWidget(selected.id)}
           onClose={() => setSelectedId(null)}
+          widgetTypes={widgetTypes}
         />
       )}
-      {picker && <WidgetPicker onPick={addWidget} onClose={() => setPicker(false)} />}
+      {picker && <WidgetPicker onPick={addWidget} onClose={() => setPicker(false)} widgetTypes={widgetTypes} />}
     </div>
   );
 }
 
 /* ================= Rutnät ================= */
-function Grid({ widgets, rows, fit, editing, selectedId, onSelect, onResize, onRemove, onMove, ctx }) {
+function Grid({ widgets, rows, fit, editing, selectedId, onSelect, onResize, onRemove, onMove, ctx, widgetTypes }) {
   const ref = useRef(null);
   const [dragId, setDragId] = useState(null);
   const [overId, setOverId] = useState(null);
@@ -305,7 +329,7 @@ function Grid({ widgets, rows, fit, editing, selectedId, onSelect, onResize, onR
       style={{ "--rows": rows }}
     >
       {widgets.map((wd) => {
-        const type = WIDGET_TYPES[wd.type];
+        const type = widgetTypes[wd.type];
         return (
           <div
             key={wd.id}
@@ -338,9 +362,9 @@ function Grid({ widgets, rows, fit, editing, selectedId, onSelect, onResize, onR
 }
 
 /* ================= Widgetväljare ================= */
-function WidgetPicker({ onPick, onClose }) {
+function WidgetPicker({ onPick, onClose, widgetTypes }) {
   const groups = {};
-  Object.entries(WIDGET_TYPES).forEach(([key, t]) => (groups[t.group] ??= []).push([key, t]));
+  Object.entries(widgetTypes).forEach(([key, t]) => (groups[t.group] ??= []).push([key, t]));
   return (
     <div className="dash-modal" onClick={onClose}>
       <div className="dash-modal-box" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Lägg till widget">
@@ -365,8 +389,8 @@ function WidgetPicker({ onPick, onClose }) {
 }
 
 /* ================= Widgetinställningar ================= */
-function WidgetPanel({ widget, onChange, onRemove, onClose }) {
-  const type = WIDGET_TYPES[widget.type];
+function WidgetPanel({ widget, onChange, onRemove, onClose, widgetTypes }) {
+  const type = widgetTypes[widget.type];
   const { kpis } = useKpis();
   const setProp = (k, v) => onChange({ props: { ...widget.props, [k]: v } });
 
