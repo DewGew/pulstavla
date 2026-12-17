@@ -1,7 +1,7 @@
 {
   "id": "plugin-api-test",
   "name": "Plugin API – testverktyg",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "apiVersion": 1,
   "description": "Testar Pulstavlans sju dataoperationer med explicita användaråtgärder.",
   "entry": "index.html",
