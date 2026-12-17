@@ -2,7 +2,7 @@
 
 Detta är en fristående pluginversion av Dokumentstyrning. Den använder Pulstavlans behörighetskontrollerade plugin-API och samma dokumentregister och filarkiv som den inbyggda modulen.
 
-## Funktioner i 0.3.1
+## Funktioner i 0.3.2
 
 - Läser dokumentregistret och visar dokumentnummer, titel, kategori, ansvarig, filnamn, revision och status.
 - Filtrerar dokument lokalt på fritext, kategori och status.
@@ -29,10 +29,11 @@ Plugin-ID är `document-control-standalone` för att inte krocka med den befintl
 ## Behörigheter och begränsningar
 
 - `documents.read`: inloggade användare kan läsa dokumentmetadata och revisionshistorik. Vanliga användare kan endast ladda ner den senaste publicerade revisionen.
-- `documents.write`: API-operationerna kräver dessutom administratörsroll. De omfattar uppladdning av nya dokument, registrering av befintliga filer och uppladdning av nya revisioner.
+- `documents.write`: API-operationerna kräver dessutom administratörsroll. De omfattar uppladdning av nya dokument, registrering av befintliga filer, uppladdning av nya revisioner, arkivering av publicerade dokument och mjuk borttagning av opublicerade dokument.
 - Filer får vara högst 5 MB och måste ha en tillåten filtyp. Servern kontrollerar även filsignaturen.
 - Filer får interna unika namn. Pluginet kan inte ange en sökväg eller läsa filer utanför dokumentarkivet.
-- Arkiverade dokument kan inte få nya revisioner eller laddas ner.
+- Arkiverade dokument kan inte få nya revisioner eller laddas ner. Arkivering är endast tillåten för publicerade dokument.
+- Opublicerade dokument kan markeras som borttagna. Publicerade dokument måste arkiveras i stället. Både arkivering och borttagning bevarar dokumentfiler, revisionsfiler och historik; borttagna dokument döljs från det vanliga registret.
 - Uppladdade dokument och revisioner sparas i Pulstavlans befintliga dokumentlagring. Pluginet skapar inte en separat databas.
 
 ## Granskningsflöde
@@ -47,11 +48,13 @@ Granskare och godkännare måste vara administratörer. Pluginet visar gransknin
 
 ## Viktigt under migreringen
 
-Den fristående pluginen innehåller nu uppladdning, revisionshistorik samt gransknings- och publiceringsflöde. Arkivering och borttagning ligger fortfarande i den inbyggda modulen.
+Den fristående pluginen innehåller nu uppladdning, revisionshistorik, gransknings- och publiceringsflöde, arkivering samt mjuk borttagning.
 
-Den inbyggda modulen ska ligga kvar tills hela funktionaliteten har flyttats och verifierats. Pluginet tar inte bort eller migrerar befintliga dokument, revisionsfiler eller historik.
+Arkivering och borttagning är tillgängliga för administratörer i pluginet. Arkivering ändrar status på publicerade dokument. Borttagning markerar endast opublicerade dokument som `deleted`; inga dokumentfiler, revisionsfiler eller historik raderas. Båda åtgärderna registreras i dokumentets händelsehistorik och Pulstavlans auditlogg.
+
+Den inbyggda modulen ska ligga kvar tills hela funktionaliteten har verifierats i pluginet. Pluginet tar inte bort eller migrerar befintliga dokument, revisionsfiler eller historik.
 
 
-### Felsökning av granskningsflödet (0.3.1)
+### Felsökning av granskningsflödet (0.3.2)
 
 Om användarlistan eller granskningsknapparna inte visas visar pluginen nu det faktiska API-felet i stället för att dölja alla fel som ett behörighetsmeddelande. Kontrollera att både servern och frontend är uppdaterade och att pluginen har godkända behörigheter `documents.read` och `documents.write`.
