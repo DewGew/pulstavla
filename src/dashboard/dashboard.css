@@ -341,3 +341,17 @@
     font-size: var(--u4k-widget-heading) !important;
   }
 }
+
+/* Iframe-widgetar från installerade plugins */
+.plugin-dashboard-widget-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 7rem;
+  border: 0;
+  border-radius: var(--card-radius, 12px);
+  background: var(--panel);
+}
+@media (max-width: 700px), (orientation: portrait) and (max-width: 1100px) {
+  .plugin-dashboard-widget-frame { min-height: 9rem; }
+}
