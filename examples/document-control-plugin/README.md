@@ -2,7 +2,7 @@
 
 Detta är en fristående pluginversion av Dokumentstyrning. Den använder Pulstavlans behörighetskontrollerade plugin-API och samma dokumentregister och filarkiv som den inbyggda modulen.
 
-## Funktioner i 0.3.2
+## Funktioner i 0.3.3
 
 - Läser dokumentregistret och visar dokumentnummer, titel, kategori, ansvarig, filnamn, revision och status.
 - Filtrerar dokument lokalt på fritext, kategori och status.
@@ -16,6 +16,8 @@ Detta är en fristående pluginversion av Dokumentstyrning. Den använder Pulsta
 - Publicerar revisionen först när samtliga tilldelade godkännare har godkänt. Den tidigare publicerade revisionen fortsätter vara gällande fram till dess. Den tidigare publicerade filen fortsätter även vara tillgänglig för vanliga användare under tiden den nya revisionen granskas.
 - Visar granskningsbeslut, kommentarer och händelsehistorik. Avslag/återföring kräver kommentar i pluginens gränssnitt.
 - Tillåter nedladdning av senaste publicerade revision för vanliga användare. Administratörer kan även ladda ner äldre och opublicerade revisioner.
+
+- Följer Pulstavlans färgpalett och växlar automatiskt mellan ljust och mörkt läge när användaren ändrar tema i Pulstavlan.
 
 ## Installera eller uppdatera
 
