@@ -51,7 +51,6 @@ const DATABASE_FILES = [
   "activities.db",
   "widgets.db",
   "structuredWidgets.db",
-  "drawings.db",
   "matprotokoll.db",
   "measuringTools.db",
   "checklist.db",
