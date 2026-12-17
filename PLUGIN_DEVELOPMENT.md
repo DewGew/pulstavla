@@ -237,3 +237,34 @@ Paketera innehållet i mappen som ZIP så att `manifest.json` ligger i ZIP-filen
 Den fristående Dokumentstyrning-pluginen exponerar även granskningsflödet via separata plugin-API-operationer: `documents.reviewers.read`, `documents.workflow.read`, `documents.workflow.submit`, `documents.review` och `documents.approval`. Dessa använder samma serverkontrollerade tilldelning, beslut, aviseringar och publiceringsstatus som den inbyggda dokumentstyrningen. Granskare och godkännare måste vara administratörer; granskningsdetaljer lämnas endast till administratörer och tilldelade användare. Alla beslut binds till aktuell revision och fil.
 
 Arkivering och mjuk borttagning är nu också tillgängliga i plugin-API:t via `documents.archive` och `documents.delete`. Båda kräver `documents.write`, aktivt plugin, inloggad administratör och superadministratörens godkännande av behörigheten. Arkivering är endast tillåten för publicerade dokument. Borttagning är endast tillåten för opublicerade dokument och sätter status `deleted`; filer, revisioner och händelsehistorik raderas inte. Åtgärderna loggas både i dokumentets händelsehistorik och Pulstavlans auditlogg. Den inbyggda Dokumentstyrningen ska ligga kvar tills pluginets samtliga funktioner har verifierats i drift.
+
+## Dashboard-widgets från plugins
+
+Ett plugin kan deklarera upp till 20 dashboard-widgets i `manifest.json`. Exempel:
+
+```json
+{
+  "widgets": [
+    {
+      "id": "activity-summary",
+      "label": "Aktivitetssammanfattning",
+      "group": "Översikt",
+      "description": "Visar antal aktiviteter.",
+      "icon": "✅",
+      "permissions": ["activities.read"],
+      "size": { "w": 3, "h": 2 }
+    }
+  ]
+}
+```
+
+- Widget-ID ska vara unikt inom pluginet och får endast innehålla gemena bokstäver, siffror, bindestreck och understreck.
+- `label`, `group`, `description`, `icon` och standardstorlek styr hur widgeten visas i dashboardens widgetväljare.
+- `permissions` är valfria men måste vara behörigheter som pluginet också begär i manifestets huvudfält. Widgeten publiceras först när samtliga dess behörigheter har godkänts av superadministratör.
+- Storlek anges i dashboardens 12-kolumnssystem: bredd 1–12 och höjd 1–12.
+- När widgeten visas skickar Pulstavlan `init` med `mode: "widget"` och ett `widget`-objekt med widgetens ID och metadata. Pluginets vanliga vy får `mode: "app"`.
+- Widgetens innehåll ska vara kompakt och responsivt. Samma sandboxade iframe och API-brygga används; Pulstavlans autentiseringstoken skickas aldrig till pluginet.
+- Om pluginet inaktiveras eller avinstalleras försvinner widgeten ur väljaren. Sparade dashboardplaceringar lämnas orörda så att de kan återställas om pluginet installeras igen.
+
+Exempel på en komplett widget som använder `activities.read` finns i `examples/plugin-api-test/`.
+
