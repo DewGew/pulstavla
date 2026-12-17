@@ -433,7 +433,9 @@
           "review-approved": "Granskning godkänd",
           "review-rejected": "Granskning återförd",
           "approval-approved": "Godkännande klart",
-          "approval-rejected": "Godkännande nekat"
+          "approval-rejected": "Godkännande nekat",
+          "document-archived": "Dokument arkiverat",
+          "document-deleted": "Dokument markerat som borttaget"
         })[event.eventType] || event.eventType;
         item.textContent = formatDate(event.createdAt) + " · " + safeText(event.actorName) + " · " + eventLabel;
         if (event.details?.comment) item.textContent += " · " + event.details.comment;
