@@ -53,6 +53,8 @@ export default function PluginFrame({ plugin }) {
         "documents.reviewers.read": { capability: "api.documents.write", path: "documents/reviewers" , payload: false },
         "documents.workflow.read": { capability: "api.documents.read", path: "documents/workflow", payload: true },
         "documents.workflow.submit": { capability: "api.documents.write", path: "documents/workflow/submit", write: true },
+        "documents.archive": { capability: "api.documents.write", path: "documents/archive", write: true },
+        "documents.delete": { capability: "api.documents.write", path: "documents/delete", write: true },
         "documents.review": { capability: "api.documents.write", path: "documents/workflow/review", write: true },
         "documents.approval": { capability: "api.documents.write", path: "documents/workflow/approval", write: true },
         "measuring-tools.read": { capability: "api.measuring-tools.read", path: "measuring-tools" },
