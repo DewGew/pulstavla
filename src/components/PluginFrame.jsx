@@ -16,7 +16,7 @@ function isRequestId(value) {
  * Pluginet kan endast begära operationer som uttryckligen godkänts.
  * HTTP-anropet görs av värdsidan; Pulstavlans token skickas aldrig till iframen.
  */
-export default function PluginFrame({ plugin, theme = "light" }) {
+export default function PluginFrame({ plugin, theme = "light", widget = null }) {
   const frameRef = useRef(null);
 
   useLayoutEffect(() => {
@@ -181,6 +181,8 @@ export default function PluginFrame({ plugin, theme = "light" }) {
           plugin: { id: plugin.id, apiVersion: plugin.apiVersion },
           theme: theme === "dark" ? "dark" : "light",
           capabilities: Array.isArray(plugin.capabilities) ? plugin.capabilities : [],
+          mode: widget ? "widget" : "app",
+          widget: widget ? { id: widget.id, label: widget.label, group: widget.group, description: widget.description } : null,
         });
         return;
       }
@@ -217,9 +219,9 @@ export default function PluginFrame({ plugin, theme = "light" }) {
   return (
     <iframe
       ref={frameRef}
-      className="installed-plugin-frame"
-      title={plugin.name}
-      src={`/plugin-view/${encodeURIComponent(plugin.id)}`}
+      className={widget ? "installed-plugin-frame plugin-dashboard-widget-frame" : "installed-plugin-frame"}
+      title={widget ? widget.label : plugin.name}
+      src={`/plugin-view/${encodeURIComponent(plugin.id)}${widget ? `?widget=${encodeURIComponent(widget.id)}` : ""}`}
       sandbox="allow-scripts allow-downloads"
       referrerPolicy="no-referrer"
     />
