@@ -18,6 +18,8 @@
   let reviewerUsers = [];
   let canManageWorkflow = false;
   let reviewerLoadError = "";
+  let pendingDocumentAction = null;
+  let documentActionInProgress = false;
   const workflowCache = new Map();
 
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -494,6 +496,32 @@
     }
   }
 
+  async function performDocumentAction(doc, action) {
+    if (documentActionInProgress) return;
+    documentActionInProgress = true;
+    const operation = action === "archive" ? "documents.archive" : "documents.delete";
+    try {
+      await request(operation, { documentId: doc.documentId });
+      pendingDocumentAction = null;
+      revisionCache.delete(doc.documentId);
+      workflowCache.delete(doc.documentId);
+      if (expandedDocumentId === doc.documentId) expandedDocumentId = "";
+      await loadDocuments();
+      setNotice(
+        action === "archive"
+          ? "Dokumentet har arkiverats. Fil och revisionshistorik har bevarats."
+          : "Dokumentet har markerats som borttaget. Filer och revisionshistorik har bevarats.",
+        "success"
+      );
+    } catch (error) {
+      pendingDocumentAction = null;
+      setNotice(error.message || (action === "archive" ? "Kunde inte arkivera dokumentet." : "Kunde inte ta bort dokumentet."), "error");
+    } finally {
+      documentActionInProgress = false;
+      render();
+    }
+  }
+
   function render() {
     const query = $("#search").value.trim().toLocaleLowerCase("sv");
     const selectedCategory = $("#category").value;
@@ -553,6 +581,39 @@
       }));
       if (doc.hasPublishedFile) {
         actions.appendChild(makeButton("Ladda ner publicerad", "button-primary", () => downloadFile(doc.documentId)));
+      }
+      if (canManageWorkflow && doc.status === "published" && doc.publishedAt) {
+        actions.appendChild(makeButton("Arkivera", "button-secondary", () => {
+          pendingDocumentAction = { documentId: doc.documentId, action: "archive" };
+          render();
+        }));
+      } else if (canManageWorkflow && !doc.publishedAt && !["published", "archived", "deleted"].includes(doc.status)) {
+        actions.appendChild(makeButton("Ta bort", "button-danger", () => {
+          pendingDocumentAction = { documentId: doc.documentId, action: "delete" };
+          render();
+        }));
+      }
+      if (pendingDocumentAction?.documentId === doc.documentId) {
+        const confirmation = document.createElement("div");
+        confirmation.className = "document-action-confirm";
+        const prompt = document.createElement("span");
+        prompt.textContent = pendingDocumentAction.action === "archive"
+          ? "Arkivera dokumentet? Fil och historik behålls."
+          : "Markera dokumentet som borttaget? Filer och historik behålls.";
+        const confirm = makeButton(
+          pendingDocumentAction.action === "archive" ? "Bekräfta arkivering" : "Bekräfta borttagning",
+          pendingDocumentAction.action === "archive" ? "button-primary small-button" : "button-danger small-button",
+          () => performDocumentAction(doc, pendingDocumentAction.action)
+        );
+        confirm.disabled = documentActionInProgress;
+        const cancel = makeButton("Avbryt", "button-secondary small-button", () => {
+          if (documentActionInProgress) return;
+          pendingDocumentAction = null;
+          render();
+        });
+        cancel.disabled = documentActionInProgress;
+        confirmation.append(prompt, confirm, cancel);
+        actions.appendChild(confirmation);
       }
       card.append(main, status, actions);
       list.appendChild(card);
