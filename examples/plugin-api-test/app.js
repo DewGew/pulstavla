@@ -8,6 +8,11 @@
   const connection = $("#connection");
   const log = $("#log");
 
+  function applyTheme(value) {
+    document.documentElement.dataset.theme = value === "dark" ? "dark" : "light";
+    document.documentElement.style.colorScheme = value === "dark" ? "dark" : "light";
+  }
+
   function showLog(value) {
     log.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
   }
@@ -139,7 +144,13 @@
     const message = event.data;
     if (!message || message.namespace !== "pulstavla" || message.bridgeVersion !== BRIDGE_VERSION) return;
 
+    if (message.type === "theme-change") {
+      applyTheme(message.theme);
+      return;
+    }
+
     if (message.type === "init") {
+      applyTheme(message.theme);
       connected = true;
       capabilities.clear();
       (Array.isArray(message.capabilities) ? message.capabilities : []).forEach((item) => capabilities.add(item));
