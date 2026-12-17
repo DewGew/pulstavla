@@ -72,6 +72,13 @@ export default function DashboardView({ user, plugins = [], theme = "light" }) {
       for (const widget of plugin.widgets) {
         if (!widget?.id || !widget?.label) continue;
         const type = `plugin:${plugin.id}:${widget.id}`;
+        const widgetPlugin = {
+          ...plugin,
+          capabilities: [
+            "api.ping",
+            ...(Array.isArray(widget.permissions) ? widget.permissions : []).map((permission) => `api.${permission}`),
+          ],
+        };
         types[type] = {
           group: `Plugins · ${widget.group || plugin.name}`,
           label: widget.label,
@@ -79,7 +86,7 @@ export default function DashboardView({ user, plugins = [], theme = "light" }) {
           desc: widget.description || `Widget från ${plugin.name}`,
           size: widget.size || { w: 3, h: 2 },
           fields: [],
-          render: () => <PluginFrame plugin={plugin} theme={theme} widget={widget} />,
+          render: () => <PluginFrame plugin={widgetPlugin} theme={theme} widget={widget} />,
         };
       }
     }
