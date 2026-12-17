@@ -12,6 +12,7 @@
   let connected = false;
   let canRead = false;
   let canWrite = false;
+  let isAdmin = false;
   let documents = [];
   let availableFiles = [];
   let expandedDocumentId = "";
@@ -730,7 +731,8 @@
       applyTheme(message.theme);
       const capabilities = Array.isArray(message.capabilities) ? message.capabilities : [];
       canRead = capabilities.includes("api.documents.read");
-      canWrite = capabilities.includes("api.documents.write");
+      isAdmin = ["admin", "suAdmin"].includes(message.userRole);
+      canWrite = capabilities.includes("api.documents.write") && isAdmin;
       connected = true;
       connection.textContent = canRead ? "Ansluten · Läsbehörighet aktiv" : "Ansluten · Behörighet saknas";
       connection.className = "connection " + (canRead ? "connected" : "disconnected");
