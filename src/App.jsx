@@ -667,7 +667,7 @@ return (
     {/* Main Content */}
     <main className="content">
 	
-      {activeTab === "overview" && <DashboardView user={user} />}
+      {activeTab === "overview" && <DashboardView user={user} plugins={installedPlugins} theme={theme} />}
 
       <Suspense fallback={<div className="page-loading">Laddar sida…</div>}>
         {activeTab === "activities" && <Activities />}
