@@ -14,7 +14,43 @@
   }
 
   function showLog(value) {
-    log.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+    if (log) log.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  }
+
+  async function renderDashboardWidget(message) {
+    if (message.mode !== "widget" || message.widget?.id !== "activity-summary") return false;
+    document.body.classList.add("plugin-widget-mode");
+    const main = document.querySelector("main");
+    const title = document.createElement("h2");
+    title.textContent = message.widget.label || "Aktivitetssammanfattning";
+    const value = document.createElement("strong");
+    value.className = "widget-count";
+    value.textContent = "…";
+    const detail = document.createElement("p");
+    detail.className = "widget-detail";
+    detail.textContent = "Hämtar aktiviteter…";
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.textContent = "Uppdatera";
+    const load = async () => {
+      refresh.disabled = true;
+      try {
+        requireCapability("activities.read");
+        const result = await request("activities.read");
+        const count = Array.isArray(result.activities) ? result.activities.length : 0;
+        value.textContent = String(count);
+        detail.textContent = count === 1 ? "aktivitet" : "aktiviteter";
+      } catch (error) {
+        value.textContent = "–";
+        detail.textContent = error.message;
+      } finally {
+        refresh.disabled = false;
+      }
+    };
+    refresh.addEventListener("click", load);
+    main.replaceChildren(title, value, detail, refresh);
+    await load();
+    return true;
   }
 
   function request(operation, payload) {
@@ -158,6 +194,9 @@
       connection.className = "status ready";
       refreshCapabilities();
       showLog({ connected: true, plugin: message.plugin, capabilities: [...capabilities] });
+      if (message.mode === "widget") {
+        void renderDashboardWidget(message);
+      }
       return;
     }
 
