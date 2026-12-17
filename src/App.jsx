@@ -16,6 +16,7 @@ import DashboardView from "./dashboard/DashboardView";
 import { API_URL } from "./config";
 import { socket, connectSocket, disconnectSocket } from "./socket";
 import "./App.css";
+import "./AppTheme.css";
 
 /*
  * Sekundära vyer laddas först när användaren öppnar dem.
