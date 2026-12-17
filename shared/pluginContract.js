@@ -15,7 +15,6 @@ export const PLUGIN_PERMISSION_CATALOG = Object.freeze({
 export const BUILTIN_PLUGINS = Object.freeze([
   { id: "measuring-tools", name: "Mätverktyg", version: "Inbyggd", description: "Register, utlåning och kontroll av mätverktyg.", tab: "measuringTools", publicLoanMenuEnabled: true, publicLoanPageEnabled: true, apiVersion: PLUGIN_API_VERSION, permissions: [] },
   { id: "measurement-protocol", name: "Mätprotokoll", version: "Inbyggd", description: "Skapa och hantera mätprotokoll.", tab: "matprotokoll", apiVersion: PLUGIN_API_VERSION, permissions: [] },
-  { id: "document-control", name: "Dokumentstyrning", version: "Inbyggd", description: "Styrda dokument, revisioner och granskningar.", tab: "documentControl", apiVersion: PLUGIN_API_VERSION, permissions: [] },
   { id: "checklist", name: "Checklista", version: "Inbyggd", description: "Checklistor för resurser och maskiner.", tab: "checklist", apiVersion: PLUGIN_API_VERSION, permissions: [] },
 ]);
 
