@@ -1,6 +1,13 @@
-# Plugin API – testverktyg
+# Plugin API – exempelmall och testverktyg
 
-Detta är ett fristående exempelplugin som provar samtliga sju dataoperationer i Pulstavlans plugin-API.
+Detta är ett fristående exempelplugin som provar samtliga sju dataoperationer i Pulstavlans plugin-API. Det fungerar även som startmall för nya plugin:et och använder samma visuella grund som Dokumentstyrning.
+
+## Design och tema
+
+- Gränssnittet följer Dokumentstyrningens layout: tydlig sidrubrik, statusindikator, kort/paneler, konsekvent formulärstil och responsivt rutnät.
+- Färgvariablerna använder Pulstavlans CSS-variabler (`--bg`, `--panel`, `--text`, `--accent`, `--control-*` med flera) med reservvärden om pluginet öppnas fristående.
+- Pluginet tar emot `theme` i `init` och `theme-change` från värdbryggan och sätter `data-theme` på dokumentroten. Använd samma mönster i nya plugin.
+- Börja ett nytt plugin genom att kopiera `index.html`, `styles.css` och anslutnings-/temahanteringen i `app.js`; ta bort testsektionerna och behåll endast de API-operationer pluginet behöver.
 
 ## Paketera och installera
 
