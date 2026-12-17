@@ -45,6 +45,8 @@ const DATABASE_FILES = [
   "presence.db",
   "settings.db",
   "notifications.db",
+  "auditLog.db",
+  "plugins.db",
   "orders.db",
   "productionOrders.db",
   "greenCross.db",
@@ -52,13 +54,27 @@ const DATABASE_FILES = [
   "widgets.db",
   "structuredWidgets.db",
   "matprotokoll.db",
+  "documentControl.db",
+  "qualityRecords.db",
   "measuringTools.db",
   "checklist.db",
   "kpis.db",
   "kpiValues.db",
 ];
 
-const DATA_DIRECTORIES = ["db", "docs", "uploads", "quality-records"];
+// Äldre versioner kunde innehålla denna databas, som inte längre används.
+const LEGACY_DATABASE_FILES = new Set(["drawings.db"]);
+const BACKUP_DATABASE_FILES = new Set([...DATABASE_FILES, ...LEGACY_DATABASE_FILES]);
+
+const DATA_DIRECTORIES = [
+  "db",
+  "docs",
+  "uploads",
+  "document-control",
+  "quality-records",
+  "plugins",
+  "plugin-data",
+];
 
 function loadOrCreateSecret(dataPath) {
   const secretPath = path.join(dataPath, ".jwt-secret");
@@ -437,7 +453,7 @@ async function inspectBackupArchive(archivePath) {
           if (!isDirectory) throw new Error("Ogiltig katalogpost i backupen.");
           seenDbDirectory = true;
         } else {
-          if (parts.length !== 2 || isDirectory || !DATABASE_FILES.includes(parts[1])) {
+          if (parts.length !== 2 || isDirectory || !BACKUP_DATABASE_FILES.has(parts[1])) {
             throw new Error(`Otillåten databasfil i backupen: ${entryPath}`);
           }
           if (seenDatabaseFiles.has(parts[1])) {
@@ -458,13 +474,23 @@ async function inspectBackupArchive(archivePath) {
     },
   });
 
-  const missing = DATABASE_FILES.filter((name) => !seenDatabaseFiles.has(name));
-  if (!seenDbDirectory || missing.length) {
-    throw new Error(`Backupen saknar obligatoriska databasfiler: ${missing.join(", ") || "db/"}`);
+  // Äldre backuper kan sakna databaser som tillkommit i senare versioner.
+  // users.db är den enda databas som krävs för att identifiera en giltig Pulstavla-backup.
+  if (!seenDbDirectory || !seenDatabaseFiles.has("users.db")) {
+    throw new Error("Backupen saknar obligatoriska databasfiler: users.db eller db/.");
   }
 }
-function validateDatabaseFiles(dbPath) {
-  for (const name of DATABASE_FILES) {
+function validateDatabaseFiles(dbPath, { requireAll = true } = {}) {
+  if (!fs.existsSync(dbPath) || !fs.statSync(dbPath).isDirectory()) {
+    throw new Error("Backupen saknar databasmappen db/.");
+  }
+  const names = requireAll
+    ? DATABASE_FILES
+    : fs.readdirSync(dbPath).filter((name) => DATABASE_FILES.includes(name));
+  if (!requireAll && !names.includes("users.db")) {
+    throw new Error("Backupen saknar den obligatoriska databasfilen users.db.");
+  }
+  for (const name of names) {
     const filePath = path.join(dbPath, name);
     const stat = fs.lstatSync(filePath);
     if (!stat.isFile() || stat.isSymbolicLink()) {
@@ -803,13 +829,15 @@ async function importDatabaseBackup() {
         const normalized = String(entryPath).replace(/\/+$/, "");
         const parts = normalized.split("/");
         if (!stageDirectories.includes(parts[0]) || parts.some((part) => !part || part === "." || part === "..")) return false;
+        // drawings.db var en äldre restdatabas och ska inte återinföras vid import.
+        if (normalized === "db/drawings.db") return false;
         return entry?.type === "Directory" || entry?.type === "File" || entry?.type === "OldFile";
       },
     });
     if (sha256File(archivePath) !== inspectedArchiveHash) {
       throw new Error("Backupfilen ändrades under importkontrollen. Ingen data har ersatts.");
     }
-    validateDatabaseFiles(path.join(stagePath, "db"));
+    validateDatabaseFiles(path.join(stagePath, "db"), { requireAll: false });
 
     const includedDirectories = stageDirectories.filter((name) => fs.existsSync(path.join(stagePath, name)));
     const confirm = await dialog.showMessageBox(mainWindow, {
