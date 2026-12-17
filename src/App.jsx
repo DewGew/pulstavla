@@ -689,7 +689,7 @@ return (
         {activeTab.startsWith("plugin:") && (() => {
           const plugin = installedPlugins.find((item) => `plugin:${item.id}` === activeTab);
           return plugin ? (
-            <PluginFrame plugin={plugin} />
+            <PluginFrame plugin={plugin} theme={theme} />
           ) : <div className="page-loading">Pluginet är inte längre aktivt.</div>;
         })()}
       </Suspense>
