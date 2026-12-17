@@ -53,6 +53,11 @@ export function normalizePluginManifest(manifest) {
     const group = String(widget.group || name).trim();
     const description = String(widget.description || "").trim();
     const icon = String(widget.icon || "🧩").trim();
+    const widgetPermissions = widget.permissions === undefined ? [] : widget.permissions;
+    if (!Array.isArray(widgetPermissions) || widgetPermissions.length > 8 ||
+        widgetPermissions.some((permission) => typeof permission !== "string" || !Object.hasOwn(PLUGIN_PERMISSION_CATALOG, permission))) {
+      throw new Error("En widget begär en okänd API-behörighet.");
+    }
     const width = Number(widget.size?.w ?? 3);
     const height = Number(widget.size?.h ?? 2);
     if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(widgetId) || !label || label.length > 80 ||
@@ -61,7 +66,7 @@ export function normalizePluginManifest(manifest) {
         !Number.isInteger(height) || height < 1 || height > 12) {
       throw new Error("En widget har ogiltigt id, namn, grupp, ikon eller storlek.");
     }
-    return { id: widgetId, label, group, description, icon, size: { w: width, h: height } };
+    return { id: widgetId, label, group, description, icon, permissions: [...new Set(widgetPermissions)], size: { w: width, h: height } };
   });
   if (new Set(normalizedWidgets.map((widget) => widget.id)).size !== normalizedWidgets.length) {
     throw new Error("Widget-id måste vara unika inom pluginet.");
@@ -87,6 +92,15 @@ export function withBuiltinPluginDefaults(plugins = []) {
 }
 
 export function toPublicPluginRecord(plugin, options = {}) {
+  const approvedPermissions = new Set(
+    (Array.isArray(plugin.approvedPermissions) ? plugin.approvedPermissions : [])
+      .filter((value) => Array.isArray(plugin.permissions) && plugin.permissions.includes(value) && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value))
+  );
+  const capabilities = ["api.ping", ...[...approvedPermissions].map((value) => `api.${value}`)];
+  const widgets = (Array.isArray(plugin.widgets) ? plugin.widgets : [])
+    .filter((widget) => widget && typeof widget.id === "string" && typeof widget.label === "string")
+    .filter((widget) => (Array.isArray(widget.permissions) ? widget.permissions : []).every((permission) => approvedPermissions.has(permission)))
+    .slice(0, 20);
   return {
     id: plugin.id,
     name: plugin.name,
@@ -94,16 +108,12 @@ export function toPublicPluginRecord(plugin, options = {}) {
     apiVersion: Number.isInteger(plugin.apiVersion) ? plugin.apiVersion : PLUGIN_API_VERSION,
     description: plugin.description || "",
     entry: plugin.entry || "index.html",
-    widgets: Array.isArray(plugin.widgets) ? plugin.widgets.filter((widget) => widget && typeof widget.id === "string" && typeof widget.label === "string").slice(0, 20) : [],
+    widgets,
     permissions: Array.isArray(plugin.permissions) ? plugin.permissions.filter((value) => typeof value === "string" && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value)) : [],
     // Endast uttryckligen begärda OCH godkända behörigheter blir publika capabilities.
-    capabilities: ["api.ping", ...[...new Set(Array.isArray(plugin.permissions) ? plugin.permissions : [])]
-      .filter((value) => Array.isArray(plugin.approvedPermissions) && plugin.approvedPermissions.includes(value) && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value))
-      .map((value) => `api.${value}`)],
+    capabilities,
     ...(options.includeAdminDetails ? {
-      approvedPermissions: Array.isArray(plugin.approvedPermissions)
-        ? [...new Set(plugin.approvedPermissions)].filter((value) => Array.isArray(plugin.permissions) && plugin.permissions.includes(value) && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value))
-        : [],
+      approvedPermissions: [...approvedPermissions],
     } : {}),
     enabled: plugin.enabled === true,
     hasServerCode: plugin.hasServerCode === true,
