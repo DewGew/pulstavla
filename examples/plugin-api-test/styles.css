@@ -113,3 +113,11 @@ pre { max-height: 280px; overflow: auto; margin: 0; padding: 14px; border: 1px s
   h1 { font-size: 32px; }
 }
 @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+
+/* Kompakt läge när pluginet visas som dashboard-widget */
+body.plugin-widget-mode { min-height: 100%; background: var(--bg); }
+.plugin-widget-mode main { width: 100%; max-width: none; min-height: 100%; padding: 1rem; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: .45rem; }
+.plugin-widget-mode main h2 { margin: 0; font-size: clamp(14px, 1.2vw, 18px); }
+.plugin-widget-mode .widget-count { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1; color: var(--accent); }
+.plugin-widget-mode .widget-detail { margin: 0; color: var(--muted); }
+.plugin-widget-mode button { padding: .35rem .7rem; }
