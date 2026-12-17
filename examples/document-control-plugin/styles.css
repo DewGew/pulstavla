@@ -31,3 +31,10 @@
 .document-action-confirm>span{flex:1 1 220px}
 .document-action-confirm .small-button{min-height:32px}
 @media(max-width:600px){.document-action-confirm{align-items:stretch}.document-action-confirm>span{flex-basis:100%}.document-action-confirm button{flex:1}}
+
+/* Pulstavlan control surfaces and focus states */
+.toolbar input,.toolbar select,.write-panel input,.write-panel select,.write-panel textarea,.revision-upload input,.revision-upload textarea,.workflow-select-grid select,.workflow-panel textarea{background:var(--dc-control-bg);color:var(--dc-control-text);border-color:var(--dc-control-border)}
+.toolbar input:focus,.toolbar select:focus,.write-panel input:focus,.write-panel select:focus,.write-panel textarea:focus,.revision-upload input:focus,.revision-upload textarea:focus,.workflow-select-grid select:focus,.workflow-panel textarea:focus{outline:2px solid var(--dc-accent);outline-offset:1px}
+.button-secondary{background:var(--dc-hover);color:var(--dc-text);border-color:var(--dc-border)}
+.connection{background:var(--dc-panel);color:var(--dc-muted);border-color:var(--dc-border)}
+.document-card,.revision-item,.revision-upload{border-color:var(--dc-border)}
