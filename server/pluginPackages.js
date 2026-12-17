@@ -42,7 +42,7 @@ export function inspectPluginArchive(buffer) {
   }
 
   const normalizedManifest = normalizePluginManifest(manifest);
-  const { apiVersion, id, name, version, description, entry, permissions } = normalizedManifest;
+  const { apiVersion, id, name, version, description, entry, permissions, widgets } = normalizedManifest;
   if (!safeArchivePath(entry) || !files[entry]) {
     throw new Error("Pluginets entry måste peka på en HTML-fil i ZIP-paketet.");
   }
@@ -60,6 +60,7 @@ export function inspectPluginArchive(buffer) {
     description,
     entry,
     permissions,
+    widgets,
     hasServerCode,
     files,
   };
@@ -92,6 +93,7 @@ export async function installPluginArchive(buffer, pluginRoot) {
       description: inspected.description,
       entry: inspected.entry,
       permissions: inspected.permissions,
+      widgets: inspected.widgets,
       hasServerCode: inspected.hasServerCode,
       serverCodeApproved: false,
       enabled: !inspected.hasServerCode,
