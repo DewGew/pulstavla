@@ -55,7 +55,7 @@ export function normalizePluginManifest(manifest) {
     const icon = String(widget.icon || "🧩").trim();
     const widgetPermissions = widget.permissions === undefined ? [] : widget.permissions;
     if (!Array.isArray(widgetPermissions) || widgetPermissions.length > 8 ||
-        widgetPermissions.some((permission) => typeof permission !== "string" || !Object.hasOwn(PLUGIN_PERMISSION_CATALOG, permission))) {
+        widgetPermissions.some((permission) => typeof permission !== "string" || !Object.hasOwn(PLUGIN_PERMISSION_CATALOG, permission) || !permissions.includes(permission))) {
       throw new Error("En widget begär en okänd API-behörighet.");
     }
     const width = Number(widget.size?.w ?? 3);
