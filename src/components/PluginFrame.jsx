@@ -16,7 +16,7 @@ function isRequestId(value) {
  * Pluginet kan endast begära operationer som uttryckligen godkänts.
  * HTTP-anropet görs av värdsidan; Pulstavlans token skickas aldrig till iframen.
  */
-export default function PluginFrame({ plugin, theme = "light", widget = null }) {
+export default function PluginFrame({ plugin, theme = "light", widget = null, userRole = null }) {
   const frameRef = useRef(null);
 
   useLayoutEffect(() => {
@@ -180,6 +180,7 @@ export default function PluginFrame({ plugin, theme = "light", widget = null }) 
           type: "init",
           plugin: { id: plugin.id, apiVersion: plugin.apiVersion },
           theme: theme === "dark" ? "dark" : "light",
+          userRole,
           capabilities: Array.isArray(plugin.capabilities) ? plugin.capabilities : [],
           mode: widget ? "widget" : "app",
           widget: widget ? { id: widget.id, label: widget.label, group: widget.group, description: widget.description } : null,
