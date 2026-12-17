@@ -26,7 +26,6 @@ const AdminUsers = lazy(() => import("./components/AdminUsers"));
 const Activities = lazy(() => import("./components/Activities"));
 const MachineChecklist = lazy(() => import("./components/MachineChecklist"));
 const MachineDocuments = lazy(() => import("./components/MachineDocuments"));
-const DocumentControl = lazy(() => import("./components/DocumentControl"));
 const Settings = lazy(() => import("./components/Settings"));
 const OrderImport = lazy(() => import("./components/OrderImport"));
 const ProductionOrderImport = lazy(() => import("./components/ProductionOrderImport"));
@@ -540,17 +539,6 @@ return (
                 >
                   Dokument
                 </button>
-                {isPluginEnabled(installedPlugins, "document-control") && (
-                  <button
-                    className={activeTab === "documentControl" ? "active" : ""}
-                    onClick={() => {
-                      setActiveTab("documentControl");
-                      setOpenMenu(false);
-                    }}
-                  >
-                    Dokumentstyrning
-                  </button>
-                )}
                 {installedPlugins.some((plugin) =>
                   plugin.id === "measuring-tools" && plugin.enabled &&
                   plugin.publicLoanMenuEnabled !== false
@@ -690,7 +678,6 @@ return (
         {activeTab === "checklist" && isPluginEnabled(installedPlugins, "checklist") && <MachineChecklist currentUser={user} />}
         {activeTab === "adminUsers" && <AdminUsers currentUser={user} />}
         {activeTab === "documents" && <MachineDocuments />}
-        {activeTab === "documentControl" && isPluginEnabled(installedPlugins, "document-control") && <DocumentControl />}
         {activeTab === "orders" && <OrderImport />}
         {activeTab === "production" && <ProductionOrderImport />}
         {activeTab === "matprotokoll" && isPluginEnabled(installedPlugins, "measurement-protocol") && <Matprotokoll />}
