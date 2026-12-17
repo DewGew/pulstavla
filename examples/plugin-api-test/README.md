@@ -2,6 +2,14 @@
 
 Detta är ett fristående exempelplugin som provar samtliga sju dataoperationer i Pulstavlans plugin-API. Det fungerar även som startmall för nya plugin:et och använder samma visuella grund som Dokumentstyrning.
 
+## Dashboard-widgets
+
+Exempelpluginet deklarerar widgeten `activity-summary` i `manifest.json`. När pluginet installeras och behörigheten `activities.read` har godkänts visas widgeten i dashboardens widgetväljare under gruppen **Plugins · Exempelwidgets**.
+
+När Pulstavlan visar pluginet som widget skickar bryggan `mode: "widget"` och widgetens metadata i `init`-meddelandet. Pluginet ska då rendera ett kompakt gränssnitt i stället för hela sin administrationssida. Widgetens deklarerade behörigheter måste också finnas bland pluginets begärda och godkända behörigheter.
+
+Widgetdeklarationen styr namn, grupp, ikon, beskrivning och standardstorlek. Innehållet körs fortfarande i pluginets sandboxade iframe och använder samma värdbrygga; Pulstavlans token exponeras inte för pluginet.
+
 ## Design och tema
 
 - Gränssnittet följer Dokumentstyrningens layout: tydlig sidrubrik, statusindikator, kort/paneler, konsekvent formulärstil och responsivt rutnät.
