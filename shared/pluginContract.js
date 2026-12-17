@@ -44,11 +44,34 @@ export function normalizePluginManifest(manifest) {
   if (!Array.isArray(permissions) || permissions.length > 20 || permissions.some((permission) => typeof permission !== "string" || !Object.hasOwn(PLUGIN_PERMISSION_CATALOG, permission))) {
     throw new Error("Pluginet begär en okänd behörighet. Kontrollera behörighetsnamnen i dokumentationen.");
   }
+  const widgets = manifest.widgets === undefined ? [] : manifest.widgets;
+  if (!Array.isArray(widgets) || widgets.length > 20) throw new Error("Pluginet får deklarera högst 20 dashboardwidgets.");
+  const normalizedWidgets = widgets.map((widget) => {
+    if (!widget || typeof widget !== "object" || Array.isArray(widget)) throw new Error("En widgetdeklaration är ogiltig.");
+    const widgetId = String(widget.id || "").trim().toLowerCase();
+    const label = String(widget.label || "").trim();
+    const group = String(widget.group || name).trim();
+    const description = String(widget.description || "").trim();
+    const icon = String(widget.icon || "🧩").trim();
+    const width = Number(widget.size?.w ?? 3);
+    const height = Number(widget.size?.h ?? 2);
+    if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(widgetId) || !label || label.length > 80 ||
+        !group || group.length > 60 || description.length > 200 || icon.length > 8 ||
+        !Number.isInteger(width) || width < 1 || width > 12 ||
+        !Number.isInteger(height) || height < 1 || height > 12) {
+      throw new Error("En widget har ogiltigt id, namn, grupp, ikon eller storlek.");
+    }
+    return { id: widgetId, label, group, description, icon, size: { w: width, h: height } };
+  });
+  if (new Set(normalizedWidgets.map((widget) => widget.id)).size !== normalizedWidgets.length) {
+    throw new Error("Widget-id måste vara unika inom pluginet.");
+  }
   return {
     apiVersion, id, name, version,
     description: String(manifest.description || "").trim().slice(0, 500),
     entry,
     permissions: [...new Set(permissions.map((permission) => permission.trim()))],
+    widgets: normalizedWidgets,
     serverCode: manifest.serverCode === true,
   };
 }
@@ -71,6 +94,7 @@ export function toPublicPluginRecord(plugin, options = {}) {
     apiVersion: Number.isInteger(plugin.apiVersion) ? plugin.apiVersion : PLUGIN_API_VERSION,
     description: plugin.description || "",
     entry: plugin.entry || "index.html",
+    widgets: Array.isArray(plugin.widgets) ? plugin.widgets.filter((widget) => widget && typeof widget.id === "string" && typeof widget.label === "string").slice(0, 20) : [],
     permissions: Array.isArray(plugin.permissions) ? plugin.permissions.filter((value) => typeof value === "string" && Object.hasOwn(PLUGIN_PERMISSION_CATALOG, value)) : [],
     // Endast uttryckligen begärda OCH godkända behörigheter blir publika capabilities.
     capabilities: ["api.ping", ...[...new Set(Array.isArray(plugin.permissions) ? plugin.permissions : [])]
