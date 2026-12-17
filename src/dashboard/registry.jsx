@@ -157,15 +157,15 @@ export const WIDGET_TYPES = {
   },
 };
 
-export function defaultProps(type) {
+export function defaultProps(type, registry = WIDGET_TYPES) {
   const out = {};
-  for (const f of WIDGET_TYPES[type]?.fields || []) if (f.default !== undefined) out[f.key] = f.default;
+  for (const f of registry[type]?.fields || []) if (f.default !== undefined) out[f.key] = f.default;
   return out;
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
-export function newWidget(type) {
-  const t = WIDGET_TYPES[type];
-  return { id: uid(), type, w: t.size.w, h: t.size.h, props: defaultProps(type) };
+export function newWidget(type, registry = WIDGET_TYPES) {
+  const t = registry[type];
+  return { id: uid(), type, w: t.size.w, h: t.size.h, props: defaultProps(type, registry) };
 }
