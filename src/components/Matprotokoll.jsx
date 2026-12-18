@@ -729,7 +729,7 @@ export default function Matprotokoll() {
       const savedDetailCount = Math.min(MAX_DETAIL_COUNT, Math.max(
         DEFAULT_DETAIL_COUNT,
         ...savedMeasurements.flatMap((row) => Object.keys(row || {})
-          .map((key) => Number(key.match(/^resultat_(\\d+)$/)?.[1] || 0)))
+          .map((key) => Number(key.match(/^resultat_(\d+)$/)?.[1] || 0)))
       ));
       setDetailCount(savedDetailCount);
       setMeasurements(savedMeasurements.length
@@ -876,12 +876,12 @@ export default function Matprotokoll() {
     const rows = measurements.map((row) => [
       row.mätpunkt || "",
       row.dimensionskrav || "",
-      [row.plustolerans, formatToleranceLimits(row)].filter(Boolean).join("\\n"),
+      [row.plustolerans, formatToleranceLimits(row)].filter(Boolean).join("\n"),
       ...resultFields.map((field) => row[field] || ""),
       resultFields.map((field, i) => row[field] ? `D${i + 1}: ${getMeasurementStatus(row, field) || "Ej bedömd"}` : "")
-        .filter(Boolean).join("\\n") || "Ej bedömd",
+        .filter(Boolean).join("\n") || "Ej bedömd",
       [row.matinstrument, row.matinstrumentSnapshot?.lastControlDate ? `Senast kontroll: ${row.matinstrumentSnapshot.lastControlDate}` : "", row.matinstrumentSnapshot?.controlBlocked ? "SPÄRRAT VID VAL" : ""]
-        .filter(Boolean).join("\\n"),
+        .filter(Boolean).join("\n"),
       row.kommentar || "",
     ]);
     const head = [[
