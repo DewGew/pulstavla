@@ -4984,7 +4984,6 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
       }
       );
     });
-    });
   });
 });
 
