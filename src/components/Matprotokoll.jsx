@@ -345,19 +345,25 @@ const getMeasurementStatus = (row, field) => {
     : "Underkänd";
 };
 
-const emptyMeasurement = (nr = 1) => ({
+const DEFAULT_DETAIL_COUNT = 5;
+const MAX_DETAIL_COUNT = 20;
+const getResultField = (index) => `resultat_${index + 1}`;
+const getResultFields = (count) => Array.from({ length: count }, (_, index) => getResultField(index));
+
+const emptyMeasurement = (nr = 1, detailCount = DEFAULT_DETAIL_COUNT) => ({
   mätpunkt: String(nr),
   dimensionskrav: "",
   plustolerans: "",
-  resultat_1: "",
-  resultat_2: "",
-  resultat_3: "",
-  resultat_4: "",
-  resultat_5: "",
+  ...Object.fromEntries(getResultFields(detailCount).map((field) => [field, ""])),
   matinstrument: "",
   kommentar: "",
   matinstrumentId: "",
   matinstrumentSnapshot: null,
+});
+
+const ensureMeasurementDetails = (row, detailCount) => ({
+  ...row,
+  ...Object.fromEntries(getResultFields(detailCount).map((field) => [field, row?.[field] ?? ""])),
 });
 
 function PdfDocumentPreview({ blob, lang }) {
@@ -467,6 +473,7 @@ export default function Matprotokoll() {
     currentUser.role === "admin" || currentUser.role === "suAdmin";
 
   const [form, setForm] = useState(() => emptyForm(currentUser));
+  const [detailCount, setDetailCount] = useState(DEFAULT_DETAIL_COUNT);
   const [measurements, setMeasurements] = useState([emptyMeasurement()]);
   const allMeasurementsHaveInstrument =
     measurements.length > 0 &&
@@ -474,7 +481,7 @@ export default function Matprotokoll() {
       String(row.matinstrumentId || row.matinstrument || "").trim()
     );
   const getUnevaluatedMeasurementIssue = () => {
-    const resultFields = ["resultat_1", "resultat_2", "resultat_3", "resultat_4", "resultat_5"];
+    const resultFields = getResultFields(detailCount);
 
     for (let index = 0; index < measurements.length; index += 1) {
       const row = measurements[index];
@@ -577,7 +584,14 @@ export default function Matprotokoll() {
   };
 
   const addMeasurement = () => {
-    setMeasurements((prev) => [...prev, emptyMeasurement(prev.length + 1)]);
+    setMeasurements((prev) => [...prev, emptyMeasurement(prev.length + 1, detailCount)]);
+  };
+
+  const addDetail = () => {
+    if (detailCount >= MAX_DETAIL_COUNT) return;
+    const nextCount = detailCount + 1;
+    setDetailCount(nextCount);
+    setMeasurements((prev) => prev.map((row) => ensureMeasurementDetails(row, nextCount)));
   };
 
   const removeMeasurement = (index) => {
@@ -587,6 +601,7 @@ export default function Matprotokoll() {
 
   const clearForm = () => {
     setForm(emptyForm(currentUser));
+    setDetailCount(DEFAULT_DETAIL_COUNT);
     setMeasurements([emptyMeasurement()]);
     setActiveRecordId(null);
   };
@@ -710,7 +725,16 @@ export default function Matprotokoll() {
       const doc = await res.json();
 
       setForm(doc.form);
-      setMeasurements(doc.measurements?.length ? doc.measurements : [emptyMeasurement()]);
+      const savedMeasurements = Array.isArray(doc.measurements) ? doc.measurements : [];
+      const savedDetailCount = Math.min(MAX_DETAIL_COUNT, Math.max(
+        DEFAULT_DETAIL_COUNT,
+        ...savedMeasurements.flatMap((row) => Object.keys(row || {})
+          .map((key) => Number(key.match(/^resultat_(\\d+)$/)?.[1] || 0)))
+      ));
+      setDetailCount(savedDetailCount);
+      setMeasurements(savedMeasurements.length
+        ? savedMeasurements.map((row) => ensureMeasurementDetails(row, savedDetailCount))
+        : [emptyMeasurement(1, savedDetailCount)]);
       setActiveRecordId(doc.matprotokollId);
       setMsg({ type: "success", text: t.opened(matprotokollId) });
     } catch {
@@ -848,48 +872,42 @@ export default function Matprotokoll() {
     /* ---------------- MEASUREMENTS ---------------- */
     const startY = (doc.lastAutoTable?.finalY || 50) + 8;
 
+    const resultFields = getResultFields(detailCount);
     const rows = measurements.map((row) => [
       row.mätpunkt || "",
       row.dimensionskrav || "",
-      [row.plustolerans, formatToleranceLimits(row)].filter(Boolean).join("\n"),
-      row.resultat_1 || "",
-      row.resultat_2 || "",
-      row.resultat_3 || "",
-      row.resultat_4 || "",
-      row.resultat_5 || "",
-      ["resultat_1", "resultat_2", "resultat_3", "resultat_4", "resultat_5"]
-        .map((field, i) => row[field] ? `D${i + 1}: ${getMeasurementStatus(row, field) || "Ej bedömd"}` : "")
-        .filter(Boolean).join("\n") || "Ej bedömd",
+      [row.plustolerans, formatToleranceLimits(row)].filter(Boolean).join("\\n"),
+      ...resultFields.map((field) => row[field] || ""),
+      resultFields.map((field, i) => row[field] ? `D${i + 1}: ${getMeasurementStatus(row, field) || "Ej bedömd"}` : "")
+        .filter(Boolean).join("\\n") || "Ej bedömd",
       [row.matinstrument, row.matinstrumentSnapshot?.lastControlDate ? `Senast kontroll: ${row.matinstrumentSnapshot.lastControlDate}` : "", row.matinstrumentSnapshot?.controlBlocked ? "SPÄRRAT VID VAL" : ""]
-        .filter(Boolean).join("\n"),
+        .filter(Boolean).join("\\n"),
       row.kommentar || "",
     ]);
-
+    const head = [[
+      "Mätpunkt", "Nominellt mått", "Tolerans",
+      ...resultFields.map((_, index) => `Detalj ${index + 1}`),
+      "Bedömning", "Mätinstrument", "Kommentar",
+    ]];
+    const columnStyles = {
+      0: { cellWidth: 18 },
+      1: { cellWidth: 20 },
+      2: { cellWidth: 22 },
+      ...Object.fromEntries(resultFields.map((_, index) => [index + 3, { cellWidth: 17 }])),
+      [detailCount + 3]: { cellWidth: 27 },
+      [detailCount + 4]: { cellWidth: 32 },
+      [detailCount + 5]: { cellWidth: "auto", minCellWidth: 35 },
+    };
     autoTable(doc, {
       startY,
       theme: "grid",
-      head: [[
-        "Mätpunkt", "Nominellt mått", "Tolerans",
-        "Detalj 1", "Detalj 2", "Detalj 3", "Detalj 4", "Detalj 5",
-        "Bedömning", "Mätinstrument", "Kommentar",
-      ]],
+      head,
       body: rows,
       styles: { fontSize: 8, cellPadding: 2, valign: "middle" },
-      headStyles: {
-        fontStyle: "bold",
-        halign: "center",
-        fillColor: [158, 6, 6],
-        textColor: 255,
-      },
-      columnStyles: {
-        0: { cellWidth: 20 }, 1: { cellWidth: 20 }, 2: { cellWidth: 20 },
-        3: { cellWidth: 20 }, 4: { cellWidth: 20 }, 5: { cellWidth: 20 },
-        6: { cellWidth: 18 }, 7: { cellWidth: 18 }, 8: { cellWidth: 28 },
-        9: { cellWidth: 32 }, 10: { cellWidth: "auto", minCellWidth: 35 },
-      },
-      didDrawPage: () => {
-        addPDFFooter(doc, settings);
-      },
+      headStyles: { fontStyle: "bold", halign: "center", fillColor: [158, 6, 6], textColor: 255 },
+      columnStyles,
+      ...(detailCount > DEFAULT_DETAIL_COUNT ? { horizontalPageBreak: true, horizontalPageBreakRepeat: [0, 1, 2] } : {}),
+      didDrawPage: () => addPDFFooter(doc, settings),
     });
 
     /* ---------------- SIGNATUR ---------------- */
@@ -1114,7 +1132,7 @@ export default function Matprotokoll() {
 			Här kan du skapa mätprotokoll. Börja med att välja <strong>Ordernummer</strong> — antingen genom att välja ett förslag ur listan (hämtas från tillverkningsordrarna) eller skriva in det manuellt.<br></br>När ett ordernummer är valt filtreras <strong>Artikelnummer</strong>-fältets förslag till artiklarna på just den ordern; väljer du en artikel fylls Benämning och Kund i automatiskt om de är tomma.<br></br>
 			När alla värden är ifyllda, klicka på <strong>Spara PDF</strong> sedan <strong>Spara och Ladda ner</strong>. Klicka på Spara utkast för att spara pågående mätning till senare.<br></br>
 			Välj var PDF-filen ska sparas, t.ex. <i>V:\Mätprotokoll\K12324</i> och kontrollera dokumentet innan det arkiveras.<br></br>
-			Ska fler än 5 detaljer dokumenteras. Skapa nytt mätprotokoll då får man nytt protokollnummer.<br></br>
+			Du kan lägga till fler detaljer med knappen under mättabellen. Alla detaljer följer med i PDF:en.<br></br>
 			<i>I listan för registrerade mätverktyg, kan du endast välja dina personligt reserverade eller lånade mätverkyg. För att låna mätverktyg gå till <a href="/låna">Mätverktyg</a>.</i> 
 		  </p>
 		) : (
@@ -1122,7 +1140,7 @@ export default function Matprotokoll() {
 			Here you can create a measurement report. Start by selecting an <strong>Order number</strong> — either by choosing a suggestion from the list (pulled from the production orders) or by typing it manually.<br></br>Once an order number is selected, the <strong>Article number</strong> field's suggestions are filtered to the articles on that order; selecting an article automatically fills in Description and Customer if they are empty.<br></br>
 			When all values are filled in, click <strong>Save PDF</strong>, then <strong>Save and Download</strong>. Click Save draft to save the current measurement for later.<br></br>
 			Choose where the PDF file should be saved, e.g. <i>V:\Mätprotokoll\K12324</i> and check the document before archiving.<br></br>
-			If more than 5 details are to be documented, create a new measurement report to get a new protocol number.<br></br>
+			Add more details with the button below the measurement table. All details are included in the PDF.<br></br>
 			<i>In the list of registered measuring tools, you can only select measuring tools that are personally reserved for you or that you have borrowed. To borrow measuring tools, go to Measuring Tools.</i>
 		  </p>
 		)}
@@ -1319,11 +1337,20 @@ export default function Matprotokoll() {
       <div className="mätprotokoll-table-wrapper" style={{ overflowX: "auto", marginBottom: "15px" }}>
         <table
           className="mätprotokoll-table"
-          style={{ width: "100%", borderCollapse: "collapse", minWidth: "1350px" }}
+          style={{ width: "100%", borderCollapse: "collapse", minWidth: `${1350 + Math.max(0, detailCount - DEFAULT_DETAIL_COUNT) * 105}px` }}
         >
           <thead>
             <tr>
-              {t.tableHeaders.map((header, i) => (
+              {[
+                lang === "sv" ? "Mätpunkt" : "Point",
+                lang === "sv" ? "Nominellt mått" : "Nominal size",
+                lang === "sv" ? "Tolerans" : "Tolerance",
+                ...getResultFields(detailCount).map((_, index) => lang === "sv" ? `Detalj ${index + 1}` : `Piece ${index + 1}`),
+                lang === "sv" ? "Bedömning" : "Assessment",
+                lang === "sv" ? "Mätinstrument" : "Instrument",
+                lang === "sv" ? "Kommentar" : "Comment",
+                "",
+              ].map((header, i) => (
                 <th key={`${header}-${i}`} style={{ padding: "8px", textAlign: "left" }}>
                   {header}
                 </th>
@@ -1338,11 +1365,7 @@ export default function Matprotokoll() {
                   ["mätpunkt", t.ph.mätpunkt],
                   ["dimensionskrav", t.ph.dimensionskrav],
                   ["plustolerans", t.ph.plustolerans],
-                  ["resultat_1", t.ph.resultat],
-                  ["resultat_2", t.ph.resultat],
-                  ["resultat_3", t.ph.resultat],
-                  ["resultat_4", t.ph.resultat],
-                  ["resultat_5", t.ph.resultat],
+                  ...getResultFields(detailCount).map((field) => [field, t.ph.resultat]),
                 ].map(([field, placeholder]) => (
                   <td key={field} style={{ padding: "4px" }}>
                     {field.startsWith("resultat_") && isGaugeTolerance(row.plustolerans) ? (
@@ -1375,7 +1398,7 @@ export default function Matprotokoll() {
                 ))}
 
                 <td style={{ padding: "4px", minWidth: "110px" }}>
-                  {["resultat_1", "resultat_2", "resultat_3", "resultat_4", "resultat_5"].map((field, i) => {
+                  {getResultFields(detailCount).map((field, i) => {
                     if (!row[field]) return null;
                     const status = getMeasurementStatus(row, field);
                     return (
@@ -1476,6 +1499,9 @@ export default function Matprotokoll() {
       <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
         <button className="btn-secondary" onClick={addMeasurement}>
           {t.addMeasurement}
+        </button>
+        <button type="button" className="btn-secondary" onClick={addDetail} disabled={detailCount >= MAX_DETAIL_COUNT}>
+          {lang === "sv" ? `＋ Lägg till detalj (${detailCount}/${MAX_DETAIL_COUNT})` : `＋ Add detail (${detailCount}/${MAX_DETAIL_COUNT})`}
         </button>
 
         <button className="btn-primary" onClick={saveToDb} disabled={isSavingDb}>
