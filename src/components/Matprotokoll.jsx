@@ -627,12 +627,14 @@ export default function Matprotokoll() {
     setDetailCount(DEFAULT_DETAIL_COUNT);
     setMeasurements([emptyMeasurement()]);
     setActiveRecordId(null);
+    setIsActiveRecordArchived(false);
   };
 
   /* ---------------- SPARA / ÖPPNA (NeDB) ---------------- */
   const getRecordId = () => activeRecordId || (globalThis.crypto?.randomUUID?.() || `mp-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
 
   const [isSavingDb, setIsSavingDb] = useState(false);
+  const [isActiveRecordArchived, setIsActiveRecordArchived] = useState(false);
   const [pendingPdfBlob, setPendingPdfBlob] = useState(null);
   const [pendingPdfUrl, setPendingPdfUrl] = useState("");
   const [isArchivingPdf, setIsArchivingPdf] = useState(false);
@@ -669,6 +671,17 @@ export default function Matprotokoll() {
     formData = form,
     measurementData = measurements,
   } = {}) => {
+    const targetId = matprotokollId || activeRecordId;
+    const targetIsArchived = isActiveRecordArchived ||
+      (targetId && savedList.some((item) =>
+        item.matprotokollId === targetId && (item.pdfSaved || item.qualityRecordId)
+      ));
+    if (targetIsArchived) {
+      setMsg({ type: "error", text: lang === "sv"
+        ? "Mätprotokollet är arkiverat och kan inte sparas eller ändras."
+        : "This measurement report is archived and cannot be saved or changed." });
+      return false;
+    }
     if (!validateRequired()) return false;
 
     const token = localStorage.getItem("token");
@@ -759,6 +772,7 @@ export default function Matprotokoll() {
         ? savedMeasurements.map((row) => ensureMeasurementDetails(row, savedDetailCount))
         : [emptyMeasurement(1, savedDetailCount)]);
       setActiveRecordId(doc.matprotokollId);
+      setIsActiveRecordArchived(!!(doc.pdfSaved || doc.qualityRecordId));
       setMsg({ type: "success", text: t.opened(matprotokollId) });
     } catch {
       setMsg({ type: "error", text: t.openError });
@@ -788,6 +802,12 @@ export default function Matprotokoll() {
   };
 
   const generatePdfPreview = async () => {
+    if (isActiveRecordArchived) {
+      setMsg({ type: "error", text: lang === "sv"
+        ? "Mätprotokollet är arkiverat. Skapa ett nytt protokoll om nya mätvärden ska registreras."
+        : "This report is archived. Create a new report to record new measurements." });
+      return;
+    }
     const unevaluatedIssue = getUnevaluatedMeasurementIssue();
     if (unevaluatedIssue) {
       const point = measurements[unevaluatedIssue.index]?.mätpunkt || unevaluatedIssue.index + 1;
@@ -1092,6 +1112,7 @@ export default function Matprotokoll() {
       if (!response.ok) throw new Error(result.error || "Kunde inte arkivera PDF:en.");
 
       setActiveRecordId(recordId);
+      setIsActiveRecordArchived(true);
       const downloadUrl = URL.createObjectURL(pendingPdfBlob);
       const link = document.createElement("a");
       link.href = downloadUrl;
@@ -1620,14 +1641,14 @@ export default function Matprotokoll() {
           {lang === "sv" ? "− Ta bort sista detaljen" : "− Remove last detail"}
         </button>
 
-        <button className="btn-primary" onClick={saveToDb} disabled={isSavingDb}>
+        <button className="btn-primary" onClick={saveToDb} disabled={isSavingDb || isActiveRecordArchived}>
           {isSavingDb ? t.saving : t.saveDraft}
         </button>
 
         <button
           className="btn-primary"
           onClick={generatePdfPreview}
-          disabled={protocolNumberLoading}
+          disabled={protocolNumberLoading || isActiveRecordArchived}
         >
           {t.savePdf}
         </button>
