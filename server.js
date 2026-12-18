@@ -4946,10 +4946,14 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
   // okänd-modifierare-krasch (500) på varje sparning. Slår istället upp
   // ev. befintlig post själv för att bevara createdAt, och använder bara
   // $set i uppdateringen.
-  matprotokollDB.findOne({ matprotokollId }, (err, existing) => {
-    if (err) return res.status(500).json({ error: "DB-fel" });
+  qualityRecordsDB.findOne({ recordType: "quality-record", matprotokollId }, (archiveErr, archivedRecord) => {
+    if (archiveErr) return res.status(500).json({ error: "Kunde inte kontrollera om mätprotokollet är arkiverat." });
+    if (archivedRecord) return res.status(409).json({ error: "Mätprotokollet är arkiverat. Sparade värden får inte ändras." });
 
-    const doc = {
+    matprotokollDB.findOne({ matprotokollId }, (err, existing) => {
+      if (err) return res.status(500).json({ error: "DB-fel" });
+
+      const doc = {
       matprotokollId,
       form,
       measurements,
@@ -4978,7 +4982,9 @@ app.put("/matprotokoll/:matprotokollId", requireAuth, requireEditor, (req, res) 
         };
         res.json({ success: true, matprotokollId });
       }
-    );
+      );
+    });
+    });
   });
 });
 
