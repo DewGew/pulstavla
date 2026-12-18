@@ -1649,24 +1649,24 @@ export default function Matprotokoll() {
                     <div style={{ padding: 12, border: "1px solid var(--panel-border, #d8dee8)", borderRadius: 8 }}>
                       <h4 style={{ marginTop: 0 }}>{templateDraft.id ? "Redigera mätpunktsmall" : "Ny mätpunktsmall"}</h4>
                       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 10 }}>
-                        <label>Kund
-                          <input className="settings-input" value={templateDraft.customerName} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, customerName: e.target.value }))} placeholder="t.ex. Cooltbolag AB" />
+                        <label className="mätprotokoll-field">Kund
+                          <input value={templateDraft.customerName} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, customerName: e.target.value }))} placeholder="t.ex. Cooltbolag AB" />
                         </label>
-                        <label>Artikelnummer
-                          <input className="settings-input" value={templateDraft.articleNumber} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, articleNumber: e.target.value }))} placeholder="t.ex. 12345" />
+                        <label className="mätprotokoll-field">Artikelnummer
+                          <input value={templateDraft.articleNumber} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, articleNumber: e.target.value }))} placeholder="t.ex. 12345" />
                         </label>
                       </div>
                       <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
                         {templateDraft.points.map((point, index) => (
                           <div key={index} style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr)) auto", gap: 8, alignItems: "end" }}>
-                            <label>Mätpunkt
-                              <input className="settings-input" value={point.mätpunkt} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, points: prev.points.map((item, i) => i === index ? { ...item, mätpunkt: e.target.value } : item) }))} />
+                            <label className="mätprotokoll-field">Mätpunkt
+                              <input value={point.mätpunkt} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, points: prev.points.map((item, i) => i === index ? { ...item, mätpunkt: e.target.value } : item) }))} />
                             </label>
-                            <label>Nominellt mått
-                              <input className="settings-input" value={point.dimensionskrav} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, points: prev.points.map((item, i) => i === index ? { ...item, dimensionskrav: e.target.value } : item) }))} placeholder="t.ex. Ø25" />
+                            <label className="mätprotokoll-field">Nominellt mått
+                              <input value={point.dimensionskrav} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, points: prev.points.map((item, i) => i === index ? { ...item, dimensionskrav: e.target.value } : item) }))} placeholder="t.ex. Ø25" />
                             </label>
-                            <label>Tolerans
-                              <input className="settings-input" value={point.plustolerans} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, points: prev.points.map((item, i) => i === index ? { ...item, plustolerans: e.target.value } : item) }))} placeholder="t.ex. ±0,05" />
+                            <label className="mätprotokoll-field">Tolerans
+                              <input value={point.plustolerans} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, points: prev.points.map((item, i) => i === index ? { ...item, plustolerans: e.target.value } : item) }))} placeholder="t.ex. ±0,05" />
                             </label>
                             <button type="button" className="btn-danger" disabled={templateDraft.points.length <= 1} onClick={() => setTemplateDraft((prev) => ({ ...prev, points: prev.points.filter((_, i) => i !== index) }))}>−</button>
                           </div>
