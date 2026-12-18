@@ -3,9 +3,7 @@ name: Build Windows installer
 on:
   workflow_dispatch:
   push:
-    branches:
-      - development
-      - feature/windows-service
+    branches: [main]
     paths:
       - "package.json"
       - "package-lock.json"
@@ -16,6 +14,7 @@ on:
       - "index.html"
       - "vite.config.js"
       - ".github/workflows/windows-installer.yml"
+  pull_request:
 
 permissions:
   contents: write
