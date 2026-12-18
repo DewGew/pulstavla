@@ -4885,6 +4885,66 @@ app.post("/quality-records/measurement-report", requireAuth, requireEditor, (req
   });
 });
 
+/* ---------------- KUNDSPECIFIKA MÄTPUNKTSMALLAR ---------------- */
+// Mallarna lagras i settingsDB så att de följer med befintliga säkerhetskopior.
+app.get("/measurement-templates", requireAuth, (req, res) => {
+  settingsDB.findOne({ key: "measurementTemplates" }, (err, doc) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa mätpunktsmallar." });
+    res.set("Cache-Control", "no-store");
+    res.json(Array.isArray(doc?.value) ? doc.value : []);
+  });
+});
+
+app.put("/measurement-templates", requireAuth, requireAdmin, (req, res) => {
+  const submitted = req.body?.templates;
+  if (!Array.isArray(submitted) || submitted.length > 300) {
+    return res.status(400).json({ error: "Mallistan måste vara en lista med högst 300 mallar." });
+  }
+
+  const normalized = [];
+  const keys = new Set();
+  for (const item of submitted) {
+    const customerName = String(item?.customerName || "").trim().slice(0, 120);
+    const articleNumber = String(item?.articleNumber || "").trim().slice(0, 120);
+    if (!customerName || !articleNumber || !Array.isArray(item?.points) || item.points.length < 1 || item.points.length > 20) {
+      return res.status(400).json({ error: "Varje mall måste ha kund, artikelnummer och 1–20 mätpunkter." });
+    }
+
+    const key = `${customerName.toLocaleLowerCase("sv-SE")}::${articleNumber.toLocaleLowerCase("sv-SE")}`;
+    if (keys.has(key)) return res.status(409).json({ error: "Det finns redan en mall för samma kund och artikelnummer." });
+    keys.add(key);
+
+    const points = item.points.map((point, index) => ({
+      mätpunkt: String(point?.mätpunkt || index + 1).trim().slice(0, 80),
+      dimensionskrav: String(point?.dimensionskrav || "").trim().slice(0, 80),
+      plustolerans: String(point?.plustolerans || "").trim().slice(0, 80),
+    }));
+    if (points.some((point) => !point.dimensionskrav || !point.plustolerans)) {
+      return res.status(400).json({ error: "Alla mallens mätpunkter måste ha nominellt mått och tolerans." });
+    }
+
+    normalized.push({
+      id: String(item.id || randomUUID()).slice(0, 80),
+      customerName,
+      articleNumber,
+      points,
+      updatedAt: new Date().toISOString(),
+      updatedBy: String(req.user.name || req.user.username || "").slice(0, 120),
+    });
+  }
+
+  settingsDB.update(
+    { key: "measurementTemplates" },
+    { $set: { value: normalized, updatedAt: new Date().toISOString() } },
+    { upsert: true },
+    (err) => {
+      if (err) return res.status(500).json({ error: "Kunde inte spara mätpunktsmallarna." });
+      res.set("Cache-Control", "no-store");
+      res.json({ success: true, templates: normalized });
+    }
+  );
+});
+
 /* ---------------- MÄTPROTOKOLL ENDPOINTS ---------------- */
 // Lista sparade protokoll (bara det som behövs för en väljarlista —
 // inte hela mätpunkts-arrayen, så listan förblir snabb att hämta)
