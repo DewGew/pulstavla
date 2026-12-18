@@ -594,6 +594,29 @@ export default function Matprotokoll() {
     setMeasurements((prev) => prev.map((row) => ensureMeasurementDetails(row, nextCount)));
   };
 
+  const removeDetail = () => {
+    if (detailCount <= DEFAULT_DETAIL_COUNT) return;
+
+    const fieldToRemove = getResultField(detailCount - 1);
+    const hasValues = measurements.some((row) => String(row[fieldToRemove] ?? "").trim());
+    if (hasValues) {
+      const confirmed = window.confirm(
+        lang === "sv"
+          ? `Detalj ${detailCount} innehåller mätvärden. Vill du ta bort detaljen och dess värden från samtliga mätpunkter?`
+          : `Detail ${detailCount} contains measurements. Remove the detail and its values from all measurement points?`
+      );
+      if (!confirmed) return;
+    }
+
+    const nextCount = detailCount - 1;
+    setDetailCount(nextCount);
+    setMeasurements((prev) => prev.map((row) => {
+      const updated = { ...row };
+      delete updated[fieldToRemove];
+      return ensureMeasurementDetails(updated, nextCount);
+    }));
+  };
+
   const removeMeasurement = (index) => {
     if (measurements.length === 1) return;
     setMeasurements((prev) => prev.filter((_, i) => i !== index));
@@ -1592,6 +1615,9 @@ export default function Matprotokoll() {
         </button>
         <button type="button" className="btn-secondary" onClick={addDetail} disabled={detailCount >= MAX_DETAIL_COUNT}>
           {lang === "sv" ? `＋ Lägg till detalj (${detailCount}/${MAX_DETAIL_COUNT})` : `＋ Add detail (${detailCount}/${MAX_DETAIL_COUNT})`}
+        </button>
+        <button type="button" className="btn-secondary" onClick={removeDetail} disabled={detailCount <= DEFAULT_DETAIL_COUNT}>
+          {lang === "sv" ? "− Ta bort sista detaljen" : "− Remove last detail"}
         </button>
 
         <button className="btn-primary" onClick={saveToDb} disabled={isSavingDb}>
