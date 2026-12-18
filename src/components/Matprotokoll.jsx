@@ -1429,7 +1429,15 @@ export default function Matprotokoll() {
                 setForm((prev) => ({
                   ...prev,
                   ordernr: value,
-                  ...(selectedOrder?.Kundnamn ? { kund: selectedOrder.Kundnamn } : {}),
+                  ...(value !== prev.ordernr
+                    ? {
+                        artikelnummer: "",
+                        benamning: "",
+                        kund: selectedOrder?.Kundnamn || "",
+                      }
+                    : selectedOrder?.Kundnamn
+                      ? { kund: selectedOrder.Kundnamn }
+                      : {}),
                 }));
               }}
             />
@@ -1650,7 +1658,7 @@ export default function Matprotokoll() {
                       </div>
                       <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
                         {templateDraft.points.map((point, index) => (
-                          <div key={index} style={{ display: "grid", gridTemplateColumns: "minmax(80px, .7fr) minmax(120px, 1.4fr) minmax(120px, 1fr) auto", gap: 8, alignItems: "end" }}>
+                          <div key={index} style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr)) auto", gap: 8, alignItems: "end" }}>
                             <label>Mätpunkt
                               <input className="settings-input" value={point.mätpunkt} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, points: prev.points.map((item, i) => i === index ? { ...item, mätpunkt: e.target.value } : item) }))} />
                             </label>
