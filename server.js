@@ -4904,14 +4904,13 @@ app.put("/measurement-templates", requireAuth, requireAdmin, (req, res) => {
   const normalized = [];
   const keys = new Set();
   for (const item of submitted) {
-    const customerName = String(item?.customerName || "").trim().slice(0, 120);
     const articleNumber = String(item?.articleNumber || "").trim().slice(0, 120);
-    if (!customerName || !articleNumber || !Array.isArray(item?.points) || item.points.length < 1 || item.points.length > 20) {
-      return res.status(400).json({ error: "Varje mall måste ha kund, artikelnummer och 1–20 mätpunkter." });
+    if (!articleNumber || !Array.isArray(item?.points) || item.points.length < 1 || item.points.length > 20) {
+      return res.status(400).json({ error: "Varje mall måste ha artikelnummer och 1–20 mätpunkter." });
     }
 
-    const key = `${customerName.toLocaleLowerCase("sv-SE")}::${articleNumber.toLocaleLowerCase("sv-SE")}`;
-    if (keys.has(key)) return res.status(409).json({ error: "Det finns redan en mall för samma kund och artikelnummer." });
+    const key = articleNumber.toLocaleLowerCase("sv-SE");
+    if (keys.has(key)) return res.status(409).json({ error: "Det finns redan en mätpunktsmall för artikelnumret." });
     keys.add(key);
 
     const points = item.points.map((point, index) => ({
@@ -4925,7 +4924,6 @@ app.put("/measurement-templates", requireAuth, requireAdmin, (req, res) => {
 
     normalized.push({
       id: String(item.id || randomUUID()).slice(0, 80),
-      customerName,
       articleNumber,
       points,
       updatedAt: new Date().toISOString(),
