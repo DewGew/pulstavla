@@ -859,7 +859,7 @@ export default function Matprotokoll() {
         lineColor: [205, 212, 220],
         lineWidth: 0.15,
       },
-      headStyles: { fillColor: [38, 63, 91], textColor: 255, fontStyle: "bold" },
+      headStyles: { fillColor: [158, 6, 6], textColor: 255, fontStyle: "bold" },
       columnStyles: {
         0: { fontStyle: "bold", cellWidth: 28 },
         1: { cellWidth: 48 },
@@ -983,7 +983,7 @@ export default function Matprotokoll() {
           fontSize: 7.2,
           halign: "center",
           valign: "middle",
-          fillColor: [38, 63, 91],
+          fillColor: [158, 6, 6],
           textColor: 255,
           cellPadding: 2,
         },
