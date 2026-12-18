@@ -519,6 +519,30 @@ export default function Matprotokoll() {
   };
   const [activeRecordId, setActiveRecordId] = useState(null);
   const [measuringTools, setMeasuringTools] = useState([]);
+  const [measurementTemplates, setMeasurementTemplates] = useState([]);
+  const [templatePanelOpen, setTemplatePanelOpen] = useState(false);
+  const [templateDraft, setTemplateDraft] = useState(null);
+  const [templatesSaving, setTemplatesSaving] = useState(false);
+  const [templatesLoading, setTemplatesLoading] = useState(true);
+  const lastAppliedTemplateKey = useRef("");
+
+  useEffect(() => {
+    apiFetch("/measurement-templates", {
+      headers: localStorage.getItem("token")
+        ? { Authorization: `Bearer ${localStorage.getItem("token")}` }
+        : {},
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Kunde inte läsa mätpunktsmallar.");
+        const data = await res.json();
+        setMeasurementTemplates(Array.isArray(data) ? data : []);
+      })
+      .catch((error) => {
+        console.error(error);
+        setMsg({ type: "error", text: error.message || "Kunde inte läsa mätpunktsmallar." });
+      })
+      .finally(() => setTemplatesLoading(false));
+  }, []);
 
   /* ---------------- ANVÄNDARLISTA (för "Mätning utförd av") ---------------- */
   const [users, setUsers] = useState([]);
@@ -558,6 +582,80 @@ export default function Matprotokoll() {
 
   const updateForm = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const applyMeasurementTemplate = (template) => {
+    if (!template || activeRecordId) return;
+    const rows = (template.points || []).map((point, index) => ({
+      ...emptyMeasurement(index + 1, detailCount),
+      mätpunkt: point.mätpunkt || String(index + 1),
+      dimensionskrav: point.dimensionskrav || "",
+      plustolerans: point.plustolerans || "",
+    }));
+    if (!rows.length) return;
+    setMeasurements(rows);
+    setMsg({
+      type: "success",
+      text: `Mätpunktsmallen för artikelnummer ${template.articleNumber} har fyllts i.`,
+    });
+  };
+
+  const persistMeasurementTemplates = async (nextTemplates) => {
+    setTemplatesSaving(true);
+    try {
+      const res = await apiFetch("/measurement-templates", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(localStorage.getItem("token")
+            ? { Authorization: `Bearer ${localStorage.getItem("token")}` }
+            : {}),
+        },
+        body: JSON.stringify({ templates: nextTemplates }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Kunde inte spara mätpunktsmallarna.");
+      setMeasurementTemplates(Array.isArray(data.templates) ? data.templates : nextTemplates);
+      setMsg({ type: "success", text: "Mätpunktsmallarna har sparats." });
+      return true;
+    } catch (error) {
+      setMsg({ type: "error", text: error.message || "Kunde inte spara mätpunktsmallarna." });
+      return false;
+    } finally {
+      setTemplatesSaving(false);
+    }
+  };
+
+  const saveTemplateDraft = async () => {
+    if (!templateDraft?.articleNumber?.trim()) {
+      setMsg({ type: "error", text: "Ange artikelnummer för mallen." });
+      return;
+    }
+    const points = (templateDraft.points || []).map((point, index) => ({
+      mätpunkt: String(point.mätpunkt || index + 1).trim(),
+      dimensionskrav: String(point.dimensionskrav || "").trim(),
+      plustolerans: String(point.plustolerans || "").trim(),
+    }));
+    if (!points.length || points.length > 20 || points.some((point) => !point.dimensionskrav || !point.plustolerans)) {
+      setMsg({ type: "error", text: "Varje mall behöver 1–20 mätpunkter med nominellt mått och tolerans." });
+      return;
+    }
+    const item = {
+      id: templateDraft.id || `measurement-template-${Date.now()}`,
+      articleNumber: templateDraft.articleNumber.trim(),
+      points,
+    };
+    const next = templateDraft.id
+      ? measurementTemplates.map((entry) => entry.id === templateDraft.id ? item : entry)
+      : [...measurementTemplates, item];
+    if (await persistMeasurementTemplates(next)) setTemplateDraft(null);
+  };
+
+  const deleteMeasurementTemplate = async (id) => {
+    const next = measurementTemplates.filter((item) => item.id !== id);
+    if (await persistMeasurementTemplates(next)) {
+      if (templateDraft?.id === id) setTemplateDraft(null);
+    }
   };
 
   const updateMeasurement = (index, field, value) => {
@@ -1246,6 +1344,34 @@ export default function Matprotokoll() {
     );
   }, [productionOrders, form.ordernr]);
 
+  const matchingMeasurementTemplates = useMemo(() => {
+    const normalize = (value) => String(value || "").trim().toLocaleLowerCase("sv-SE");
+    if (!form.artikelnummer.trim()) return [];
+    return measurementTemplates.filter((template) =>
+      normalize(template.articleNumber) === normalize(form.artikelnummer)
+    );
+  }, [measurementTemplates, form.artikelnummer]);
+
+  const matchingMeasurementTemplate = matchingMeasurementTemplates.length === 1
+    ? matchingMeasurementTemplates[0]
+    : null;
+
+  useEffect(() => {
+    if (!matchingMeasurementTemplate || activeRecordId) {
+      lastAppliedTemplateKey.current = "";
+      return;
+    }
+    const key = `${matchingMeasurementTemplate.id}::${form.artikelnummer}`;
+    if (lastAppliedTemplateKey.current === key) return;
+    lastAppliedTemplateKey.current = key;
+    const hasEnteredData = measurements.some((row) =>
+      String(row.dimensionskrav || "").trim() ||
+      String(row.plustolerans || "").trim() ||
+      getResultFields(detailCount).some((field) => String(row[field] || "").trim())
+    );
+    if (!hasEnteredData) applyMeasurementTemplate(matchingMeasurementTemplate);
+  }, [matchingMeasurementTemplate, activeRecordId, form.artikelnummer]);
+
   return (
     <div className="mätprotokoll-container" style={{ margin: "0 auto", padding: "20px" }}>
       <h2>{t.title}</h2>
@@ -1298,7 +1424,23 @@ export default function Matprotokoll() {
               list="ordernr-options"
               value={form.ordernr}
               placeholder={t.ordernrPlaceholder}
-              onChange={(e) => updateForm("ordernr", e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+                const selectedOrder = uniqueProductionOrders.find((order) => String(order.Ordernr) === value);
+                setForm((prev) => ({
+                  ...prev,
+                  ordernr: value,
+                  ...(value !== prev.ordernr
+                    ? {
+                        artikelnummer: "",
+                        benamning: "",
+                        kund: selectedOrder?.Kundnamn || "",
+                      }
+                    : selectedOrder?.Kundnamn
+                      ? { kund: selectedOrder.Kundnamn }
+                      : {}),
+                }));
+              }}
             />
             <datalist id="ordernr-options">
               {uniqueProductionOrders.map((o) => (
@@ -1461,6 +1603,95 @@ export default function Matprotokoll() {
           <button style={{ marginLeft: "10px", cursor: "pointer" }} onClick={() => setMsg(null)}>
             ✕
           </button>
+        </div>
+      )}
+
+      {canEdit && (
+        <section style={{ margin: "14px 0 20px", padding: "14px", border: "1px solid var(--panel-border, #d8dee8)", borderRadius: "10px", background: "var(--panel, #fff)" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <div>
+              <strong>Artikelspecifika mätpunktsmallar</strong>
+              <div style={{ fontSize: "0.85rem", opacity: 0.75 }}>Endast Admin och suAdmin kan hantera mallarna. Alla användare kan använda dem.</div>
+            </div>
+            <button type="button" className="btn-secondary" onClick={() => setTemplatePanelOpen((open) => !open)}>
+              {templatePanelOpen ? "Dölj mallhantering" : "Hantera mätpunktsmallar"}
+            </button>
+          </div>
+          {templatePanelOpen && (
+            <div style={{ marginTop: 14 }}>
+              {templatesLoading ? <p>Laddar mallar…</p> : (
+                <>
+                  {measurementTemplates.length === 0 ? <p>Inga mätpunktsmallar skapade ännu.</p> : (
+                    <div style={{ display: "grid", gap: 8, marginBottom: 14 }}>
+                      {measurementTemplates.map((template) => (
+                        <div key={template.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", padding: 10, border: "1px solid var(--panel-border, #d8dee8)", borderRadius: 8 }}>
+                          <div>
+                            <strong>Artikelnummer: {template.articleNumber}</strong>
+                            <div style={{ fontSize: "0.85rem", opacity: 0.75 }}>{template.points?.length || 0} mätpunkter</div>
+                          </div>
+                          <div style={{ display: "flex", gap: 6 }}>
+                            <button type="button" className="btn-secondary" onClick={() => setTemplateDraft({ ...template, points: template.points.map((point) => ({ ...point })) })}>Redigera</button>
+                            <button type="button" className="btn-danger" onClick={() => {
+                              if (window.confirm(`Ta bort mallen för artikelnummer ${template.articleNumber}?`)) deleteMeasurementTemplate(template.id);
+                            }} disabled={templatesSaving}>Ta bort</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {!templateDraft ? (
+                    <button type="button" className="btn-primary" onClick={() => setTemplateDraft({
+                      id: "",
+                      articleNumber: "",
+                      points: [{ mätpunkt: "1", dimensionskrav: "", plustolerans: "" }],
+                    })}>＋ Skapa ny mall</button>
+                  ) : (
+                    <div style={{ padding: 12, border: "1px solid var(--panel-border, #d8dee8)", borderRadius: 8 }}>
+                      <h4 style={{ marginTop: 0 }}>{templateDraft.id ? "Redigera mätpunktsmall" : "Ny mätpunktsmall"}</h4>
+                      <div style={{ display: "grid", gridTemplateColumns: "minmax(190px, 320px)", gap: 10 }}>
+                        <label className="mätprotokoll-field">Artikelnummer
+                          <input value={templateDraft.articleNumber} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, articleNumber: e.target.value }))} placeholder="t.ex. 12345" />
+                        </label>
+                      </div>
+                      <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+                        {templateDraft.points.map((point, index) => (
+                          <div key={index} style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr)) auto", gap: 8, alignItems: "end" }}>
+                            <label className="mätprotokoll-field">Mätpunkt
+                              <input value={point.mätpunkt} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, points: prev.points.map((item, i) => i === index ? { ...item, mätpunkt: e.target.value } : item) }))} />
+                            </label>
+                            <label className="mätprotokoll-field">Nominellt mått
+                              <input value={point.dimensionskrav} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, points: prev.points.map((item, i) => i === index ? { ...item, dimensionskrav: e.target.value } : item) }))} placeholder="t.ex. Ø25" />
+                            </label>
+                            <label className="mätprotokoll-field">Tolerans
+                              <input value={point.plustolerans} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, points: prev.points.map((item, i) => i === index ? { ...item, plustolerans: e.target.value } : item) }))} placeholder="t.ex. ±0,05" />
+                            </label>
+                            <button type="button" className="btn-danger" disabled={templateDraft.points.length <= 1} onClick={() => setTemplateDraft((prev) => ({ ...prev, points: prev.points.filter((_, i) => i !== index) }))}>−</button>
+                          </div>
+                        ))}
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                        <button type="button" className="btn-secondary" disabled={templateDraft.points.length >= 20} onClick={() => setTemplateDraft((prev) => ({ ...prev, points: [...prev.points, { mätpunkt: String(prev.points.length + 1), dimensionskrav: "", plustolerans: "" }] }))}>＋ Lägg till mätpunkt</button>
+                        <button type="button" className="btn-primary" disabled={templatesSaving} onClick={saveTemplateDraft}>{templatesSaving ? "Sparar…" : "Spara mall"}</button>
+                        <button type="button" className="btn-secondary" disabled={templatesSaving} onClick={() => setTemplateDraft(null)}>Avbryt</button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {matchingMeasurementTemplates.length > 1 && !activeRecordId && (
+        <div className="mätprotokoll-template-match" role="status">
+          <span>Flera mallar finns för artikelnummer <strong>{form.artikelnummer}</strong>. Öppna mallhanteringen och ta bort eller slå ihop dubbletterna innan mallen används.</span>
+        </div>
+      )}
+      {matchingMeasurementTemplate && !activeRecordId && (
+        <div className="mätprotokoll-template-match">
+          <span>Mall hittad för artikelnummer: <strong>{matchingMeasurementTemplate.articleNumber}</strong></span>
+          <button type="button" className="btn-secondary" onClick={() => applyMeasurementTemplate(matchingMeasurementTemplate)}>Använd mallen igen</button>
         </div>
       )}
 
