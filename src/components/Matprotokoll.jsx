@@ -1687,7 +1687,7 @@ export default function Matprotokoll() {
       )}
 
       {matchingMeasurementTemplate && !activeRecordId && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "8px 0 14px", padding: "10px 12px", borderRadius: 8, background: "var(--surface-secondary, #eef2f6)" }}>
+        <div className="mätprotokoll-template-match">
           <span>Mall hittad: <strong>{matchingMeasurementTemplate.customerName} / {matchingMeasurementTemplate.articleNumber}</strong></span>
           <button type="button" className="btn-secondary" onClick={() => applyMeasurementTemplate(matchingMeasurementTemplate)}>Använd mallen igen</button>
         </div>
