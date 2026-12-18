@@ -596,7 +596,7 @@ export default function Matprotokoll() {
     setMeasurements(rows);
     setMsg({
       type: "success",
-      text: `Mätpunktsmallen för ${template.customerName} / ${template.articleNumber} har fyllts i.`,
+      text: `Mätpunktsmallen för artikelnummer ${template.articleNumber} har fyllts i.`,
     });
   };
 
@@ -627,8 +627,8 @@ export default function Matprotokoll() {
   };
 
   const saveTemplateDraft = async () => {
-    if (!templateDraft?.customerName?.trim() || !templateDraft?.articleNumber?.trim()) {
-      setMsg({ type: "error", text: "Ange både kund och artikelnummer för mallen." });
+    if (!templateDraft?.articleNumber?.trim()) {
+      setMsg({ type: "error", text: "Ange artikelnummer för mallen." });
       return;
     }
     const points = (templateDraft.points || []).map((point, index) => ({
@@ -641,9 +641,7 @@ export default function Matprotokoll() {
       return;
     }
     const item = {
-      ...templateDraft,
       id: templateDraft.id || `measurement-template-${Date.now()}`,
-      customerName: templateDraft.customerName.trim(),
       articleNumber: templateDraft.articleNumber.trim(),
       points,
     };
@@ -1346,21 +1344,24 @@ export default function Matprotokoll() {
     );
   }, [productionOrders, form.ordernr]);
 
-  const matchingMeasurementTemplate = useMemo(() => {
+  const matchingMeasurementTemplates = useMemo(() => {
     const normalize = (value) => String(value || "").trim().toLocaleLowerCase("sv-SE");
-    if (!form.kund.trim() || !form.artikelnummer.trim()) return null;
-    return measurementTemplates.find((template) =>
-      normalize(template.customerName) === normalize(form.kund) &&
+    if (!form.artikelnummer.trim()) return [];
+    return measurementTemplates.filter((template) =>
       normalize(template.articleNumber) === normalize(form.artikelnummer)
-    ) || null;
-  }, [measurementTemplates, form.kund, form.artikelnummer]);
+    );
+  }, [measurementTemplates, form.artikelnummer]);
+
+  const matchingMeasurementTemplate = matchingMeasurementTemplates.length === 1
+    ? matchingMeasurementTemplates[0]
+    : null;
 
   useEffect(() => {
     if (!matchingMeasurementTemplate || activeRecordId) {
       lastAppliedTemplateKey.current = "";
       return;
     }
-    const key = `${matchingMeasurementTemplate.id}::${form.kund}::${form.artikelnummer}`;
+    const key = `${matchingMeasurementTemplate.id}::${form.artikelnummer}`;
     if (lastAppliedTemplateKey.current === key) return;
     lastAppliedTemplateKey.current = key;
     const hasEnteredData = measurements.some((row) =>
@@ -1369,7 +1370,7 @@ export default function Matprotokoll() {
       getResultFields(detailCount).some((field) => String(row[field] || "").trim())
     );
     if (!hasEnteredData) applyMeasurementTemplate(matchingMeasurementTemplate);
-  }, [matchingMeasurementTemplate, activeRecordId, form.kund, form.artikelnummer]);
+  }, [matchingMeasurementTemplate, activeRecordId, form.artikelnummer]);
 
   return (
     <div className="mätprotokoll-container" style={{ margin: "0 auto", padding: "20px" }}>
@@ -1609,7 +1610,7 @@ export default function Matprotokoll() {
         <section style={{ margin: "14px 0 20px", padding: "14px", border: "1px solid var(--panel-border, #d8dee8)", borderRadius: "10px", background: "var(--panel, #fff)" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <div>
-              <strong>Kund- och artikelspecifika mätpunktsmallar</strong>
+              <strong>Artikelspecifika mätpunktsmallar</strong>
               <div style={{ fontSize: "0.85rem", opacity: 0.75 }}>Endast Admin och suAdmin kan hantera mallarna. Alla användare kan använda dem.</div>
             </div>
             <button type="button" className="btn-secondary" onClick={() => setTemplatePanelOpen((open) => !open)}>
@@ -1625,13 +1626,13 @@ export default function Matprotokoll() {
                       {measurementTemplates.map((template) => (
                         <div key={template.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", padding: 10, border: "1px solid var(--panel-border, #d8dee8)", borderRadius: 8 }}>
                           <div>
-                            <strong>{template.customerName} · {template.articleNumber}</strong>
+                            <strong>Artikelnummer: {template.articleNumber}</strong>
                             <div style={{ fontSize: "0.85rem", opacity: 0.75 }}>{template.points?.length || 0} mätpunkter</div>
                           </div>
                           <div style={{ display: "flex", gap: 6 }}>
                             <button type="button" className="btn-secondary" onClick={() => setTemplateDraft({ ...template, points: template.points.map((point) => ({ ...point })) })}>Redigera</button>
                             <button type="button" className="btn-danger" onClick={() => {
-                              if (window.confirm(`Ta bort mallen för ${template.customerName} / ${template.articleNumber}?`)) deleteMeasurementTemplate(template.id);
+                              if (window.confirm(`Ta bort mallen för artikelnummer ${template.articleNumber}?`)) deleteMeasurementTemplate(template.id);
                             }} disabled={templatesSaving}>Ta bort</button>
                           </div>
                         </div>
@@ -1641,17 +1642,13 @@ export default function Matprotokoll() {
                   {!templateDraft ? (
                     <button type="button" className="btn-primary" onClick={() => setTemplateDraft({
                       id: "",
-                      customerName: "",
                       articleNumber: "",
                       points: [{ mätpunkt: "1", dimensionskrav: "", plustolerans: "" }],
                     })}>＋ Skapa ny mall</button>
                   ) : (
                     <div style={{ padding: 12, border: "1px solid var(--panel-border, #d8dee8)", borderRadius: 8 }}>
                       <h4 style={{ marginTop: 0 }}>{templateDraft.id ? "Redigera mätpunktsmall" : "Ny mätpunktsmall"}</h4>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 10 }}>
-                        <label className="mätprotokoll-field">Kund
-                          <input value={templateDraft.customerName} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, customerName: e.target.value }))} placeholder="t.ex. Cooltbolag AB" />
-                        </label>
+                      <div style={{ display: "grid", gridTemplateColumns: "minmax(190px, 320px)", gap: 10 }}>
                         <label className="mätprotokoll-field">Artikelnummer
                           <input value={templateDraft.articleNumber} onChange={(e) => setTemplateDraft((prev) => ({ ...prev, articleNumber: e.target.value }))} placeholder="t.ex. 12345" />
                         </label>
@@ -1686,9 +1683,14 @@ export default function Matprotokoll() {
         </section>
       )}
 
+      {matchingMeasurementTemplates.length > 1 && !activeRecordId && (
+        <div className="mätprotokoll-template-match" role="status">
+          <span>Flera mallar finns för artikelnummer <strong>{form.artikelnummer}</strong>. Öppna mallhanteringen och ta bort eller slå ihop dubbletterna innan mallen används.</span>
+        </div>
+      )}
       {matchingMeasurementTemplate && !activeRecordId && (
         <div className="mätprotokoll-template-match">
-          <span>Mall hittad: <strong>{matchingMeasurementTemplate.customerName} / {matchingMeasurementTemplate.articleNumber}</strong></span>
+          <span>Mall hittad för artikelnummer: <strong>{matchingMeasurementTemplate.articleNumber}</strong></span>
           <button type="button" className="btn-secondary" onClick={() => applyMeasurementTemplate(matchingMeasurementTemplate)}>Använd mallen igen</button>
         </div>
       )}
