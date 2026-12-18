@@ -345,19 +345,25 @@ const getMeasurementStatus = (row, field) => {
     : "Underkänd";
 };
 
-const emptyMeasurement = (nr = 1) => ({
+const DEFAULT_DETAIL_COUNT = 5;
+const MAX_DETAIL_COUNT = 20;
+const getResultField = (index) => `resultat_${index + 1}`;
+const getResultFields = (count) => Array.from({ length: count }, (_, index) => getResultField(index));
+
+const emptyMeasurement = (nr = 1, detailCount = DEFAULT_DETAIL_COUNT) => ({
   mätpunkt: String(nr),
   dimensionskrav: "",
   plustolerans: "",
-  resultat_1: "",
-  resultat_2: "",
-  resultat_3: "",
-  resultat_4: "",
-  resultat_5: "",
+  ...Object.fromEntries(getResultFields(detailCount).map((field) => [field, ""])),
   matinstrument: "",
   kommentar: "",
   matinstrumentId: "",
   matinstrumentSnapshot: null,
+});
+
+const ensureMeasurementDetails = (row, detailCount) => ({
+  ...row,
+  ...Object.fromEntries(getResultFields(detailCount).map((field) => [field, row?.[field] ?? ""])),
 });
 
 function PdfDocumentPreview({ blob, lang }) {
@@ -467,6 +473,7 @@ export default function Matprotokoll() {
     currentUser.role === "admin" || currentUser.role === "suAdmin";
 
   const [form, setForm] = useState(() => emptyForm(currentUser));
+  const [detailCount, setDetailCount] = useState(DEFAULT_DETAIL_COUNT);
   const [measurements, setMeasurements] = useState([emptyMeasurement()]);
   const allMeasurementsHaveInstrument =
     measurements.length > 0 &&
@@ -474,7 +481,7 @@ export default function Matprotokoll() {
       String(row.matinstrumentId || row.matinstrument || "").trim()
     );
   const getUnevaluatedMeasurementIssue = () => {
-    const resultFields = ["resultat_1", "resultat_2", "resultat_3", "resultat_4", "resultat_5"];
+    const resultFields = getResultFields(detailCount);
 
     for (let index = 0; index < measurements.length; index += 1) {
       const row = measurements[index];
@@ -577,7 +584,37 @@ export default function Matprotokoll() {
   };
 
   const addMeasurement = () => {
-    setMeasurements((prev) => [...prev, emptyMeasurement(prev.length + 1)]);
+    setMeasurements((prev) => [...prev, emptyMeasurement(prev.length + 1, detailCount)]);
+  };
+
+  const addDetail = () => {
+    if (detailCount >= MAX_DETAIL_COUNT) return;
+    const nextCount = detailCount + 1;
+    setDetailCount(nextCount);
+    setMeasurements((prev) => prev.map((row) => ensureMeasurementDetails(row, nextCount)));
+  };
+
+  const removeDetail = () => {
+    if (detailCount <= DEFAULT_DETAIL_COUNT) return;
+
+    const fieldToRemove = getResultField(detailCount - 1);
+    const hasValues = measurements.some((row) => String(row[fieldToRemove] ?? "").trim());
+    if (hasValues) {
+      const confirmed = window.confirm(
+        lang === "sv"
+          ? `Detalj ${detailCount} innehåller mätvärden. Vill du ta bort detaljen och dess värden från samtliga mätpunkter?`
+          : `Detail ${detailCount} contains measurements. Remove the detail and its values from all measurement points?`
+      );
+      if (!confirmed) return;
+    }
+
+    const nextCount = detailCount - 1;
+    setDetailCount(nextCount);
+    setMeasurements((prev) => prev.map((row) => {
+      const updated = { ...row };
+      delete updated[fieldToRemove];
+      return ensureMeasurementDetails(updated, nextCount);
+    }));
   };
 
   const removeMeasurement = (index) => {
@@ -587,14 +624,17 @@ export default function Matprotokoll() {
 
   const clearForm = () => {
     setForm(emptyForm(currentUser));
+    setDetailCount(DEFAULT_DETAIL_COUNT);
     setMeasurements([emptyMeasurement()]);
     setActiveRecordId(null);
+    setIsActiveRecordArchived(false);
   };
 
   /* ---------------- SPARA / ÖPPNA (NeDB) ---------------- */
   const getRecordId = () => activeRecordId || (globalThis.crypto?.randomUUID?.() || `mp-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
 
   const [isSavingDb, setIsSavingDb] = useState(false);
+  const [isActiveRecordArchived, setIsActiveRecordArchived] = useState(false);
   const [pendingPdfBlob, setPendingPdfBlob] = useState(null);
   const [pendingPdfUrl, setPendingPdfUrl] = useState("");
   const [isArchivingPdf, setIsArchivingPdf] = useState(false);
@@ -631,6 +671,17 @@ export default function Matprotokoll() {
     formData = form,
     measurementData = measurements,
   } = {}) => {
+    const targetId = matprotokollId || activeRecordId;
+    const targetIsArchived = isActiveRecordArchived ||
+      (targetId && savedList.some((item) =>
+        item.matprotokollId === targetId && (item.pdfSaved || item.qualityRecordId)
+      ));
+    if (targetIsArchived) {
+      setMsg({ type: "error", text: lang === "sv"
+        ? "Mätprotokollet är arkiverat och kan inte sparas eller ändras."
+        : "This measurement report is archived and cannot be saved or changed." });
+      return false;
+    }
     if (!validateRequired()) return false;
 
     const token = localStorage.getItem("token");
@@ -710,8 +761,18 @@ export default function Matprotokoll() {
       const doc = await res.json();
 
       setForm(doc.form);
-      setMeasurements(doc.measurements?.length ? doc.measurements : [emptyMeasurement()]);
+      const savedMeasurements = Array.isArray(doc.measurements) ? doc.measurements : [];
+      const savedDetailCount = Math.min(MAX_DETAIL_COUNT, Math.max(
+        DEFAULT_DETAIL_COUNT,
+        ...savedMeasurements.flatMap((row) => Object.keys(row || {})
+          .map((key) => Number(key.match(/^resultat_(\d+)$/)?.[1] || 0)))
+      ));
+      setDetailCount(savedDetailCount);
+      setMeasurements(savedMeasurements.length
+        ? savedMeasurements.map((row) => ensureMeasurementDetails(row, savedDetailCount))
+        : [emptyMeasurement(1, savedDetailCount)]);
       setActiveRecordId(doc.matprotokollId);
+      setIsActiveRecordArchived(!!(doc.pdfSaved || doc.qualityRecordId));
       setMsg({ type: "success", text: t.opened(matprotokollId) });
     } catch {
       setMsg({ type: "error", text: t.openError });
@@ -741,6 +802,12 @@ export default function Matprotokoll() {
   };
 
   const generatePdfPreview = async () => {
+    if (isActiveRecordArchived) {
+      setMsg({ type: "error", text: lang === "sv"
+        ? "Mätprotokollet är arkiverat. Skapa ett nytt protokoll om nya mätvärden ska registreras."
+        : "This report is archived. Create a new report to record new measurements." });
+      return;
+    }
     const unevaluatedIssue = getUnevaluatedMeasurementIssue();
     if (unevaluatedIssue) {
       const point = measurements[unevaluatedIssue.index]?.mätpunkt || unevaluatedIssue.index + 1;
@@ -805,26 +872,44 @@ export default function Matprotokoll() {
     });
 
     const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const marginX = 12;
+
+    const drawContinuationHeader = () => {
+      addPDFHeader(doc, "Mätprotokoll", settings);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.text(`Protokollnummer: ${formForPdf.protokollnummer}`, marginX, 29);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.text(`Dokument: Mätprotokoll  |  Rev: ${formForPdf.revision || "5"}`, pageWidth - marginX, 29, { align: "right" });
+    };
 
     /* ---------------- HEADER ---------------- */
-    addPDFHeader(doc, "Mätprotokoll", settings);
-
-    doc.setFontSize(8);
-    doc.text(`Protokollnummer: ${formForPdf.protokollnummer}`, 15, 27);
-    doc.text(`Dokument: Mätprotokoll`, pageWidth - 15, 22, { align: "right" });
-    doc.text(`Rev: ${formForPdf.revision || "5"}`, pageWidth - 15, 27, { align: "right" });
+    drawContinuationHeader();
 
     /* ---------------- INFORMATION ---------------- */
     autoTable(doc, {
-      startY: 32,
+      startY: 34,
+      margin: { left: marginX, right: marginX, bottom: 23 },
       theme: "grid",
-      styles: { fontSize: 8, cellPadding: 2, valign: "middle" },
+      styles: {
+        font: "helvetica",
+        fontSize: 8,
+        cellPadding: 2.2,
+        valign: "middle",
+        overflow: "linebreak",
+        lineColor: [205, 212, 220],
+        lineWidth: 0.15,
+      },
+      headStyles: { fillColor: [158, 6, 6], textColor: 255, fontStyle: "bold" },
       columnStyles: {
-        0: { fontStyle: "bold", cellWidth: 32 },
-        1: { cellWidth: 50 },
-        2: { fontStyle: "bold", cellWidth: 32 },
-        3: { cellWidth: 50 },
-        4: { fontStyle: "bold", cellWidth: 32 },
+        0: { fontStyle: "bold", cellWidth: 28 },
+        1: { cellWidth: 48 },
+        2: { fontStyle: "bold", cellWidth: 25 },
+        3: { cellWidth: 48 },
+        4: { fontStyle: "bold", cellWidth: 28 },
+        5: { cellWidth: "auto" },
       },
       body: [
         [
@@ -835,80 +920,146 @@ export default function Matprotokoll() {
         [
           "Artikelnummer", formForPdf.artikelnummer || "-",
           "Benämning", formForPdf.benamning || "-",
-          "Mätning utförd av", formForPdf.upprattadAv || "-",
+          "Utförd av", formForPdf.upprattadAv || "-",
         ],
         [
           "Ritningsnummer", formForPdf.ritningsnummer || "-",
-          "", "",
           "Operation", formForPdf.operation || "-",
+          "Protokoll", formForPdf.protokollnummer || "-",
         ],
       ],
     });
 
     /* ---------------- MEASUREMENTS ---------------- */
-    const startY = (doc.lastAutoTable?.finalY || 50) + 8;
+    const resultFields = getResultFields(detailCount);
+    const detailGroups = [];
+    for (let offset = 0; offset < resultFields.length; offset += 5) {
+      detailGroups.push(resultFields.slice(offset, offset + 5));
+    }
 
-    const rows = measurements.map((row) => [
-      row.mätpunkt || "",
-      row.dimensionskrav || "",
-      [row.plustolerans, formatToleranceLimits(row)].filter(Boolean).join("\n"),
-      row.resultat_1 || "",
-      row.resultat_2 || "",
-      row.resultat_3 || "",
-      row.resultat_4 || "",
-      row.resultat_5 || "",
-      ["resultat_1", "resultat_2", "resultat_3", "resultat_4", "resultat_5"]
-        .map((field, i) => row[field] ? `D${i + 1}: ${getMeasurementStatus(row, field) || "Ej bedömd"}` : "")
-        .filter(Boolean).join("\n") || "Ej bedömd",
-      [row.matinstrument, row.matinstrumentSnapshot?.lastControlDate ? `Senast kontroll: ${row.matinstrumentSnapshot.lastControlDate}` : "", row.matinstrumentSnapshot?.controlBlocked ? "SPÄRRAT VID VAL" : ""]
-        .filter(Boolean).join("\n"),
-      row.kommentar || "",
-    ]);
+    let tableY = (doc.lastAutoTable?.finalY || 55) + 7;
+    const tableBottom = pageHeight - 23;
 
-    autoTable(doc, {
-      startY,
-      theme: "grid",
-      head: [[
-        "Mätpunkt", "Nominellt mått", "Tolerans",
-        "Detalj 1", "Detalj 2", "Detalj 3", "Detalj 4", "Detalj 5",
-        "Bedömning", "Mätinstrument", "Kommentar",
-      ]],
-      body: rows,
-      styles: { fontSize: 8, cellPadding: 2, valign: "middle" },
-      headStyles: {
-        fontStyle: "bold",
-        halign: "center",
-        fillColor: [158, 6, 6],
-        textColor: 255,
-      },
-      columnStyles: {
-        0: { cellWidth: 20 }, 1: { cellWidth: 20 }, 2: { cellWidth: 20 },
-        3: { cellWidth: 20 }, 4: { cellWidth: 20 }, 5: { cellWidth: 20 },
-        6: { cellWidth: 18 }, 7: { cellWidth: 18 }, 8: { cellWidth: 28 },
-        9: { cellWidth: 32 }, 10: { cellWidth: "auto", minCellWidth: 35 },
-      },
-      didDrawPage: () => {
+    detailGroups.forEach((groupFields, groupIndex) => {
+      const groupStart = groupIndex * 5 + 1;
+      const groupEnd = groupStart + groupFields.length - 1;
+      const sectionTitle = detailGroups.length > 1
+        ? `Mätresultat – Detalj ${groupStart}–${groupEnd}`
+        : "Mätresultat";
+
+      // Undvik att rubriken hamnar ensam längst ned på en sida.
+      if (tableY + 35 > tableBottom) {
+        doc.addPage();
+        drawContinuationHeader();
         addPDFFooter(doc, settings);
-      },
+        tableY = 38;
+      }
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.setTextColor(38, 63, 91);
+      doc.text(sectionTitle, marginX, tableY);
+      tableY += 3;
+
+      const rows = measurements.map((row) => [
+        row.mätpunkt || "",
+        row.dimensionskrav || "",
+        [row.plustolerans, formatToleranceLimits(row)].filter(Boolean).join("\n"),
+        ...groupFields.map((field) => row[field] || ""),
+        groupFields.map((field, index) => {
+          const value = row[field];
+          if (!value) return "";
+          const detailNumber = groupStart + index;
+          return `D${detailNumber}: ${getMeasurementStatus(row, field) || "Ej bedömd"}`;
+        }).filter(Boolean).join("\n") || "-",
+        [
+          row.matinstrument,
+          row.matinstrumentSnapshot?.lastControlDate ? `Senast kontroll: ${row.matinstrumentSnapshot.lastControlDate}` : "",
+          row.matinstrumentSnapshot?.controlBlocked ? "SPÄRRAT VID VAL" : "",
+        ].filter(Boolean).join("\n"),
+        row.kommentar || "",
+      ]);
+
+      const head = [[
+        "Mätpunkt",
+        "Nominellt mått",
+        "Tolerans",
+        ...groupFields.map((_, index) => `Detalj ${groupStart + index}`),
+        "Bedömning",
+        "Mätinstrument",
+        "Kommentar",
+      ]];
+
+      const detailColumnStart = 3;
+      const assessmentColumn = detailColumnStart + groupFields.length;
+      const instrumentColumn = assessmentColumn + 1;
+      const commentColumn = instrumentColumn + 1;
+      const columnStyles = {
+        0: { cellWidth: 17 },
+        1: { cellWidth: 21 },
+        2: { cellWidth: 24 },
+        ...Object.fromEntries(groupFields.map((_, index) => [detailColumnStart + index, { cellWidth: 16 }])),
+        [assessmentColumn]: { cellWidth: 27 },
+        [instrumentColumn]: { cellWidth: 32 },
+        [commentColumn]: { cellWidth: "auto", minCellWidth: 34 },
+      };
+
+      autoTable(doc, {
+        startY: tableY + 2,
+        margin: { left: marginX, right: marginX, top: 36, bottom: 23 },
+        theme: "grid",
+        head,
+        body: rows,
+        showHead: "everyPage",
+        styles: {
+          font: "helvetica",
+          fontSize: 7.2,
+          cellPadding: 1.8,
+          valign: "middle",
+          overflow: "linebreak",
+          lineColor: [205, 212, 220],
+          lineWidth: 0.15,
+          minCellHeight: 7,
+        },
+        headStyles: {
+          fontStyle: "bold",
+          fontSize: 7.2,
+          halign: "center",
+          valign: "middle",
+          fillColor: [158, 6, 6],
+          textColor: 255,
+          cellPadding: 2,
+        },
+        alternateRowStyles: { fillColor: [245, 247, 250] },
+        columnStyles,
+        willDrawPage: () => {
+          const currentPage = doc.internal.getCurrentPageInfo().pageNumber;
+          if (currentPage > 1) drawContinuationHeader();
+        },
+        didDrawPage: () => addPDFFooter(doc, settings),
+      });
+
+      tableY = (doc.lastAutoTable?.finalY || tableY) + 9;
     });
 
     /* ---------------- SIGNATUR ---------------- */
-    const pageHeight = doc.internal.pageSize.getHeight();
-    let sigY = (doc.lastAutoTable?.finalY || startY) + 15;
-
-    if (sigY > pageHeight - 25) {
+    let sigY = tableY + 2;
+    if (sigY + 18 > tableBottom) {
       doc.addPage();
+      drawContinuationHeader();
       addPDFFooter(doc, settings);
-      sigY = 25;
+      sigY = 42;
     }
 
-    doc.setFontSize(9);
-    doc.setTextColor(0, 0, 0);
-
-    doc.text("Sign: _________________________", 15, sigY);
-    doc.text("Datum: ________________________", pageWidth - 15, sigY, {
-      align: "right",
-    });
+    doc.setDrawColor(150, 160, 172);
+    doc.setLineWidth(0.25);
+    doc.line(marginX, sigY, pageWidth / 2 - 12, sigY);
+    doc.line(pageWidth / 2 + 12, sigY, pageWidth - marginX, sigY);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(55, 65, 81);
+    doc.text("Signatur / Namn", marginX, sigY + 5);
+    doc.text("Datum", pageWidth / 2 + 12, sigY + 5);
 
     const blob = doc.output("blob");
     setPendingPdfBlob(blob);
@@ -961,6 +1112,7 @@ export default function Matprotokoll() {
       if (!response.ok) throw new Error(result.error || "Kunde inte arkivera PDF:en.");
 
       setActiveRecordId(recordId);
+      setIsActiveRecordArchived(true);
       const downloadUrl = URL.createObjectURL(pendingPdfBlob);
       const link = document.createElement("a");
       link.href = downloadUrl;
@@ -1114,7 +1266,7 @@ export default function Matprotokoll() {
 			Här kan du skapa mätprotokoll. Börja med att välja <strong>Ordernummer</strong> — antingen genom att välja ett förslag ur listan (hämtas från tillverkningsordrarna) eller skriva in det manuellt.<br></br>När ett ordernummer är valt filtreras <strong>Artikelnummer</strong>-fältets förslag till artiklarna på just den ordern; väljer du en artikel fylls Benämning och Kund i automatiskt om de är tomma.<br></br>
 			När alla värden är ifyllda, klicka på <strong>Spara PDF</strong> sedan <strong>Spara och Ladda ner</strong>. Klicka på Spara utkast för att spara pågående mätning till senare.<br></br>
 			Välj var PDF-filen ska sparas, t.ex. <i>V:\Mätprotokoll\K12324</i> och kontrollera dokumentet innan det arkiveras.<br></br>
-			Ska fler än 5 detaljer dokumenteras. Skapa nytt mätprotokoll då får man nytt protokollnummer.<br></br>
+			Du kan lägga till fler detaljer med knappen under mättabellen. Alla detaljer följer med i PDF:en.<br></br>
 			<i>I listan för registrerade mätverktyg, kan du endast välja dina personligt reserverade eller lånade mätverkyg. För att låna mätverktyg gå till <a href="/låna">Mätverktyg</a>.</i> 
 		  </p>
 		) : (
@@ -1122,7 +1274,7 @@ export default function Matprotokoll() {
 			Here you can create a measurement report. Start by selecting an <strong>Order number</strong> — either by choosing a suggestion from the list (pulled from the production orders) or by typing it manually.<br></br>Once an order number is selected, the <strong>Article number</strong> field's suggestions are filtered to the articles on that order; selecting an article automatically fills in Description and Customer if they are empty.<br></br>
 			When all values are filled in, click <strong>Save PDF</strong>, then <strong>Save and Download</strong>. Click Save draft to save the current measurement for later.<br></br>
 			Choose where the PDF file should be saved, e.g. <i>V:\Mätprotokoll\K12324</i> and check the document before archiving.<br></br>
-			If more than 5 details are to be documented, create a new measurement report to get a new protocol number.<br></br>
+			Add more details with the button below the measurement table. All details are included in the PDF.<br></br>
 			<i>In the list of registered measuring tools, you can only select measuring tools that are personally reserved for you or that you have borrowed. To borrow measuring tools, go to Measuring Tools.</i>
 		  </p>
 		)}
@@ -1319,11 +1471,20 @@ export default function Matprotokoll() {
       <div className="mätprotokoll-table-wrapper" style={{ overflowX: "auto", marginBottom: "15px" }}>
         <table
           className="mätprotokoll-table"
-          style={{ width: "100%", borderCollapse: "collapse", minWidth: "1350px" }}
+          style={{ width: "100%", borderCollapse: "collapse", minWidth: `${1350 + Math.max(0, detailCount - DEFAULT_DETAIL_COUNT) * 105}px` }}
         >
           <thead>
             <tr>
-              {t.tableHeaders.map((header, i) => (
+              {[
+                lang === "sv" ? "Mätpunkt" : "Point",
+                lang === "sv" ? "Nominellt mått" : "Nominal size",
+                lang === "sv" ? "Tolerans" : "Tolerance",
+                ...getResultFields(detailCount).map((_, index) => lang === "sv" ? `Detalj ${index + 1}` : `Piece ${index + 1}`),
+                lang === "sv" ? "Bedömning" : "Assessment",
+                lang === "sv" ? "Mätinstrument" : "Instrument",
+                lang === "sv" ? "Kommentar" : "Comment",
+                "",
+              ].map((header, i) => (
                 <th key={`${header}-${i}`} style={{ padding: "8px", textAlign: "left" }}>
                   {header}
                 </th>
@@ -1338,11 +1499,7 @@ export default function Matprotokoll() {
                   ["mätpunkt", t.ph.mätpunkt],
                   ["dimensionskrav", t.ph.dimensionskrav],
                   ["plustolerans", t.ph.plustolerans],
-                  ["resultat_1", t.ph.resultat],
-                  ["resultat_2", t.ph.resultat],
-                  ["resultat_3", t.ph.resultat],
-                  ["resultat_4", t.ph.resultat],
-                  ["resultat_5", t.ph.resultat],
+                  ...getResultFields(detailCount).map((field) => [field, t.ph.resultat]),
                 ].map(([field, placeholder]) => (
                   <td key={field} style={{ padding: "4px" }}>
                     {field.startsWith("resultat_") && isGaugeTolerance(row.plustolerans) ? (
@@ -1375,7 +1532,7 @@ export default function Matprotokoll() {
                 ))}
 
                 <td style={{ padding: "4px", minWidth: "110px" }}>
-                  {["resultat_1", "resultat_2", "resultat_3", "resultat_4", "resultat_5"].map((field, i) => {
+                  {getResultFields(detailCount).map((field, i) => {
                     if (!row[field]) return null;
                     const status = getMeasurementStatus(row, field);
                     return (
@@ -1477,15 +1634,21 @@ export default function Matprotokoll() {
         <button className="btn-secondary" onClick={addMeasurement}>
           {t.addMeasurement}
         </button>
+        <button type="button" className="btn-secondary" onClick={addDetail} disabled={detailCount >= MAX_DETAIL_COUNT}>
+          {lang === "sv" ? `＋ Lägg till detalj (${detailCount}/${MAX_DETAIL_COUNT})` : `＋ Add detail (${detailCount}/${MAX_DETAIL_COUNT})`}
+        </button>
+        <button type="button" className="btn-secondary" onClick={removeDetail} disabled={detailCount <= DEFAULT_DETAIL_COUNT}>
+          {lang === "sv" ? "− Ta bort sista detaljen" : "− Remove last detail"}
+        </button>
 
-        <button className="btn-primary" onClick={saveToDb} disabled={isSavingDb}>
+        <button className="btn-primary" onClick={saveToDb} disabled={isSavingDb || isActiveRecordArchived}>
           {isSavingDb ? t.saving : t.saveDraft}
         </button>
 
         <button
           className="btn-primary"
           onClick={generatePdfPreview}
-          disabled={protocolNumberLoading}
+          disabled={protocolNumberLoading || isActiveRecordArchived}
         >
           {t.savePdf}
         </button>
