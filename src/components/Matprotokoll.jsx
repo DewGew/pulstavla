@@ -829,26 +829,44 @@ export default function Matprotokoll() {
     });
 
     const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const marginX = 12;
+
+    const drawContinuationHeader = () => {
+      addPDFHeader(doc, "Mätprotokoll", settings);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.text(`Protokollnummer: ${formForPdf.protokollnummer}`, marginX, 29);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.text(`Dokument: Mätprotokoll  |  Rev: ${formForPdf.revision || "5"}`, pageWidth - marginX, 29, { align: "right" });
+    };
 
     /* ---------------- HEADER ---------------- */
-    addPDFHeader(doc, "Mätprotokoll", settings);
-
-    doc.setFontSize(8);
-    doc.text(`Protokollnummer: ${formForPdf.protokollnummer}`, 15, 27);
-    doc.text(`Dokument: Mätprotokoll`, pageWidth - 15, 22, { align: "right" });
-    doc.text(`Rev: ${formForPdf.revision || "5"}`, pageWidth - 15, 27, { align: "right" });
+    drawContinuationHeader();
 
     /* ---------------- INFORMATION ---------------- */
     autoTable(doc, {
-      startY: 32,
+      startY: 34,
+      margin: { left: marginX, right: marginX, bottom: 23 },
       theme: "grid",
-      styles: { fontSize: 8, cellPadding: 2, valign: "middle" },
+      styles: {
+        font: "helvetica",
+        fontSize: 8,
+        cellPadding: 2.2,
+        valign: "middle",
+        overflow: "linebreak",
+        lineColor: [205, 212, 220],
+        lineWidth: 0.15,
+      },
+      headStyles: { fillColor: [38, 63, 91], textColor: 255, fontStyle: "bold" },
       columnStyles: {
-        0: { fontStyle: "bold", cellWidth: 32 },
-        1: { cellWidth: 50 },
-        2: { fontStyle: "bold", cellWidth: 32 },
-        3: { cellWidth: 50 },
-        4: { fontStyle: "bold", cellWidth: 32 },
+        0: { fontStyle: "bold", cellWidth: 28 },
+        1: { cellWidth: 48 },
+        2: { fontStyle: "bold", cellWidth: 25 },
+        3: { cellWidth: 48 },
+        4: { fontStyle: "bold", cellWidth: 28 },
+        5: { cellWidth: "auto" },
       },
       body: [
         [
@@ -859,74 +877,146 @@ export default function Matprotokoll() {
         [
           "Artikelnummer", formForPdf.artikelnummer || "-",
           "Benämning", formForPdf.benamning || "-",
-          "Mätning utförd av", formForPdf.upprattadAv || "-",
+          "Utförd av", formForPdf.upprattadAv || "-",
         ],
         [
           "Ritningsnummer", formForPdf.ritningsnummer || "-",
-          "", "",
           "Operation", formForPdf.operation || "-",
+          "Protokoll", formForPdf.protokollnummer || "-",
         ],
       ],
     });
 
     /* ---------------- MEASUREMENTS ---------------- */
-    const startY = (doc.lastAutoTable?.finalY || 50) + 8;
-
     const resultFields = getResultFields(detailCount);
-    const rows = measurements.map((row) => [
-      row.mätpunkt || "",
-      row.dimensionskrav || "",
-      [row.plustolerans, formatToleranceLimits(row)].filter(Boolean).join("\n"),
-      ...resultFields.map((field) => row[field] || ""),
-      resultFields.map((field, i) => row[field] ? `D${i + 1}: ${getMeasurementStatus(row, field) || "Ej bedömd"}` : "")
-        .filter(Boolean).join("\n") || "Ej bedömd",
-      [row.matinstrument, row.matinstrumentSnapshot?.lastControlDate ? `Senast kontroll: ${row.matinstrumentSnapshot.lastControlDate}` : "", row.matinstrumentSnapshot?.controlBlocked ? "SPÄRRAT VID VAL" : ""]
-        .filter(Boolean).join("\n"),
-      row.kommentar || "",
-    ]);
-    const head = [[
-      "Mätpunkt", "Nominellt mått", "Tolerans",
-      ...resultFields.map((_, index) => `Detalj ${index + 1}`),
-      "Bedömning", "Mätinstrument", "Kommentar",
-    ]];
-    const columnStyles = {
-      0: { cellWidth: 18 },
-      1: { cellWidth: 20 },
-      2: { cellWidth: 22 },
-      ...Object.fromEntries(resultFields.map((_, index) => [index + 3, { cellWidth: 17 }])),
-      [detailCount + 3]: { cellWidth: 27 },
-      [detailCount + 4]: { cellWidth: 32 },
-      [detailCount + 5]: { cellWidth: "auto", minCellWidth: 35 },
-    };
-    autoTable(doc, {
-      startY,
-      theme: "grid",
-      head,
-      body: rows,
-      styles: { fontSize: 8, cellPadding: 2, valign: "middle" },
-      headStyles: { fontStyle: "bold", halign: "center", fillColor: [158, 6, 6], textColor: 255 },
-      columnStyles,
-      ...(detailCount > DEFAULT_DETAIL_COUNT ? { horizontalPageBreak: true, horizontalPageBreakRepeat: [0, 1, 2] } : {}),
-      didDrawPage: () => addPDFFooter(doc, settings),
+    const detailGroups = [];
+    for (let offset = 0; offset < resultFields.length; offset += 5) {
+      detailGroups.push(resultFields.slice(offset, offset + 5));
+    }
+
+    let tableY = (doc.lastAutoTable?.finalY || 55) + 7;
+    const tableBottom = pageHeight - 23;
+
+    detailGroups.forEach((groupFields, groupIndex) => {
+      const groupStart = groupIndex * 5 + 1;
+      const groupEnd = groupStart + groupFields.length - 1;
+      const sectionTitle = detailGroups.length > 1
+        ? `Mätresultat – Detalj ${groupStart}–${groupEnd}`
+        : "Mätresultat";
+
+      // Undvik att rubriken hamnar ensam längst ned på en sida.
+      if (tableY + 35 > tableBottom) {
+        doc.addPage();
+        drawContinuationHeader();
+        addPDFFooter(doc, settings);
+        tableY = 38;
+      }
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.setTextColor(38, 63, 91);
+      doc.text(sectionTitle, marginX, tableY);
+      tableY += 3;
+
+      const rows = measurements.map((row) => [
+        row.mätpunkt || "",
+        row.dimensionskrav || "",
+        [row.plustolerans, formatToleranceLimits(row)].filter(Boolean).join("\n"),
+        ...groupFields.map((field) => row[field] || ""),
+        groupFields.map((field, index) => {
+          const value = row[field];
+          if (!value) return "";
+          const detailNumber = groupStart + index;
+          return `D${detailNumber}: ${getMeasurementStatus(row, field) || "Ej bedömd"}`;
+        }).filter(Boolean).join("\n") || "-",
+        [
+          row.matinstrument,
+          row.matinstrumentSnapshot?.lastControlDate ? `Senast kontroll: ${row.matinstrumentSnapshot.lastControlDate}` : "",
+          row.matinstrumentSnapshot?.controlBlocked ? "SPÄRRAT VID VAL" : "",
+        ].filter(Boolean).join("\n"),
+        row.kommentar || "",
+      ]);
+
+      const head = [[
+        "Mätpunkt",
+        "Nominellt mått",
+        "Tolerans",
+        ...groupFields.map((_, index) => `Detalj ${groupStart + index}`),
+        "Bedömning",
+        "Mätinstrument",
+        "Kommentar",
+      ]];
+
+      const detailColumnStart = 3;
+      const assessmentColumn = detailColumnStart + groupFields.length;
+      const instrumentColumn = assessmentColumn + 1;
+      const commentColumn = instrumentColumn + 1;
+      const columnStyles = {
+        0: { cellWidth: 17 },
+        1: { cellWidth: 21 },
+        2: { cellWidth: 24 },
+        ...Object.fromEntries(groupFields.map((_, index) => [detailColumnStart + index, { cellWidth: 16 }])),
+        [assessmentColumn]: { cellWidth: 27 },
+        [instrumentColumn]: { cellWidth: 32 },
+        [commentColumn]: { cellWidth: "auto", minCellWidth: 34 },
+      };
+
+      autoTable(doc, {
+        startY: tableY + 2,
+        margin: { left: marginX, right: marginX, top: 36, bottom: 23 },
+        theme: "grid",
+        head,
+        body: rows,
+        showHead: "everyPage",
+        styles: {
+          font: "helvetica",
+          fontSize: 7.2,
+          cellPadding: 1.8,
+          valign: "middle",
+          overflow: "linebreak",
+          lineColor: [205, 212, 220],
+          lineWidth: 0.15,
+          minCellHeight: 7,
+        },
+        headStyles: {
+          fontStyle: "bold",
+          fontSize: 7.2,
+          halign: "center",
+          valign: "middle",
+          fillColor: [38, 63, 91],
+          textColor: 255,
+          cellPadding: 2,
+        },
+        alternateRowStyles: { fillColor: [245, 247, 250] },
+        columnStyles,
+        willDrawPage: () => {
+          const currentPage = doc.internal.getCurrentPageInfo().pageNumber;
+          if (currentPage > 1) drawContinuationHeader();
+        },
+        didDrawPage: () => addPDFFooter(doc, settings),
+      });
+
+      tableY = (doc.lastAutoTable?.finalY || tableY) + 9;
     });
 
     /* ---------------- SIGNATUR ---------------- */
-    const pageHeight = doc.internal.pageSize.getHeight();
-    let sigY = (doc.lastAutoTable?.finalY || startY) + 15;
-
-    if (sigY > pageHeight - 25) {
+    let sigY = tableY + 2;
+    if (sigY + 18 > tableBottom) {
       doc.addPage();
+      drawContinuationHeader();
       addPDFFooter(doc, settings);
-      sigY = 25;
+      sigY = 42;
     }
 
-    doc.setFontSize(9);
-    doc.setTextColor(0, 0, 0);
-
-    doc.text("Sign: _________________________", 15, sigY);
-    doc.text("Datum: ________________________", pageWidth - 15, sigY, {
-      align: "right",
-    });
+    doc.setDrawColor(150, 160, 172);
+    doc.setLineWidth(0.25);
+    doc.line(marginX, sigY, pageWidth / 2 - 12, sigY);
+    doc.line(pageWidth / 2 + 12, sigY, pageWidth - marginX, sigY);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(55, 65, 81);
+    doc.text("Signatur / Namn", marginX, sigY + 5);
+    doc.text("Datum", pageWidth / 2 + 12, sigY + 5);
 
     const blob = doc.output("blob");
     setPendingPdfBlob(blob);
