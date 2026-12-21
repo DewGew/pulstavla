@@ -442,7 +442,11 @@ export default function Settings() {
 
   return (
     <div className="settings-box">
-      <h2>Inställningar</h2>
+      <header className="settings-page-header">
+        <p className="settings-eyebrow">PULSTAVLAN · ADMINISTRATION</p>
+        <h1>Inställningar</h1>
+        <p className="settings-intro">Hantera systemets inställningar, resurser och behörigheter.</p>
+      </header>
 			<div className="settings-tabs">
 			
 				<button
