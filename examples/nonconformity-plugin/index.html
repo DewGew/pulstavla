@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Avvikelsehantering</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">PULSTAVLAN · PLUGIN</p>
+        <h1>Avvikelsehantering</h1>
+        <p class="intro">Registrera, utred och följ upp avvikelser från upptäckt till godkänd åtgärd.</p>
+      </div>
+      <div id="connection" class="connection" role="status">Ansluter till Pulstavlan…</div>
+    </header>
+
+    <section class="summary" aria-live="polite">
+      <div><strong id="total">–</strong><span>Totalt</span></div>
+      <div><strong id="open">–</strong><span>Öppna</span></div>
+      <div><strong id="approval">–</strong><span>Väntar på godkännande</span></div>
+      <div><strong id="closed">–</strong><span>Avslutade</span></div>
+    </section>
+
+    <section class="toolbar" aria-label="Filtrera avvikelser">
+      <label class="search"><span>Sök</span><input id="search" type="search" placeholder="Avvikelsenummer, rubrik, kund, order eller artikel"></label>
+      <label><span>Status</span><select id="status-filter">
+        <option value="">Alla statusar</option>
+        <option value="new">Ny</option><option value="investigating">Under utredning</option>
+        <option value="action">Åtgärd pågår</option><option value="awaiting-approval">Väntar på godkännande</option>
+        <option value="closed">Avslutad</option>
+      </select></label>
+      <label><span>Allvarlighet</span><select id="severity-filter">
+        <option value="">Alla nivåer</option><option value="low">Låg</option>
+        <option value="medium">Medel</option><option value="high">Hög</option><option value="critical">Kritisk</option>
+      </select></label>
+      <button id="refresh" class="button-secondary" type="button" disabled>Uppdatera</button>
+    </section>
+
+    <div id="notice" class="notice" role="status">Väntar på anslutning…</div>
+
+    <section class="list-panel">
+      <div class="section-heading">
+        <div><h2>Avvikelseregister</h2><p id="result-count" class="muted"></p></div>
+        <button id="open-create" class="button-primary" type="button" disabled>＋ Registrera avvikelse</button>
+      </div>
+      <div id="records" class="record-list"><div class="empty">Anslut till Pulstavlan för att läsa avvikelseregistret.</div></div>
+    </section>
+
+    <div id="create-modal" class="modal-backdrop" hidden>
+      <section class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="create-title">
+        <div class="modal-heading"><div><h2 id="create-title">Registrera ny avvikelse</h2><p class="muted">Beskriv vad som har hänt. Avvikelsen får ett automatiskt nummer.</p></div><button class="modal-close" data-close type="button" aria-label="Stäng">×</button></div>
+        <div class="form-grid">
+          <label class="wide">Rubrik *<input id="new-title" maxlength="180" required></label>
+          <label class="wide">Beskrivning *<textarea id="new-description" rows="4" maxlength="5000" required></textarea></label>
+          <label>Kategori *<select id="new-category" required>
+            <option value="">Välj kategori</option><option value="Produkt">Produkt</option><option value="Process">Process</option>
+            <option value="Leverantör">Leverantör</option><option value="Kund">Kund</option><option value="Arbetsmiljö">Arbetsmiljö</option>
+            <option value="Miljö">Miljö</option><option value="Dokumentation">Dokumentation</option><option value="Övrigt">Övrigt</option>
+          </select></label>
+          <label>Allvarlighet *<select id="new-severity"><option value="low">Låg</option><option value="medium" selected>Medel</option><option value="high">Hög</option><option value="critical">Kritisk</option></select></label>
+          <label>Kund<input id="new-customer" maxlength="160"></label>
+          <label>Ordernummer<input id="new-order" maxlength="100"></label>
+          <label>Artikelnummer<input id="new-article" maxlength="100"></label>
+          <label>Föreslagen ansvarig<input id="new-responsible" maxlength="120" placeholder="Namn på ansvarig"></label>
+          <label>Sista åtgärdsdatum<input id="new-due" type="date"></label>
+        </div>
+        <div class="modal-actions"><button class="button-secondary" data-close type="button">Avbryt</button><button id="create-record" class="button-primary" type="button">Spara avvikelse</button></div>
+      </section>
+    </div>
+
+    <div id="detail-modal" class="modal-backdrop" hidden>
+      <section class="modal-dialog detail-dialog" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+        <div class="modal-heading"><div><p id="detail-number" class="eyebrow"></p><h2 id="detail-title">Avvikelse</h2><p id="detail-status" class="muted"></p></div><button class="modal-close" data-close type="button" aria-label="Stäng">×</button></div>
+        <div id="detail-content"></div>
+      </section>
+    </div>
+    <footer>Avvikelser sparas i Pulstavlans separata avvikelseregister och omfattas av ordinarie säkerhetskopiering.</footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -24,6 +24,8 @@ Följande behörighets-ID:n kan deklareras i manifestet:
 | `documents.write` | Skapa och ändra dokument | Högre |
 | `measuring-tools.read` | Läsa mätverktygsregistret | Lägre |
 | `measuring-tools.write` | Ändra mätverktygsinformation | Högre |
+| `nonconformities.read` | Läsa avvikelseregistret | Medel |
+| `nonconformities.write` | Registrera och hantera avvikelser och godkännandeflöde | Högre |
 
 Superadministratören godkänner eller återkallar varje begärd behörighet separat i pluginhanteraren. Servern accepterar endast behörigheter som både finns i katalogen och uttryckligen begärts av pluginet. Godkända ID:n sparas separat från manifestets `permissions`, tillsammans med tidpunkt och administratörens ID. Ändringar registreras i Pulstavlans granskningslogg.
 
@@ -268,3 +270,24 @@ Ett plugin kan deklarera upp till 20 dashboard-widgets i `manifest.json`. Exempe
 
 Exempel på en komplett widget som använder `activities.read` finns i `examples/plugin-api-test/`.
 
+
+
+## Avvikelsehantering – plugin-API
+
+Avvikelsehantering använder ett separat register i `nonconformities.db`. Databasen ingår i Pulstavlans säkerhetskopior.
+
+Manifestet ska begära:
+- `nonconformities.read` – läsa avvikelseregister, den inloggade användarens grunduppgifter och händelsehistorik.
+- `nonconformities.write` – registrera och uppdatera avvikelser, administrera ansvarsfördelning samt använda godkännandeflödet.
+
+| Operation | Behörighet | Funktion |
+|---|---|---|
+| `nonconformities.read` | `nonconformities.read` | Läser upp till 1 000 avvikelser. |
+| `nonconformities.me` | `nonconformities.read` | Returnerar endast inloggad användares id, namn och roll. |
+| `nonconformities.history` | `nonconformities.read` | Läser händelsehistorik för ett avvikelse-ID. |
+| `nonconformities.users.read` | `nonconformities.write` + adminroll | Returnerar begränsade användaruppgifter för ansvarsfördelning. |
+| `nonconformities.write` | `nonconformities.write` + redigerarroll | Skapar eller uppdaterar avvikelseuppgifter. Endast administratörer får tilldela ansvarig och godkännare. |
+| `nonconformities.workflow.submit` | `nonconformities.write` + redigerarroll | Tilldelad ansvarig skickar dokumenterad grundorsak och korrigerande åtgärd till godkännaren. |
+| `nonconformities.workflow.decision` | `nonconformities.write` + redigerarroll | Endast tilldelad godkännare får godkänna och avsluta eller avslå åtgärden. Avslag kräver kommentar. |
+
+Godkännande kontrolleras på servern mot aktuell avvikelse och tilldelad användare. Ett godkännande avslutar först avvikelsen; pluginets klient kan inte själv sätta statusen till avslutad. Skrivningar loggas i Pulstavlans auditlogg och viktiga flödeshändelser skapar aviseringar.

@@ -2523,6 +2523,10 @@ documentControlDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 280000);
 const qualityRecordsDB = new Datastore({ filename: path.join(DB_DIR, "qualityRecords.db"), autoload: true });
 qualityRecordsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 265000);
 
+/* ---------------- AVVIKELSER ---------------- */
+const nonconformitiesDB = new Datastore({ filename: path.join(DB_DIR, "nonconformities.db"), autoload: true });
+nonconformitiesDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 266000);
+
 /* ---------------- MÄTVERKTYG DATABASE ---------------- */
 const measuringToolsDB = new Datastore({ filename: path.join(DB_DIR, "measuringTools.db"), autoload: true });
 measuringToolsDB.persistence.setAutocompactionInterval(5 * 60 * 1000 + 270000);
@@ -4881,6 +4885,252 @@ app.post("/quality-records/measurement-report", requireAuth, requireEditor, (req
           });
         });
       });
+    });
+  });
+});
+
+
+/* ---------------- AVVIKELSE-PLUGIN API ---------------- */
+function nonconformityEvent(recordId, eventType, details, req) {
+  nonconformitiesDB.insert({
+    recordType: "event", eventId: randomUUID(), recordId, eventType,
+    details: details || {}, actorId: req.user.id,
+    actorName: req.user.name || req.user.username,
+    createdAt: new Date().toISOString(),
+  }, (err) => { if (err) console.error("Kunde inte logga avvikelsehändelse:", err); });
+}
+
+function notifyNonconformity(userIds, title, message, recordId) {
+  const ids = [...new Set((userIds || []).filter((id) => typeof id === "string" && id))];
+  if (!ids.length) return;
+  const createdAt = Date.now();
+  notificationsDB.insert(ids.map((recipientId) => ({
+    recipientId, title, message, priority: "important",
+    senderId: "system", senderName: "Pulstavla – avvikelsehantering",
+    source: "nonconformity", sourceKey: "nonconformity:" + recordId + ":" + createdAt,
+    createdAt, readAt: null,
+  })), (err) => { if (err) console.error("Kunde inte skicka avvikelseavisering:", err); });
+}
+
+function nonconformityPublicRecord(record) {
+  return {
+    id: record.recordId, number: record.number || "", title: record.title || "",
+    description: record.description || "", category: record.category || "",
+    severity: record.severity || "medium", customer: record.customer || "",
+    orderNumber: record.orderNumber || "", articleNumber: record.articleNumber || "",
+    responsibleName: record.responsibleName || "", responsibleId: record.responsibleId || "",
+    approverId: record.approverId || "", dueDate: record.dueDate || "",
+    rootCause: record.rootCause || "", correctiveAction: record.correctiveAction || "",
+    preventiveAction: record.preventiveAction || "", status: record.status || "new",
+    createdAt: record.createdAt || null, createdBy: record.createdBy || "",
+    createdById: record.createdById || "", updatedAt: record.updatedAt || null,
+    updatedBy: record.updatedBy || "", submittedAt: record.submittedAt || null,
+    approvedAt: record.approvedAt || null, approvalComment: record.approvalComment || "",
+  };
+}
+
+app.post("/plugins/:id/api/nonconformities/me", requireAuth, requirePluginApiPermission("nonconformities.read"), (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ ok: true, user: { id: req.user.id, name: req.user.name || req.user.username, role: req.user.role } });
+});
+
+app.post("/plugins/:id/api/nonconformities/users", requireAuth, requirePluginApiPermission("nonconformities.write"), requireAdmin, (req, res) => {
+  usersDB.find({}, (err, users) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa användarlistan." });
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, users: (users || []).filter((user) => ["user", "admin", "suAdmin"].includes(user.role)).map((user) => ({
+      id: user._id, name: user.name || user.username, username: user.username, role: user.role,
+    })) });
+  });
+});
+
+app.post("/plugins/:id/api/nonconformities", requireAuth, requirePluginApiPermission("nonconformities.read"), (req, res) => {
+  nonconformitiesDB.find({ recordType: "nonconformity" }).sort({ createdAt: -1 }).limit(1000).exec((err, records) => {
+    if (err) return res.status(500).json({ error: "Kunde inte läsa avvikelseregistret." });
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, records: (records || []).map(nonconformityPublicRecord) });
+  });
+});
+
+app.post("/plugins/:id/api/nonconformities/history", requireAuth, requirePluginApiPermission("nonconformities.read"), (req, res) => {
+  const recordId = String(req.body?.recordId || "").trim();
+  if (!recordId || recordId.length > 100) return res.status(400).json({ error: "Ogiltigt avvikelse-ID." });
+  nonconformitiesDB.findOne({ recordId, recordType: "nonconformity" }, (findErr, record) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa avvikelsen." });
+    if (!record) return res.status(404).json({ error: "Avvikelsen hittades inte." });
+    nonconformitiesDB.find({ recordType: "event", recordId }).sort({ createdAt: -1 }).limit(200).exec((eventErr, events) => {
+      if (eventErr) return res.status(500).json({ error: "Kunde inte läsa händelsehistoriken." });
+      res.set("Cache-Control", "no-store");
+      res.json({ ok: true, events: (events || []).map((event) => ({
+        eventType: event.eventType, actorName: event.actorName, createdAt: event.createdAt,
+        details: event.details || {},
+      })) });
+    });
+  });
+});
+
+app.post("/plugins/:id/api/nonconformities/write", requireAuth, requirePluginApiPermission("nonconformities.write"), requireEditor, (req, res) => {
+  const input = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+  const action = input.action === "update" ? "update" : input.action === undefined || input.action === "create" ? "create" : "";
+  if (!action) return res.status(400).json({ error: "action måste vara create eller update." });
+  const readText = (key, max, required = false) => {
+    const value = typeof input[key] === "string" ? input[key].trim() : "";
+    if ((required && !value) || value.length > max) throw new Error("Ogiltigt fält: " + key);
+    return value;
+  };
+  if (action === "create") {
+    let fields;
+    try {
+      fields = {
+        title: readText("title", 180, true), description: readText("description", 5000, true),
+        category: readText("category", 80, true), severity: readText("severity", 20, true),
+        customer: readText("customer", 160), orderNumber: readText("orderNumber", 100),
+        articleNumber: readText("articleNumber", 100), responsibleName: readText("responsibleName", 120),
+        dueDate: readText("dueDate", 10),
+      };
+    } catch (error) { return res.status(400).json({ error: error.message }); }
+    if (!["low", "medium", "high", "critical"].includes(fields.severity) ||
+        (fields.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(fields.dueDate))) {
+      return res.status(400).json({ error: "Kontrollera allvarlighetsgrad och sista åtgärdsdatum." });
+    }
+    const year = new Date().getFullYear();
+    const counterId = "nonconformity-" + year;
+    nonconformitiesDB.update({ _id: counterId, recordType: "counter" },
+      { $set: { recordType: "counter", year }, $inc: { value: 1 } },
+      { upsert: true, returnUpdatedDocs: true }, (counterErr, _count, counter) => {
+        const counterRecord = Array.isArray(counter) ? counter[0] : counter;
+        if (counterErr || !counterRecord || !Number.isFinite(counterRecord.value)) return res.status(500).json({ error: "Kunde inte skapa avvikelsenummer." });
+        const number = "AVV-" + year + "-" + String(counterRecord.value).padStart(4, "0");
+        const now = new Date().toISOString();
+        const record = {
+          recordType: "nonconformity", recordId: randomUUID(), number, ...fields,
+          responsibleId: "", approverId: "", rootCause: "", correctiveAction: "", preventiveAction: "",
+          status: "new", createdAt: now, updatedAt: now,
+          createdBy: req.user.name || req.user.username, createdById: req.user.id,
+        };
+        nonconformitiesDB.insert(record, (insertErr, saved) => {
+          if (insertErr) return res.status(500).json({ error: "Kunde inte spara avvikelsen." });
+          nonconformityEvent(record.recordId, "created", { number }, req);
+          recordPluginApiAudit(req, "create", "nonconformity", record.recordId, number, 201);
+          res.status(201).json({ ok: true, record: nonconformityPublicRecord(saved) });
+        });
+      });
+    return;
+  }
+
+  const recordId = String(input.recordId || "").trim();
+  if (!recordId || recordId.length > 100) return res.status(400).json({ error: "Avvikelse-ID saknas." });
+  nonconformitiesDB.findOne({ recordId, recordType: "nonconformity" }, (findErr, record) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa avvikelsen." });
+    if (!record) return res.status(404).json({ error: "Avvikelsen hittades inte." });
+    const isAdmin = ["admin", "suAdmin"].includes(req.user.role);
+    if (!isAdmin && record.createdById !== req.user.id && record.responsibleId !== req.user.id) {
+      return res.status(403).json({ error: "Du får endast ändra avvikelser som du rapporterat eller ansvarar för." });
+    }
+    if (record.status === "closed") return res.status(409).json({ error: "En avslutad avvikelse kan inte ändras." });
+    if (record.status === "awaiting-approval") return res.status(409).json({ error: "Avvikelsen väntar på godkännande och kan inte ändras innan beslutet är taget." });
+    const updates = {};
+    const allowed = ["title", "description", "category", "severity", "customer", "orderNumber", "articleNumber", "responsibleName", "dueDate", "rootCause", "correctiveAction", "preventiveAction", "status"];
+    try {
+      for (const key of allowed) if (Object.hasOwn(input, key)) {
+        const max = ["description", "rootCause", "correctiveAction", "preventiveAction"].includes(key) ? 5000 : key === "title" ? 180 : 160;
+        updates[key] = readText(key, max, key === "title" || key === "description");
+      }
+    } catch (error) { return res.status(400).json({ error: error.message }); }
+    if (Object.hasOwn(input, "status") && !["new", "investigating", "action"].includes(updates.status)) {
+      return res.status(400).json({ error: "Ogiltig statusövergång." });
+    }
+    if (Object.hasOwn(input, "severity") && !["low", "medium", "high", "critical"].includes(updates.severity)) {
+      return res.status(400).json({ error: "Ogiltig allvarlighetsgrad." });
+    }
+    if (Object.hasOwn(input, "dueDate") && updates.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(updates.dueDate)) {
+      return res.status(400).json({ error: "Ogiltigt datum." });
+    }
+    if (Object.hasOwn(input, "responsibleId") || Object.hasOwn(input, "approverId")) {
+      if (!isAdmin) return res.status(403).json({ error: "Endast administratörer får tilldela ansvarig och godkännare." });
+      const responsibleId = Object.hasOwn(input, "responsibleId") ? String(input.responsibleId || "") : record.responsibleId || "";
+      const approverId = Object.hasOwn(input, "approverId") ? String(input.approverId || "") : record.approverId || "";
+      if (responsibleId && approverId && responsibleId === approverId) return res.status(400).json({ error: "Ansvarig och godkännare måste vara två olika personer." });
+      const ids = [...new Set([responsibleId, approverId].filter(Boolean))];
+      usersDB.find({ _id: { $in: ids } }, (usersErr, users) => {
+        if (usersErr) return res.status(500).json({ error: "Kunde inte kontrollera valda användare." });
+        if (users.length !== ids.length) return res.status(400).json({ error: "En vald användare finns inte." });
+        if (Object.hasOwn(input, "responsibleId")) {
+          updates.responsibleId = responsibleId;
+          const responsibleUser = users.find((user) => user._id === responsibleId);
+          updates.responsibleName = responsibleUser ? responsibleUser.name || responsibleUser.username : "";
+        }
+        if (Object.hasOwn(input, "approverId")) updates.approverId = approverId;
+        saveUpdates();
+      });
+    } else saveUpdates();
+
+    function saveUpdates() {
+      if (!Object.keys(updates).length) return res.status(400).json({ error: "Inga ändringar angavs." });
+      const now = new Date().toISOString();
+      updates.updatedAt = now;
+      updates.updatedBy = req.user.name || req.user.username;
+      nonconformitiesDB.update({ recordId, recordType: "nonconformity", status: record.status }, { $set: updates }, {}, (updateErr, changed) => {
+        if (updateErr) return res.status(500).json({ error: "Kunde inte spara ändringarna." });
+        if (!changed) return res.status(409).json({ error: "Avvikelsens status har ändrats. Uppdatera listan." });
+        nonconformityEvent(recordId, "updated", { fields: Object.keys(updates).filter((key) => key !== "updatedAt" && key !== "updatedBy") }, req);
+        if (updates.responsibleId && updates.responsibleId !== record.responsibleId) notifyNonconformity([updates.responsibleId], "Du har tilldelats en avvikelse", record.number + " – " + record.title + " har tilldelats dig som ansvarig.", recordId);
+        if (updates.approverId && updates.approverId !== record.approverId) notifyNonconformity([updates.approverId], "Du är utsedd till godkännare", record.number + " – " + record.title + " kräver ditt godkännande när åtgärden är klar.", recordId);
+        recordPluginApiAudit(req, "update", "nonconformity", recordId, record.number);
+        res.json({ ok: true, record: nonconformityPublicRecord({ ...record, ...updates }) });
+      });
+    }
+  });
+});
+
+app.post("/plugins/:id/api/nonconformities/workflow/submit", requireAuth, requirePluginApiPermission("nonconformities.write"), requireEditor, (req, res) => {
+  const recordId = String(req.body?.recordId || "").trim();
+  if (!recordId || recordId.length > 100) return res.status(400).json({ error: "Avvikelse-ID saknas." });
+  nonconformitiesDB.findOne({ recordId, recordType: "nonconformity" }, (findErr, record) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa avvikelsen." });
+    if (!record) return res.status(404).json({ error: "Avvikelsen hittades inte." });
+    if (record.status === "closed" || record.status === "awaiting-approval") return res.status(409).json({ error: "Avvikelsen är redan skickad eller avslutad." });
+    if (!record.responsibleId || !record.approverId) return res.status(400).json({ error: "Administratören måste först tilldela ansvarig och godkännare." });
+    if (record.responsibleId === record.approverId) return res.status(409).json({ error: "Ansvarig och godkännare måste vara två olika personer." });
+    if (req.user.id !== record.responsibleId && !["admin", "suAdmin"].includes(req.user.role)) return res.status(403).json({ error: "Endast tilldelad ansvarig kan skicka åtgärden för godkännande." });
+    if (!record.rootCause || !record.correctiveAction) return res.status(400).json({ error: "Dokumentera grundorsak och korrigerande åtgärd innan godkännande." });
+    const now = new Date().toISOString();
+    nonconformitiesDB.update({ recordId, status: record.status }, { $set: { status: "awaiting-approval", submittedAt: now, updatedAt: now, updatedBy: req.user.name || req.user.username } }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte skicka åtgärden för godkännande." });
+      if (!changed) return res.status(409).json({ error: "Avvikelsens status har ändrats." });
+      nonconformityEvent(recordId, "submitted-for-approval", { approverId: record.approverId }, req);
+      notifyNonconformity([record.approverId], "Åtgärd väntar på godkännande", record.number + " – " + record.title + " väntar på ditt godkännande.", recordId);
+      recordPluginApiAudit(req, "submit-for-approval", "nonconformity", recordId, record.number);
+      res.json({ ok: true, status: "awaiting-approval" });
+    });
+  });
+});
+
+app.post("/plugins/:id/api/nonconformities/workflow/decision", requireAuth, requirePluginApiPermission("nonconformities.write"), requireEditor, (req, res) => {
+  const recordId = String(req.body?.recordId || "").trim();
+  const decision = req.body?.decision;
+  const comment = typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+  if (!recordId || !["approved", "rejected"].includes(decision) || comment.length > 2000 || (decision === "rejected" && !comment)) {
+    return res.status(400).json({ error: "Ogiltigt beslut. En kommentar krävs vid avslag." });
+  }
+  nonconformitiesDB.findOne({ recordId, recordType: "nonconformity" }, (findErr, record) => {
+    if (findErr) return res.status(500).json({ error: "Kunde inte läsa avvikelsen." });
+    if (!record) return res.status(404).json({ error: "Avvikelsen hittades inte." });
+    if (record.status !== "awaiting-approval" || !record.approverId || record.approverId !== req.user.id) {
+      return res.status(403).json({ error: "Endast tilldelad godkännare kan godkänna eller avslå åtgärden." });
+    }
+    const now = new Date().toISOString();
+    const status = decision === "approved" ? "closed" : "action";
+    nonconformitiesDB.update({ recordId, status: "awaiting-approval" }, { $set: {
+      status, approvalComment: comment, approvedAt: decision === "approved" ? now : null,
+      updatedAt: now, updatedBy: req.user.name || req.user.username,
+    } }, {}, (updateErr, changed) => {
+      if (updateErr) return res.status(500).json({ error: "Kunde inte spara beslutet." });
+      if (!changed) return res.status(409).json({ error: "Avvikelsens status har ändrats." });
+      nonconformityEvent(recordId, "approval-" + decision, { comment }, req);
+      notifyNonconformity([record.createdById, record.responsibleId], decision === "approved" ? "Avvikelse avslutad" : "Åtgärd behöver kompletteras", record.number + " – " + record.title + (decision === "approved" ? " har godkänts och avslutats." : " har avslagits: " + comment), recordId);
+      recordPluginApiAudit(req, "approval-" + decision, "nonconformity", recordId, record.number);
+      res.json({ ok: true, status });
     });
   });
 });
