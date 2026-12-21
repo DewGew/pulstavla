@@ -1374,18 +1374,22 @@ export default function Matprotokoll() {
 
   return (
     <div className="mätprotokoll-container" style={{ margin: "0 auto", padding: "20px" }}>
-      <h2>{t.title}</h2>
+      <header className="mätprotokoll-page-header">
+        <div className="mätprotokoll-page-title">
+          <p className="mätprotokoll-eyebrow">PULSTAVLAN · MÄTPROTOKOLL</p>
+          <h1>{t.title}</h1>
+          <p className="mätprotokoll-intro">{lang === "sv" ? "Skapa, hantera och arkivera mätprotokoll." : "Create, manage and archive measurement reports."}</p>
+        </div>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => setLang((prev) => (prev === "sv" ? "en" : "sv"))}
+        >
+          {lang === "sv" ? "🇬🇧 English" : "🇸🇪 Svenska"}
+        </button>
+      </header>
 
       <div className="mätprotokoll-info-text">
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "8px" }}>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => setLang((prev) => (prev === "sv" ? "en" : "sv"))}
-          >
-            {lang === "sv" ? "🇬🇧 English" : "🇸🇪 Svenska"}
-          </button>
-        </div>
 
 		{lang === "sv" ? (
 		  <p>
