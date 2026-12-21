@@ -355,3 +355,15 @@
 @media (max-width: 700px), (orientation: portrait) and (max-width: 1100px) {
   .plugin-dashboard-widget-frame { min-height: 9rem; }
 }
+
+
+/* Gemensamt sidhuvud för nyckeltalsadministrationen */
+.kpi-admin-header { margin-bottom: .25rem; }
+.kpi-admin-eyebrow { margin: 0 0 .45rem; color: var(--muted-text); font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.kpi-admin-header h1 { margin: 0; color: var(--header-text); font-size: 1.8rem; line-height: 1.15; font-weight: 750; }
+.kpi-admin-intro { margin: .55rem 0 0; color: var(--muted-text); line-height: 1.5; }
+@media (min-width: 3200px) {
+  .app.ultra4k .kpi-admin-header h1 { font-size: 2.16rem; }
+  .app.ultra4k .kpi-admin-eyebrow { font-size: .86rem; }
+  .app.ultra4k .kpi-admin-intro { font-size: 1.08rem; }
+}
