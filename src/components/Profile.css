@@ -20,7 +20,7 @@
 
 .profile-eyebrow {
   margin: 0 0 0.35rem;
-  color: var(--text-muted, var(--text));
+  color: var(--muted-text);
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -36,7 +36,7 @@
 
 .profile-intro {
   margin: 0.45rem 0 0;
-  color: var(--text);
+  color: var(--muted-text);
 }
 
 .profile-info {
