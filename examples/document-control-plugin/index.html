@@ -49,10 +49,20 @@
       <div><strong id="archived">–</strong><span>Arkiverade</span></div>
     </section>
 
-    <section id="write-tools" class="write-tools" hidden>
-      <div class="write-panel">
-        <h2>Ladda upp nytt dokument</h2>
-        <p class="panel-intro">Filen sparas i Dokumentstyrning och skapas som ett utkast. Den blir inte gällande förrän gransknings- och godkännandeflödet är klart.</p>
+    <section id="write-tools" class="write-tools" aria-label="Dokumentåtgärder" hidden>
+      <button id="open-upload-modal" class="button-primary" type="button" aria-haspopup="dialog" aria-controls="upload-modal">＋ Ladda upp nytt dokument</button>
+      <button id="open-register-modal" class="button-secondary" type="button" aria-haspopup="dialog" aria-controls="register-modal">＋ Registrera befintlig fil</button>
+    </section>
+
+    <div id="upload-modal" class="modal-backdrop" hidden>
+      <section class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
+        <div class="modal-heading">
+          <div>
+            <h2 id="upload-modal-title">Ladda upp nytt dokument</h2>
+            <p class="panel-intro">Filen sparas i Dokumentstyrning som ett utkast. Den blir inte gällande förrän gransknings- och godkännandeflödet är klart.</p>
+          </div>
+          <button class="modal-close" type="button" data-close-modal aria-label="Stäng">×</button>
+        </div>
         <form id="upload-form" novalidate>
           <div class="form-grid">
             <label>Dokumentfil *
@@ -75,13 +85,23 @@
               <textarea id="new-description" rows="2" maxlength="1000"></textarea>
             </label>
           </div>
-          <button id="upload-document" class="button-primary" type="button">Ladda upp och registrera</button>
+          <div class="modal-actions">
+            <button class="button-secondary" type="button" data-close-modal>Avbryt</button>
+            <button id="upload-document" class="button-primary" type="button">Ladda upp och registrera</button>
+          </div>
         </form>
-      </div>
+      </section>
+    </div>
 
-      <div class="write-panel">
-        <h2>Registrera befintlig fil</h2>
-        <p class="panel-intro">Välj en fil som redan finns i Pulstavlans dokumentmapp. Filen flyttas eller kopieras inte.</p>
+    <div id="register-modal" class="modal-backdrop" hidden>
+      <section class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="register-modal-title">
+        <div class="modal-heading">
+          <div>
+            <h2 id="register-modal-title">Registrera befintlig fil</h2>
+            <p class="panel-intro">Välj en fil som redan finns i Pulstavlans dokumentmapp. Filen flyttas eller kopieras inte.</p>
+          </div>
+          <button class="modal-close" type="button" data-close-modal aria-label="Stäng">×</button>
+        </div>
         <form id="register-form" novalidate>
           <div class="form-grid">
             <label>Befintlig fil *
@@ -103,10 +123,13 @@
               <textarea id="existing-description" rows="2" maxlength="1000"></textarea>
             </label>
           </div>
-          <button id="register-existing" class="button-primary" type="button">Registrera befintlig fil</button>
+          <div class="modal-actions">
+            <button class="button-secondary" type="button" data-close-modal>Avbryt</button>
+            <button id="register-existing" class="button-primary" type="button">Registrera befintlig fil</button>
+          </div>
         </form>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <section class="register">
       <div class="register-heading">
