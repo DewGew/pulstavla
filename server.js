@@ -4998,8 +4998,9 @@ app.post("/plugins/:id/api/nonconformities/write", requireAuth, requirePluginApi
     nonconformitiesDB.update({ _id: counterId, recordType: "counter" },
       { $set: { recordType: "counter", year }, $inc: { value: 1 } },
       { upsert: true, returnUpdatedDocs: true }, (counterErr, _count, counter) => {
-        if (counterErr || !counter) return res.status(500).json({ error: "Kunde inte skapa avvikelsenummer." });
-        const number = "AVV-" + year + "-" + String(counter.value).padStart(4, "0");
+        const counterRecord = Array.isArray(counter) ? counter[0] : counter;
+        if (counterErr || !counterRecord || !Number.isFinite(counterRecord.value)) return res.status(500).json({ error: "Kunde inte skapa avvikelsenummer." });
+        const number = "AVV-" + year + "-" + String(counterRecord.value).padStart(4, "0");
         const now = new Date().toISOString();
         const record = {
           recordType: "nonconformity", recordId: randomUUID(), number, ...fields,
