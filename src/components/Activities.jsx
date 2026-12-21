@@ -440,7 +440,13 @@ export default function Activities() {
   /* ---------------- RENDER ---------------- */
   return (
     <div className="activities-container">
-      <h2>Aktiviteter</h2>
+      <header className="activities-page-header">
+        <div>
+          <p className="activities-eyebrow">PULSTAVLAN · AKTIVITETER</p>
+          <h1>Aktiviteter</h1>
+          <p className="activities-intro">Översikt över aktiviteter, ansvariga och uppföljning.</p>
+        </div>
+      </header>
 
       {/* FIX: error banner for async failures instead of silent errors */}
       {error && (
