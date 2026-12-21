@@ -87,11 +87,11 @@
     root.className = "widget kpi-widget av-widget";
     root.innerHTML = `
       <div class="av-widget-heading"><div><p class="eyebrow">KVALITETSÖVERSIKT</p><h2>Avvikelsehantering</h2></div><button id="widget-refresh" class="button-secondary" type="button" aria-label="Uppdatera">↻</button></div>
-      <div class="av-widget-grid">
-        <div class="av-widget-stat"><strong id="widget-open">—</strong><span>Öppna</span></div>
-        <div class="av-widget-stat"><strong id="widget-investigating">—</strong><span>Under utredning</span></div>
-        <div class="av-widget-stat"><strong id="widget-approval">—</strong><span>Väntar godkännande</span></div>
-        <div class="av-widget-stat overdue"><strong id="widget-overdue">—</strong><span>Försenade</span></div>
+      <div class="widget-stats av-widget-grid">
+        <div class="stat total"><strong id="widget-open">—</strong><span>Öppna</span></div>
+        <div class="stat yellow"><strong id="widget-investigating">—</strong><span>Under utredning</span></div>
+        <div class="stat blue"><strong id="widget-approval">—</strong><span>Väntar godkännande</span></div>
+        <div class="stat red"><strong id="widget-overdue">—</strong><span>Försenade</span></div>
       </div>
       <p id="widget-message" class="av-widget-message">Hämtar avvikelser…</p>
     `;
