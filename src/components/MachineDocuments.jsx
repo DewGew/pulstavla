@@ -242,7 +242,7 @@ export default function MachineDocuments() {
   );
 
   return (
-    <div className="widget documents">
+    <div className="documents">
 
       {/* Sidhuvud */}
       <header className="documents-header">
