@@ -81,6 +81,54 @@
     return dateOnly ? date.toLocaleDateString("sv-SE") : date.toLocaleString("sv-SE");
   }
 
+  function openFullPlugin(status = "") {
+    const query = status ? "?status=" + encodeURIComponent(status) : "";
+    window.location.href = "/plugin-view/nonconformity-management" + query;
+  }
+
+  async function initializeWidget() {
+    const root = document.createElement("section");
+    root.id = "widget-root";
+    root.className = "av-widget";
+    root.innerHTML = `
+      <div class="av-widget-heading"><div><p class="eyebrow">KVALITETSÖVERSIKT</p><h2>Avvikelsehantering</h2></div><button id="widget-refresh" class="button-secondary" type="button" aria-label="Uppdatera">↻</button></div>
+      <div class="av-widget-grid">
+        <button class="av-widget-stat" data-status=""><strong id="widget-open">—</strong><span>Öppna</span></button>
+        <button class="av-widget-stat" data-status="investigating"><strong id="widget-investigating">—</strong><span>Under utredning</span></button>
+        <button class="av-widget-stat" data-status="awaiting-approval"><strong id="widget-approval">—</strong><span>Väntar godkännande</span></button>
+        <button class="av-widget-stat overdue" data-status=""><strong id="widget-overdue">—</strong><span>Försenade</span></button>
+      </div>
+      <p id="widget-message" class="av-widget-message">Hämtar avvikelser…</p>
+    `;
+    document.querySelector(".app")?.prepend(root);
+    document.body.classList.add("widget-mode");
+    root.querySelectorAll("[data-status]").forEach((button) => button.addEventListener("click", () => openFullPlugin(button.dataset.status)));
+    $("#widget-refresh").addEventListener("click", loadWidgetData);
+    await loadWidgetData();
+  }
+
+  async function loadWidgetData() {
+    const refresh = $("#widget-refresh");
+    if (refresh) refresh.disabled = true;
+    try {
+      const result = await request("nonconformities.read");
+      const items = Array.isArray(result.records) ? result.records : [];
+      const open = items.filter((item) => item.status !== "closed");
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const overdue = open.filter((item) => item.dueDate && new Date(item.dueDate + "T00:00:00").getTime() < today.getTime());
+      $("#widget-open").textContent = open.length;
+      $("#widget-investigating").textContent = items.filter((item) => item.status === "investigating").length;
+      $("#widget-approval").textContent = items.filter((item) => item.status === "awaiting-approval").length;
+      $("#widget-overdue").textContent = overdue.length;
+      $("#widget-message").textContent = items.length ? "Uppdaterad " + new Date().toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }) + " · Välj en ruta för att öppna registret." : "Inga avvikelser registrerade.";
+    } catch (error) {
+      $("#widget-message").textContent = error.message || "Kunde inte läsa avvikelser.";
+    } finally {
+      if (refresh) refresh.disabled = false;
+    }
+  }
+
   function updateSummary() {
     $("#total").textContent = records.length;
     $("#open").textContent = records.filter((record) => record.status !== "closed").length;
@@ -396,6 +444,14 @@
     if (message.type === "theme-change") { applyTheme(message.theme); return; }
     if (message.type === "init") {
       applyTheme(message.theme);
+      if (message.mode === "widget" && message.widget?.id === "nonconformity-summary") {
+        canRead = Array.isArray(message.capabilities) && message.capabilities.includes("api.nonconformities.read");
+        if (canRead) void initializeWidget();
+        else { document.body.classList.add("widget-mode"); $("#connection").textContent = "Behörighet saknas"; }
+        return;
+      }
+      const initialStatus = new URLSearchParams(window.location.search).get("status");
+      if (initialStatus && $("#status-filter")) $("#status-filter").value = initialStatus;
       const capabilities = Array.isArray(message.capabilities) ? message.capabilities : [];
       canRead = capabilities.includes("api.nonconformities.read");
       canWrite = capabilities.includes("api.nonconformities.write");
