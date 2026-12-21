@@ -81,22 +81,17 @@
     return dateOnly ? date.toLocaleDateString("sv-SE") : date.toLocaleString("sv-SE");
   }
 
-  function openFullPlugin(status = "") {
-    const query = status ? "?status=" + encodeURIComponent(status) : "";
-    window.location.href = "/plugin-view/nonconformity-management" + query;
-  }
-
   async function initializeWidget() {
     const root = document.createElement("section");
     root.id = "widget-root";
-    root.className = "av-widget";
+    root.className = "widget kpi-widget av-widget";
     root.innerHTML = `
       <div class="av-widget-heading"><div><p class="eyebrow">KVALITETSÖVERSIKT</p><h2>Avvikelsehantering</h2></div><button id="widget-refresh" class="button-secondary" type="button" aria-label="Uppdatera">↻</button></div>
       <div class="av-widget-grid">
-        <button class="av-widget-stat" data-status=""><strong id="widget-open">—</strong><span>Öppna</span></button>
-        <button class="av-widget-stat" data-status="investigating"><strong id="widget-investigating">—</strong><span>Under utredning</span></button>
-        <button class="av-widget-stat" data-status="awaiting-approval"><strong id="widget-approval">—</strong><span>Väntar godkännande</span></button>
-        <button class="av-widget-stat overdue" data-status=""><strong id="widget-overdue">—</strong><span>Försenade</span></button>
+        <div class="av-widget-stat"><strong id="widget-open">—</strong><span>Öppna</span></div>
+        <div class="av-widget-stat"><strong id="widget-investigating">—</strong><span>Under utredning</span></div>
+        <div class="av-widget-stat"><strong id="widget-approval">—</strong><span>Väntar godkännande</span></div>
+        <div class="av-widget-stat overdue"><strong id="widget-overdue">—</strong><span>Försenade</span></div>
       </div>
       <p id="widget-message" class="av-widget-message">Hämtar avvikelser…</p>
     `;
@@ -121,7 +116,7 @@
       $("#widget-investigating").textContent = items.filter((item) => item.status === "investigating").length;
       $("#widget-approval").textContent = items.filter((item) => item.status === "awaiting-approval").length;
       $("#widget-overdue").textContent = overdue.length;
-      $("#widget-message").textContent = items.length ? "Uppdaterad " + new Date().toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }) + " · Välj en ruta för att öppna registret." : "Inga avvikelser registrerade.";
+      $("#widget-message").textContent = items.length ? "Uppdaterad " + new Date().toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }) + "" : "Inga avvikelser registrerade.";
     } catch (error) {
       $("#widget-message").textContent = error.message || "Kunde inte läsa avvikelser.";
     } finally {
