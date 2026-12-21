@@ -288,7 +288,7 @@
     }
     if (canWrite && record.status !== "closed" &&
         (record.responsibleId === currentUser?.id || isAdmin) &&
-        record.rootCause && record.correctiveAction && record.approverId) {
+        record.responsibleId && record.approverId && record.rootCause && record.correctiveAction) {
       const submit = element("button", "button-secondary", "Skicka åtgärd för godkännande");
       submit.type = "button";
       submit.addEventListener("click", async () => {
