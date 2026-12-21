@@ -662,6 +662,24 @@
     availableFiles.forEach((name) => select.add(new Option(name, name)));
   }
 
+  function openModal(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    modal.hidden = false;
+    document.body.classList.add("modal-open");
+    const firstInput = modal.querySelector("input, select, textarea, button");
+    if (firstInput) firstInput.focus();
+  }
+
+  function closeModal(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    modal.hidden = true;
+    if ($("#upload-modal").hidden && $("#register-modal").hidden) {
+      document.body.classList.remove("modal-open");
+    }
+  }
+
   async function handleNewDocumentUpload() {
     const form = $("#upload-form");
     if (!form.checkValidity()) return form.reportValidity();
@@ -681,6 +699,7 @@
         file
       });
       form.reset();
+      closeModal("upload-modal");
       await loadDocuments();
       setNotice("Dokumentet har laddats upp och registrerats som utkast för granskning.", "success");
     } catch (error) {
@@ -707,6 +726,7 @@
         description: $("#existing-description").value.trim()
       });
       form.reset();
+      closeModal("register-modal");
       await loadDocuments();
       setNotice("Den befintliga filen har registrerats som utkast.", "success");
     } catch (error) {
@@ -760,6 +780,20 @@
   $("#category").addEventListener("change", render);
   $("#status").addEventListener("change", render);
   $("#refresh").addEventListener("click", loadDocuments);
+  $("#open-upload-modal").addEventListener("click", () => openModal("upload-modal"));
+  $("#open-register-modal").addEventListener("click", () => openModal("register-modal"));
+  document.querySelectorAll("[data-close-modal]").forEach((button) => {
+    button.addEventListener("click", () => closeModal(button.closest(".modal-backdrop")?.id));
+  });
+  document.querySelectorAll(".modal-backdrop").forEach((modal) => {
+    modal.addEventListener("click", (event) => {
+      if (event.target === modal) closeModal(modal.id);
+    });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    document.querySelectorAll(".modal-backdrop:not([hidden])").forEach((modal) => closeModal(modal.id));
+  });
   $("#upload-document").addEventListener("click", handleNewDocumentUpload);
   $("#register-existing").addEventListener("click", handleExistingFileRegistration);
 
