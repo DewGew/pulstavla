@@ -332,14 +332,18 @@ export default function MeasuringTools({ currentUser }) {
 
   return (
     <div className="measuring-tools">
-      <div className="measuring-header">
-        <div><h2>Mätverktyg</h2><p>Verktygsregister, utlåning och återlämning</p></div>
+      <header className="measuring-header">
+        <div className="measuring-page-title">
+          <p className="measuring-eyebrow">PULSTAVLAN · MÄTVERKTYG</p>
+          <h1>Mätverktyg</h1>
+          <p>Verktygsregister, utlåning och återlämning.</p>
+        </div>
         {(isAdmin || canRegisterControl) && <div className="measuring-header-actions">
           <button className="btn-secondary" onClick={() => setShowAccess((value) => !value)}>Behörighet kontroll</button>
           <button className="btn-secondary" type="button" onClick={exportFilteredCsv} disabled={!filteredTools.length}>Exportera filtrerad lista till CSV</button>
           <button className="btn-primary" onClick={() => { setEditingToolId(null); setForm({ ...emptyTool, toolNumber: nextSuggestedToolNumber }); setShowAdd(true); }}>＋ Registrera verktyg</button>
         </div>}
-      </div>
+      </header>
 
       {message && <div className="measuring-message" role="status">{message}<button onClick={() => setMessage("")} aria-label="Stäng">×</button></div>}
 
