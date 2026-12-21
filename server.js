@@ -2738,6 +2738,26 @@ function requirePublicLoanPageEnabled(req, res, next) {
   });
 }
 
+// Beräkna återlämningsdatum två arbetsdagar framåt enligt svensk kalender.
+// Lördag och söndag räknas inte som arbetsdagar; svenska helgdagar räknas som vardagar.
+function getPublicLoanDueDate(timestamp) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Stockholm",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(timestamp));
+  const dateParts = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  const date = new Date(Date.UTC(Number(dateParts.year), Number(dateParts.month) - 1, Number(dateParts.day)));
+  let workingDays = 0;
+  while (workingDays < 2) {
+    date.setUTCDate(date.getUTCDate() + 1);
+    const weekday = date.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) workingDays += 1;
+  }
+  return date.toISOString().slice(0, 10);
+}
+
 // Publik utlåning via /lanamatverktyg. Anställningsnummer verifieras mot användarregistret.
 const publicLoanAttempts = new Map();
 function allowPublicLoanAttempt(key) {
@@ -2805,7 +2825,7 @@ app.post("/public/measuring-tools/:id/checkout", requirePublicLoanPageEnabled, (
         borrowerName: borrower.name || borrower.username,
         borrowerUsername: borrower.username,
         checkedOutAt,
-        dueDate: "",
+        dueDate: getPublicLoanDueDate(checkedOutAt),
         checkedOutBy: "public",
         checkedOutByName: "Publik lånesida",
         note: "",
