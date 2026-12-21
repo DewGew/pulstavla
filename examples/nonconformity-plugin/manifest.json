@@ -9,5 +9,21 @@
     "nonconformities.read",
     "nonconformities.write"
   ],
-  "serverCode": false
+  "serverCode": false,
+  "widgets": [
+    {
+      "id": "nonconformity-summary",
+      "label": "Avvikelsestatus",
+      "group": "Kvalitet",
+      "description": "Översikt över öppna, pågående, väntande och försenade avvikelser.",
+      "icon": "⚠️",
+      "permissions": [
+        "nonconformities.read"
+      ],
+      "size": {
+        "w": 4,
+        "h": 3
+      }
+    }
+  ]
 }
