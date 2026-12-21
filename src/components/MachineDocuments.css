@@ -216,3 +216,15 @@
   .app.ultra4k :is(.documents select):not(.nav button):not(.nav button *):not(.nav-dropdown-menu button):not(.nav-dropdown-menu button *):not(.dash-toolbar button):not(.dash-toolbar button *):not(.dash-tabs button):not(.dash-tabs button *):not(.dash-btn):not(.dash-btn *) { font-size: 1.8rem !important; }
   .app.ultra4k :is(.documents textarea):not(.nav button):not(.nav button *):not(.nav-dropdown-menu button):not(.nav-dropdown-menu button *):not(.dash-toolbar button):not(.dash-toolbar button *):not(.dash-tabs button):not(.dash-tabs button *):not(.dash-btn):not(.dash-btn *) { font-size: 1.8rem !important; }
 }
+
+
+/* Sidhuvud för dokument */
+.documents-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 1.25rem; }
+.documents-eyebrow { margin: 0 0 .45rem; color: var(--muted-text); font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.documents-header h1 { margin: 0; color: var(--header-text); font-size: 1.8rem; line-height: 1.15; font-weight: 750; }
+.documents-intro { margin: .55rem 0 0; color: var(--muted-text); line-height: 1.5; }
+@media (min-width: 3200px) {
+  .app.ultra4k .documents-header h1 { font-size: 2.16rem !important; }
+  .app.ultra4k .documents-eyebrow { font-size: .86rem; }
+  .app.ultra4k .documents-intro { font-size: 1.08rem; }
+}
