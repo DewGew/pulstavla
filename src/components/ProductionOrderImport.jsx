@@ -208,7 +208,13 @@ export default function ProductionOrderImport() {
   /* ---------------- RENDER ---------------- */
   return (
     <div className="orders-box">
-      <h2>Tillverkningsordrar</h2>
+      <header className="orders-page-header">
+        <div className="orders-page-title">
+          <p className="orders-eyebrow">PULSTAVLAN · TILLVERKNINGSORDER</p>
+          <h1>Tillverkningsorder</h1>
+          <p className="orders-intro">Översikt över tillverkningsorder och planerad produktion.</p>
+        </div>
+      </header>
 
       <div className="widget-meta">
         Senast uppdaterad{" "}

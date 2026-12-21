@@ -358,3 +358,15 @@
   color: var(--plugin-muted);
   font-weight: 400;
 }
+
+
+/* Sidhuvud enligt Pulstavlans gemensamma sidstil */
+.plugin-manager-header { align-items: flex-start; margin-bottom: 1.5rem; }
+.plugin-manager-eyebrow { margin: 0 0 .45rem !important; color: var(--plugin-muted) !important; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.plugin-manager-header h1 { margin: 0 0 .55rem; color: var(--header-text); font-size: 1.8rem; line-height: 1.15; font-weight: 750; }
+.plugin-manager .plugin-manager-header .plugin-manager-intro { margin: 0; color: var(--plugin-muted); line-height: 1.5; }
+@media (min-width: 3200px) {
+  .app.ultra4k .plugin-manager-header h1 { font-size: 2.16rem; }
+  .app.ultra4k .plugin-manager-eyebrow { font-size: .86rem; }
+  .app.ultra4k .plugin-manager-intro { font-size: 1.08rem; }
+}

@@ -81,12 +81,18 @@
     return dateOnly ? date.toLocaleDateString("sv-SE") : date.toLocaleString("sv-SE");
   }
 
-  async function initializeWidget() {
+async function initializeWidget() {
     const root = document.createElement("section");
     root.id = "widget-root";
     root.className = "widget kpi-widget av-widget";
     root.innerHTML = `
-      <div class="av-widget-heading"><div><p class="eyebrow">KVALITETSÖVERSIKT</p><h2>Avvikelsehantering</h2></div><button id="widget-refresh" class="button-secondary" type="button" aria-label="Uppdatera">↻</button></div>
+      <div class="av-widget-heading">
+        <div>
+          <p class="eyebrow">KVALITETSÖVERSIKT</p>
+          <h2>Avvikelsehantering</h2>
+        </div>
+        <button id="widget-refresh" class="button-secondary" type="button" aria-label="Uppdatera">↻</button>
+      </div>
       <div class="av-widget-grid">
         <div class="av-widget-stat"><strong id="widget-open">—</strong><span>Öppna</span></div>
         <div class="av-widget-stat"><strong id="widget-investigating">—</strong><span>Under utredning</span></div>
@@ -99,7 +105,7 @@
     document.body.classList.add("widget-mode");
     $("#widget-refresh").addEventListener("click", loadWidgetData);
     await loadWidgetData();
-  }
+}
 
   async function loadWidgetData() {
     const refresh = $("#widget-refresh");

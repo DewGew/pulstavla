@@ -66,15 +66,16 @@ export default function AuditLog() {
 
   return (
     <section className="audit-log-page" style={{ width: "100%", maxWidth: 1400, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <header className="audit-log-header">
         <div>
-          <h2>Händelselogg</h2>
-          <p style={{ opacity: 0.75, marginTop: 4 }}>Senaste 200 registrerade verksamhetshändelserna i Pulstavlan.</p>
+          <p className="audit-log-eyebrow">PULSTAVLAN · SYSTEM</p>
+          <h1>Händelselogg</h1>
+          <p className="audit-log-intro">Senaste 200 registrerade verksamhetshändelserna i Pulstavlan.</p>
         </div>
         <button type="button" className="btn-primary" onClick={() => window.location.reload()}>
           Uppdatera
         </button>
-      </div>
+      </header>
 
       {loading ? (
         <p>Laddar händelser...</p>

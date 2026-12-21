@@ -88,8 +88,9 @@ export default function PluginManager() {
     <section className="plugin-manager">
       <header className="plugin-manager-header">
         <div>
-          <h2>Pluginhanterare</h2>
-          <p>Installera och hantera tillägg i Pulstavlan.</p>
+          <p className="plugin-manager-eyebrow">PULSTAVLAN · ADMINISTRATION</p>
+          <h1>Pluginhanteraren</h1>
+          <p className="plugin-manager-intro">Installera och hantera tillägg i Pulstavlan.</p>
         </div>
       </header>
 
