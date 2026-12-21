@@ -45,6 +45,6 @@ Plugin-ID: `nonconformity-management`.
 
 ## Dashboard-widget
 
-Version 1.1.0 innehåller widgeten **Avvikelsestatus** för Pulstavlans dashboard. Den visar antal öppna avvikelser, under utredning, väntande på godkännande samt försenade avvikelser. Välj en ruta för att öppna avvikelseregistret. Widgeten kräver endast den godkända behörigheten `nonconformities.read` och följer Pulstavlans ljusa/mörka tema.
+Version 1.1.0 innehåller widgeten **Avvikelsestatus** för Pulstavlans dashboard. Den visar antal öppna avvikelser, under utredning, väntande på godkännande samt försenade avvikelser. Statistikrutorna är endast informativa och öppnar inte registret. Widgeten kräver endast den godkända behörigheten `nonconformities.read` och följer Pulstavlans ljusa/mörka tema.
 
 Uppdatera det installerade pluginet till version 1.1.0 via pluginhanteringen för att få widgetdeklarationen registrerad i Pulstavlan. Därefter kan en administratör lägga till **Avvikelsestatus** via **Redigera dashboard → Lägg till widget**.
