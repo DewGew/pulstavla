@@ -97,7 +97,6 @@
     `;
     document.querySelector(".app")?.prepend(root);
     document.body.classList.add("widget-mode");
-    root.querySelectorAll("[data-status]").forEach((button) => button.addEventListener("click", () => openFullPlugin(button.dataset.status)));
     $("#widget-refresh").addEventListener("click", loadWidgetData);
     await loadWidgetData();
   }
