@@ -217,7 +217,13 @@ export default function OrderImport() {
   /* ---------------- RENDER ---------------- */
   return (
     <div className="orders-box">
-      <h2>Kundordrar</h2>
+      <header className="orders-page-header">
+        <div className="orders-page-title">
+          <p className="orders-eyebrow">PULSTAVLAN · KUNDORDER</p>
+          <h1>Kundorder</h1>
+          <p className="orders-intro">Översikt över importerade kundorder och leveranser.</p>
+        </div>
+      </header>
 
       <div className="widget-meta">
         Senast uppdaterad{" "}
