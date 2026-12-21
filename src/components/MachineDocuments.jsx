@@ -244,10 +244,14 @@ export default function MachineDocuments() {
   return (
     <div className="widget documents">
 
-      {/* Rubrik */}
-      <div className="documents-header">
-        <h2>Dokument</h2>
-      </div>
+      {/* Sidhuvud */}
+      <header className="documents-header">
+        <div>
+          <p className="documents-eyebrow">PULSTAVLAN · DOKUMENT</p>
+          <h1>Dokument</h1>
+          <p className="documents-intro">Dokument och filer kopplade till Pulstavlans resurser.</p>
+        </div>
+      </header>
 
       {/* Filter */}
       <div className="document-filter">
