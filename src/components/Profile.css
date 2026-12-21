@@ -1,7 +1,4 @@
 .profile-box {
-  background: var(--panel);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--card-radius);
   padding: 1.5rem;
   width: 100%;
   max-width: 1400px;
@@ -9,10 +6,37 @@
   box-shadow: var(--panel-shadow);
 }
 
-.profile-box h2 {
-  text-align: center;
+.profile-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
   margin-bottom: 1.5rem;
+}
+
+.profile-page-title {
+  min-width: 0;
+}
+
+.profile-eyebrow {
+  margin: 0 0 0.35rem;
+  color: var(--text-muted, var(--text));
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.profile-page-header h1 {
+  margin: 0;
   color: var(--header-text);
+  font-size: 1.8rem;
+  line-height: 1.2;
+}
+
+.profile-intro {
+  margin: 0.45rem 0 0;
+  color: var(--text);
 }
 
 .profile-info {
@@ -321,3 +345,10 @@
 }
 
 
+
+@media (max-width: 600px) {
+  .profile-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
