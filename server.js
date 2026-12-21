@@ -5027,6 +5027,7 @@ app.post("/plugins/:id/api/nonconformities/write", requireAuth, requirePluginApi
       return res.status(403).json({ error: "Du får endast ändra avvikelser som du rapporterat eller ansvarar för." });
     }
     if (record.status === "closed") return res.status(409).json({ error: "En avslutad avvikelse kan inte ändras." });
+    if (record.status === "awaiting-approval") return res.status(409).json({ error: "Avvikelsen väntar på godkännande och kan inte ändras innan beslutet är taget." });
     const updates = {};
     const allowed = ["title", "description", "category", "severity", "customer", "orderNumber", "articleNumber", "responsibleName", "dueDate", "rootCause", "correctiveAction", "preventiveAction", "status"];
     try {
@@ -5052,7 +5053,11 @@ app.post("/plugins/:id/api/nonconformities/write", requireAuth, requirePluginApi
       usersDB.find({ _id: { $in: ids } }, (usersErr, users) => {
         if (usersErr) return res.status(500).json({ error: "Kunde inte kontrollera valda användare." });
         if (users.length !== ids.length) return res.status(400).json({ error: "En vald användare finns inte." });
-        if (Object.hasOwn(input, "responsibleId")) updates.responsibleId = responsibleId;
+        if (Object.hasOwn(input, "responsibleId")) {
+          updates.responsibleId = responsibleId;
+          const responsibleUser = users.find((user) => user._id === responsibleId);
+          updates.responsibleName = responsibleUser ? responsibleUser.name || responsibleUser.username : "";
+        }
         if (Object.hasOwn(input, "approverId")) updates.approverId = approverId;
         saveUpdates();
       });
@@ -5067,6 +5072,8 @@ app.post("/plugins/:id/api/nonconformities/write", requireAuth, requirePluginApi
         if (updateErr) return res.status(500).json({ error: "Kunde inte spara ändringarna." });
         if (!changed) return res.status(409).json({ error: "Avvikelsens status har ändrats. Uppdatera listan." });
         nonconformityEvent(recordId, "updated", { fields: Object.keys(updates).filter((key) => key !== "updatedAt" && key !== "updatedBy") }, req);
+        if (updates.responsibleId && updates.responsibleId !== record.responsibleId) notifyNonconformity([updates.responsibleId], "Du har tilldelats en avvikelse", record.number + " – " + record.title + " har tilldelats dig som ansvarig.", recordId);
+        if (updates.approverId && updates.approverId !== record.approverId) notifyNonconformity([updates.approverId], "Du är utsedd till godkännare", record.number + " – " + record.title + " kräver ditt godkännande när åtgärden är klar.", recordId);
         recordPluginApiAudit(req, "update", "nonconformity", recordId, record.number);
         res.json({ ok: true, record: nonconformityPublicRecord({ ...record, ...updates }) });
       });
