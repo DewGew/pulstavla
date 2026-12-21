@@ -40,3 +40,18 @@
 .button-secondary{background:var(--dc-hover);color:var(--dc-text);border-color:var(--dc-border)}
 .connection{background:var(--dc-panel);color:var(--dc-muted);border-color:var(--dc-border)}
 .document-card,.revision-item,.revision-upload{border-color:var(--dc-border)}
+
+
+/* Dialogs for document creation and registration */
+.write-tools{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 24px}
+.write-tools[hidden]{display:none}
+.modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.58);backdrop-filter:blur(3px);overflow-y:auto}
+.modal-backdrop[hidden]{display:none}
+.modal-dialog{width:min(720px,100%);max-height:min(90vh,900px);overflow-y:auto;padding:22px;border:1px solid var(--dc-border);border-radius:16px;background:var(--dc-panel);color:var(--dc-text);box-shadow:0 24px 70px rgba(0,0,0,.28)}
+.modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
+.modal-heading h2{margin:0;color:var(--dc-header);font-size:19px}
+.modal-heading .panel-intro{margin:7px 0 0}
+.modal-close{flex:0 0 36px;width:36px;height:36px;border:1px solid var(--dc-border);border-radius:9px;background:var(--dc-hover);color:var(--dc-text);font-size:24px;line-height:1;cursor:pointer}
+.modal-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:9px;margin-top:16px}
+body.modal-open{overflow:hidden}
+@media(max-width:600px){.modal-backdrop{align-items:end;padding:0}.modal-dialog{width:100%;max-height:92vh;padding:18px 15px;border-radius:16px 16px 0 0}.modal-actions{flex-direction:column-reverse}.modal-actions button{width:100%}}
