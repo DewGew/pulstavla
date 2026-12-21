@@ -5050,6 +5050,7 @@ app.post("/plugins/:id/api/nonconformities/write", requireAuth, requirePluginApi
       if (!isAdmin) return res.status(403).json({ error: "Endast administratörer får tilldela ansvarig och godkännare." });
       const responsibleId = Object.hasOwn(input, "responsibleId") ? String(input.responsibleId || "") : record.responsibleId || "";
       const approverId = Object.hasOwn(input, "approverId") ? String(input.approverId || "") : record.approverId || "";
+      if (responsibleId && approverId && responsibleId === approverId) return res.status(400).json({ error: "Ansvarig och godkännare måste vara två olika personer." });
       const ids = [...new Set([responsibleId, approverId].filter(Boolean))];
       usersDB.find({ _id: { $in: ids } }, (usersErr, users) => {
         if (usersErr) return res.status(500).json({ error: "Kunde inte kontrollera valda användare." });
@@ -5090,6 +5091,7 @@ app.post("/plugins/:id/api/nonconformities/workflow/submit", requireAuth, requir
     if (!record) return res.status(404).json({ error: "Avvikelsen hittades inte." });
     if (record.status === "closed" || record.status === "awaiting-approval") return res.status(409).json({ error: "Avvikelsen är redan skickad eller avslutad." });
     if (!record.responsibleId || !record.approverId) return res.status(400).json({ error: "Administratören måste först tilldela ansvarig och godkännare." });
+    if (record.responsibleId === record.approverId) return res.status(409).json({ error: "Ansvarig och godkännare måste vara två olika personer." });
     if (req.user.id !== record.responsibleId && !["admin", "suAdmin"].includes(req.user.role)) return res.status(403).json({ error: "Endast tilldelad ansvarig kan skicka åtgärden för godkännande." });
     if (!record.rootCause || !record.correctiveAction) return res.status(400).json({ error: "Dokumentera grundorsak och korrigerande åtgärd innan godkännande." });
     const now = new Date().toISOString();
