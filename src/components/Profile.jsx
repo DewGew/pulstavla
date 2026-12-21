@@ -324,15 +324,16 @@ export default function Profile({ user, setUser, setActiveTab }) {
 
   return (
     <div className="profile-box">
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: "8px",
-        }}
-      >
-        <h2>{t.title}</h2>
+      <header className="profile-page-header">
+        <div className="profile-page-title">
+          <p className="profile-eyebrow">PULSTAVLAN · PROFIL</p>
+          <h1>{t.title}</h1>
+          <p className="profile-intro">
+            {lang === "sv"
+              ? "Personliga uppgifter, aktiviteter och mätverktyg."
+              : "Personal details, activities and measuring tools."}
+          </p>
+        </div>
         <button
           type="button"
           className="btn-secondary"
@@ -340,7 +341,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
         >
           {lang === "sv" ? "🇬🇧 English" : "🇸🇪 Svenska"}
         </button>
-      </div>
+      </header>
 
       {/* PROFILINFO */}
       <div className="profile-info">
