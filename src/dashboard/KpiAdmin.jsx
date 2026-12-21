@@ -156,8 +156,12 @@ export default function KpiAdmin({ currentUser }) {
 
   return (
     <div className="kpi-admin">
+      <header className="kpi-admin-header">
+        <p className="kpi-admin-eyebrow">PULSTAVLAN · NYCKELTAL</p>
+        <h1>Nyckeltal</h1>
+        <p className="kpi-admin-intro">Hantera nyckeltal, registrera värden och importera underlag från Excel eller CSV.</p>
+      </header>
       <section>
-        <h2>Nyckeltal</h2>
         <p>Här hanteras de nyckeltal som visas på dashboarden. Värden kan matas in för hand eller importeras från Excel/CSV.
           Lägg sedan ut dem som widgets via <strong>Översikt → Redigera dashboard</strong>.</p>
         {msg && <p className={`kpi-msg${msg.err ? " err" : ""}`}>{msg.err || msg.ok}</p>}
