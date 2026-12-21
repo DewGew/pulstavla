@@ -4938,7 +4938,7 @@ app.post("/plugins/:id/api/nonconformities/users", requireAuth, requirePluginApi
   usersDB.find({}, (err, users) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa användarlistan." });
     res.set("Cache-Control", "no-store");
-    res.json({ ok: true, users: (users || []).filter((user) => user.role !== "disabled").map((user) => ({
+    res.json({ ok: true, users: (users || []).filter((user) => ["user", "admin", "suAdmin"].includes(user.role)).map((user) => ({
       id: user._id, name: user.name || user.username, username: user.username, role: user.role,
     })) });
   });
