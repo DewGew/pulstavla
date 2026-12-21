@@ -244,6 +244,7 @@
     fields.description = addField(grid, "Beskrivning *", "description", record.description, { type: "textarea", wide: true, disabled: !editable });
     fields.category = addField(grid, "Kategori", "category", record.category, { options: ["Produkt","Process","Leverantör","Kund","Arbetsmiljö","Miljö","Dokumentation","Övrigt"].map(v=>[v,v]), disabled: !editable });
     fields.severity = addField(grid, "Allvarlighet", "severity", record.severity, { options: [["low","Låg"],["medium","Medel"],["high","Hög"],["critical","Kritisk"]], disabled: !editable });
+    fields.status = addField(grid, "Arbetsstatus", "status", record.status, { options: [["new","Ny"],["investigating","Under utredning"],["action","Åtgärd pågår"]], disabled: !editable });
     fields.customer = addField(grid, "Kund", "customer", record.customer, { disabled: !editable });
     fields.orderNumber = addField(grid, "Ordernummer", "orderNumber", record.orderNumber, { disabled: !editable });
     fields.articleNumber = addField(grid, "Artikelnummer", "articleNumber", record.articleNumber, { disabled: !editable });
