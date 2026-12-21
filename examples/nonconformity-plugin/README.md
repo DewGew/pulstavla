@@ -42,3 +42,9 @@ Plugin-ID: `nonconformity-management`.
 - Avvikelser lagras i en separat databas `nonconformities.db`, som ingår i Pulstavlans säkerhetskopior.
 - Skrivningar registreras i Pulstavlans auditlogg. Händelser och viktiga steg skickar interna aviseringar.
 - Pluginet innehåller ingen serverkod. API-anrop görs genom Pulstavlans isolerade plugin-brygga.
+
+## Dashboard-widget
+
+Version 1.1.0 innehåller widgeten **Avvikelsestatus** för Pulstavlans dashboard. Den visar antal öppna avvikelser, under utredning, väntande på godkännande samt försenade avvikelser. Välj en ruta för att öppna avvikelseregistret. Widgeten kräver endast den godkända behörigheten `nonconformities.read` och följer Pulstavlans ljusa/mörka tema.
+
+Uppdatera det installerade pluginet till version 1.1.0 via pluginhanteringen för att få widgetdeklarationen registrerad i Pulstavlan. Därefter kan en administratör lägga till **Avvikelsestatus** via **Redigera dashboard → Lägg till widget**.
