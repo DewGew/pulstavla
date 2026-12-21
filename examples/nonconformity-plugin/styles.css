@@ -71,35 +71,34 @@ footer{padding:18px 2px 0;color:var(--av-muted);font-size:11px}
 @media(max-width:850px){.toolbar{grid-template-columns:1fr 1fr}.toolbar .search{grid-column:1/-1}}
 @media(max-width:700px){.app{padding:22px 14px}.topbar{display:grid}.summary{grid-template-columns:1fr 1fr}.list-panel{padding:15px}.record-card{grid-template-columns:1fr}.record-side{flex-direction:row;align-items:center;justify-content:space-between}.form-grid,.detail-grid{grid-template-columns:1fr}.form-grid .wide,.detail-grid .wide{grid-column:auto}.modal-backdrop{align-items:end;padding:0}.modal-dialog{width:100%;max-height:93vh;padding:18px 15px;border-radius:16px 16px 0 0}.modal-actions,.detail-actions{flex-direction:column-reverse}.modal-actions button,.detail-actions button{width:100%}.section-heading{align-items:flex-start;flex-direction:column}}
 
-/* Dashboard-widget */
-body.widget-mode{min-width:0;background:var(--av-bg)}
-body.widget-mode .app{max-width:none;margin:0;padding:12px}
-body.widget-mode .app>*:not(#widget-root){display:none!important}
-.av-widget{display:grid;gap:12px}
-.av-widget-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.av-widget-heading .eyebrow{margin-bottom:3px}
-.av-widget-heading h2{margin:0;color:var(--av-header);font-size:clamp(15px,1vw,18px)}
-.av-widget-heading button{min-width:36px;padding:0 10px}
-.av-widget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.av-widget-stat{display:grid;gap:3px;min-width:0;padding:12px;text-align:left;border:1px solid var(--av-border);border-radius:11px;background:var(--av-panel);color:var(--av-text);box-shadow:var(--av-shadow)}
-.av-widget-stat strong{font-size:clamp(21px,1.8vw,28px);line-height:1.1}
-.av-widget-stat span{font-size:11px;color:var(--av-muted)}
-.av-widget-stat:hover{border-color:var(--av-accent);background:var(--av-hover)}
-.av-widget-stat.overdue strong{color:var(--av-danger)}
-.av-widget-message{margin:0;color:var(--av-muted);font-size:11px}
-
-/* Dashboard-widget – använder samma grundklass och yta som Pulstavlans övriga widgets. */
+/* Dashboard-widget – matchar Pulstavlans .widget-yta. */
 body.widget-mode{min-width:0;background:transparent}
 body.widget-mode .app{max-width:none;margin:0;padding:0}
 body.widget-mode .app>*:not(#widget-root){display:none!important}
-.av-widget.widget{display:flex;flex-direction:column;gap:clamp(8px,1cqi,14px);padding:clamp(12px,1.2cqi,20px);background:var(--panel);color:var(--text);border:1px solid var(--panel-border);border-radius:var(--card-radius,12px);box-shadow:var(--panel-shadow,none);box-sizing:border-box}
-.av-widget-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.av-widget-heading .eyebrow{margin:0 0 3px;color:var(--muted-text);font-size:11px;letter-spacing:.06em}
-.av-widget-heading h2{margin:0;color:var(--header-text,var(--text));font-size:clamp(15px,1.2cqi,19px);font-weight:700}
+.av-widget.widget{
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ gap:clamp(8px,1cqi,14px);
+ height:100%;
+ width:100%;
+ box-sizing:border-box;
+ padding:1rem;
+ text-align:center;
+ background:var(--av-panel);
+ color:var(--av-text);
+ border:1px solid var(--av-border);
+ border-radius:var(--card-radius,12px);
+ box-shadow:0 4px 12px rgba(0,0,0,.05);
+ transition:transform .3s ease,box-shadow .3s ease,background .3s;
+}
+.av-widget-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%}
+.av-widget-heading .eyebrow{margin:0 0 3px;color:var(--av-muted);font-size:11px;letter-spacing:.06em}
+.av-widget-heading h2{margin:0;color:var(--av-header);font-size:clamp(15px,1.2cqi,19px);font-weight:700}
 .av-widget-heading button{min-width:34px;padding:0 9px}
-.av-widget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(7px,.8cqi,12px);flex:1}
-.av-widget-stat{display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0;padding:clamp(8px,.9cqi,14px);border:1px solid var(--panel-border);border-radius:var(--cell-radius,10px);background:var(--bg-cell,var(--panel));color:var(--text-cell,var(--text));box-sizing:border-box}
+.av-widget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(7px,.8cqi,12px);width:100%;flex:1}
+.av-widget-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:clamp(8px,.9cqi,14px);border:1px solid var(--av-border);border-radius:var(--cell-radius,10px);background:var(--av-bg);color:var(--av-text);box-sizing:border-box}
 .av-widget-stat strong{font-size:clamp(21px,2.2cqi,36px);line-height:1.05;font-weight:800;font-variant-numeric:tabular-nums}
-.av-widget-stat span{font-size:clamp(10px,.8cqi,13px);color:var(--muted-text)}
-.av-widget-stat.overdue strong{color:var(--kpi-bad,#dc2626)}
-.av-widget-message{margin:0;color:var(--muted-text);font-size:11px}
+.av-widget-stat span{font-size:clamp(10px,.8cqi,13px);color:var(--av-muted)}
+.av-widget-stat.overdue strong{color:var(--av-danger)}
+.av-widget-message{width:100%;margin:0;color:var(--av-muted);font-size:11px}
