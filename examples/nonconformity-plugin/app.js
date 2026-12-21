@@ -237,7 +237,7 @@
     $("#detail-status").textContent = statusLabel(record.status) + " · " + severityLabel(record.severity);
     const content = $("#detail-content");
     content.replaceChildren();
-    const editable = canWrite && canEditRecord(record) && record.status !== "closed";
+    const editable = canWrite && canEditRecord(record) && !["closed", "awaiting-approval"].includes(record.status);
     const grid = element("div", "detail-grid");
     const fields = {};
     fields.title = addField(grid, "Rubrik *", "title", record.title, { maxLength: 180, disabled: !editable });
