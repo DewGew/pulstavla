@@ -24,6 +24,8 @@ Följande behörighets-ID:n kan deklareras i manifestet:
 | `documents.write` | Skapa och ändra dokument | Högre |
 | `measuring-tools.read` | Läsa mätverktygsregistret | Lägre |
 | `measuring-tools.write` | Ändra mätverktygsinformation | Högre |
+| `nonconformities.read` | Läsa avvikelseregistret | Medel |
+| `nonconformities.write` | Registrera och hantera avvikelser och godkännandeflöde | Högre |
 
 Superadministratören godkänner eller återkallar varje begärd behörighet separat i pluginhanteraren. Servern accepterar endast behörigheter som både finns i katalogen och uttryckligen begärts av pluginet. Godkända ID:n sparas separat från manifestets `permissions`, tillsammans med tidpunkt och administratörens ID. Ändringar registreras i Pulstavlans granskningslogg.
 
