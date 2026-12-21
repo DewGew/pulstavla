@@ -95,14 +95,18 @@ export default function Notifications({ currentUser }) {
   };
 
   return <section className="notifications-page">
-    <div className="notifications-header">
-      <div><h2>Meddelanden</h2><p>Din inkorg för interna meddelanden och aviseringar.</p></div>
+    <header className="notifications-header">
+      <div className="notifications-page-title">
+        <p className="notifications-eyebrow">PULSTAVLAN · MEDDELANDEN</p>
+        <h1>Meddelanden</h1>
+        <p className="notifications-intro">Din inkorg för interna meddelanden och aviseringar.</p>
+      </div>
       <div className="notifications-actions">
         {messages.some((item) => !item.readAt) && <button type="button" className="notifications-secondary" onClick={markAllRead}>Markera alla som lästa</button>}
         {messages.some((item) => item.readAt) && <button type="button" className="notifications-delete-read" onClick={deleteAllReadMessages}>Ta bort lästa ({messages.filter((item) => item.readAt).length})</button>}
         {isAdmin && <button type="button" onClick={() => setShowComposer((value) => !value)}>{showComposer ? "Stäng" : "Nytt meddelande"}</button>}
       </div>
-    </div>
+    </header>
     {status && <div className="notifications-feedback" role="status">{status}</div>}
     {showComposer && isAdmin && <form className="notifications-composer" onSubmit={sendMessage}>
       <h3>Skicka meddelande</h3>
