@@ -1,7 +1,9 @@
 .notifications-page { max-width: 1100px; margin: 0 auto; padding: 1rem; }
-.notifications-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1.25rem; }
-.notifications-header h2 { margin:0 0 .35rem; font-size:1.4rem; }
-.notifications-header p { margin:0; color:var(--text-muted, #777); }
+.notifications-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1.5rem; }
+.notifications-page-title { min-width:0; }
+.notifications-eyebrow { margin:0 0 .35rem; color:var(--muted-text); font-size:.78rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.notifications-header h1 { margin:0; color:var(--header-text); font-size:1.8rem; line-height:1.2; }
+.notifications-intro { margin:.45rem 0 0; color:var(--muted-text); }
 .notifications-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
 .notifications-page button { border:1px solid var(--panel-border, #ccc); border-radius:8px; padding:.6rem .9rem; cursor:pointer; font:inherit; }
 .notifications-secondary { background:transparent; color:inherit; }
