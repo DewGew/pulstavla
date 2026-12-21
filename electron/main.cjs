@@ -56,6 +56,7 @@ const DATABASE_FILES = [
   "matprotokoll.db",
   "documentControl.db",
   "qualityRecords.db",
+  "nonconformities.db",
   "measuringTools.db",
   "checklist.db",
   "kpis.db",
