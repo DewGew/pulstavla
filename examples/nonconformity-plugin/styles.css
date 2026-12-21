@@ -87,3 +87,19 @@ body.widget-mode .app>*:not(#widget-root){display:none!important}
 .av-widget-stat:hover{border-color:var(--av-accent);background:var(--av-hover)}
 .av-widget-stat.overdue strong{color:var(--av-danger)}
 .av-widget-message{margin:0;color:var(--av-muted);font-size:11px}
+
+/* Dashboard-widget – använder samma grundklass och yta som Pulstavlans övriga widgets. */
+body.widget-mode{min-width:0;background:transparent}
+body.widget-mode .app{max-width:none;margin:0;padding:0}
+body.widget-mode .app>*:not(#widget-root){display:none!important}
+.av-widget.widget{display:flex;flex-direction:column;gap:clamp(8px,1cqi,14px);padding:clamp(12px,1.2cqi,20px);background:var(--panel);color:var(--text);border:1px solid var(--panel-border);border-radius:var(--card-radius,12px);box-shadow:var(--panel-shadow,none);box-sizing:border-box}
+.av-widget-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.av-widget-heading .eyebrow{margin:0 0 3px;color:var(--muted-text);font-size:11px;letter-spacing:.06em}
+.av-widget-heading h2{margin:0;color:var(--header-text,var(--text));font-size:clamp(15px,1.2cqi,19px);font-weight:700}
+.av-widget-heading button{min-width:34px;padding:0 9px}
+.av-widget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(7px,.8cqi,12px);flex:1}
+.av-widget-stat{display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0;padding:clamp(8px,.9cqi,14px);border:1px solid var(--panel-border);border-radius:var(--cell-radius,10px);background:var(--bg-cell,var(--panel));color:var(--text-cell,var(--text));box-sizing:border-box}
+.av-widget-stat strong{font-size:clamp(21px,2.2cqi,36px);line-height:1.05;font-weight:800;font-variant-numeric:tabular-nums}
+.av-widget-stat span{font-size:clamp(10px,.8cqi,13px);color:var(--muted-text)}
+.av-widget-stat.overdue strong{color:var(--kpi-bad,#dc2626)}
+.av-widget-message{margin:0;color:var(--muted-text);font-size:11px}
