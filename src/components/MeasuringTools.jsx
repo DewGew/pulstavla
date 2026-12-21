@@ -447,7 +447,7 @@ export default function MeasuringTools({ currentUser }) {
                   {isLoaned && (
                     <div className="measuring-card-loan">
                       <span>Låntagare</span><strong>{tool.activeLoan?.borrowerName || "Okänd"}</strong>
-                      {tool.activeLoan?.dueDate && <small>Återlämnas {dateLabel(tool.activeLoan.dueDate)}</small>}
+                      {tool.activeLoan?.checkedOutAt && <small>Lånad {dateLabel(tool.activeLoan.checkedOutAt)}</small>}
                       {blocked && <small className="measuring-overdue">{overdue ? "Kontroll förfallen" : "Spärrat efter kontroll"}</small>}
                     </div>
                   )}
@@ -508,7 +508,7 @@ export default function MeasuringTools({ currentUser }) {
                   <span className={`measuring-status ${statusClass}`}>{statusLabel}</span>
                   {isLoaned && <small>{tool.activeLoan?.borrowerName}</small>}
                   {tool.reservation && <small className="measuring-reservation-note">Reserverat för {tool.reservation.userName}</small>}
-                  {isLoaned && tool.activeLoan?.dueDate && <small>Åter: {dateLabel(tool.activeLoan.dueDate)}</small>}
+                  {isLoaned && tool.activeLoan?.checkedOutAt && <small>Lånad {dateLabel(tool.activeLoan.checkedOutAt)}</small>}
                   {blocked && isLoaned && <small className="measuring-overdue">{overdue ? "Kontroll förfallen" : "Spärrat efter kontroll"}</small>}
                 </td>
                 <td className="measuring-actions">
