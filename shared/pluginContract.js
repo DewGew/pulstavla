@@ -10,6 +10,8 @@ export const PLUGIN_PERMISSION_CATALOG = Object.freeze({
   "documents.write": { label: "Hantera dokument", description: "Registrera befintliga filer, ladda upp nya styrda dokument och skapa nya revisioner; kräver administratörsroll.", risk: "high" },
   "measuring-tools.read": { label: "Läsa mätverktyg", description: "Läsa mätverktygsregistret utan fullständig utlånings-, reservations- eller kontrollhistorik.", risk: "low" },
   "measuring-tools.write": { label: "Hantera mätverktyg", description: "Skapa och ändra grunduppgifter; utlåning, reservationer och kontrollhistorik ändras inte.", risk: "high" },
+  "nonconformities.read": { label: "Läsa avvikelser", description: "Läsa avvikelseregistret och begränsad händelsehistorik.", risk: "medium" },
+  "nonconformities.write": { label: "Registrera och hantera avvikelser", description: "Registrera avvikelser, dokumentera orsaker och åtgärder samt skicka åtgärder för godkännande.", risk: "high" },
 });
 
 export const BUILTIN_PLUGINS = Object.freeze([
