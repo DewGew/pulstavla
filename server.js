@@ -5028,13 +5028,16 @@ app.post("/plugins/:id/api/nonconformities/write", requireAuth, requirePluginApi
     }
     if (record.status === "closed") return res.status(409).json({ error: "En avslutad avvikelse kan inte ändras." });
     const updates = {};
-    const allowed = ["title", "description", "category", "severity", "customer", "orderNumber", "articleNumber", "responsibleName", "dueDate", "rootCause", "correctiveAction", "preventiveAction"];
+    const allowed = ["title", "description", "category", "severity", "customer", "orderNumber", "articleNumber", "responsibleName", "dueDate", "rootCause", "correctiveAction", "preventiveAction", "status"];
     try {
       for (const key of allowed) if (Object.hasOwn(input, key)) {
         const max = ["description", "rootCause", "correctiveAction", "preventiveAction"].includes(key) ? 5000 : key === "title" ? 180 : 160;
         updates[key] = readText(key, max, key === "title" || key === "description");
       }
     } catch (error) { return res.status(400).json({ error: error.message }); }
+    if (Object.hasOwn(input, "status") && !["new", "investigating", "action"].includes(updates.status)) {
+      return res.status(400).json({ error: "Ogiltig statusövergång." });
+    }
     if (Object.hasOwn(input, "severity") && !["low", "medium", "high", "critical"].includes(updates.severity)) {
       return res.status(400).json({ error: "Ogiltig allvarlighetsgrad." });
     }
