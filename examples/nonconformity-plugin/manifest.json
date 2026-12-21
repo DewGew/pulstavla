@@ -1,0 +1,13 @@
+{
+  "id": "nonconformity-management",
+  "name": "Avvikelsehantering",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Registrera, utred och följ upp avvikelser med ansvarsfördelning och godkännande av korrigerande åtgärder.",
+  "entry": "index.html",
+  "permissions": [
+    "nonconformities.read",
+    "nonconformities.write"
+  ],
+  "serverCode": false
+}
