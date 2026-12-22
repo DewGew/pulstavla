@@ -157,6 +157,7 @@ export default function EditableTextWidget({
   /* ---------------- RENDER ---------------- */
   return (
     <div className="widget EditableTextWidget">
+      <p className="widget-eyebrow">INFORMATION</p>
       {!isEditing ? (
         <>
           <h3>{title}</h3>
