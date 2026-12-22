@@ -219,6 +219,7 @@ async function initializeWidget() {
     const fields = {
       title: $("#new-title").value.trim(),
       description: $("#new-description").value.trim(),
+      immediateAction: $("#new-immediate-action").value.trim(),
       category: $("#new-category").value,
       severity: $("#new-severity").value,
       customer: $("#new-customer").value.trim(),
@@ -405,7 +406,6 @@ async function initializeWidget() {
         ["Rapporterad av", record.createdBy || "—"],
         ["Typ", typeText],
         ["Produkt / order / artikel", productOrderArticle],
-        ["Berörd process / avdelning", "—"],
       ],
       { columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" } } }
     );
@@ -416,7 +416,7 @@ async function initializeWidget() {
     sectionTitle("Omedelbar åtgärd");
     addTable(
       [["Nr", "Åtgärd", "Ansvarig", "Klar senast"]],
-      [["1", "Ej registrerad", record.responsibleName || "—", formatDate(record.dueDate, true)]],
+      [["1", record.immediateAction || "Ej registrerad", record.responsibleName || "—", formatDate(record.dueDate, true)]],
       {
         columnStyles: {
           0: { cellWidth: 10, halign: "center" },
@@ -446,15 +446,12 @@ async function initializeWidget() {
         },
       }
     );
-    addParagraph("Behöver ledningssystemet, risker eller möjligheter uppdateras?  [ ] Ja  [ ] Nej.  Kommentar: ______________________________");
-
     sectionTitle("Uppföljning och verifiering av effekt");
     addTable(
       [["Uppgift", "Fyll i"]],
       [
         ["Kontrollerad av", "—"],
         ["Datum", "—"],
-        ["Åtgärderna var verkningsfulla", "[ ] Ja    [ ] Nej, ny åtgärd krävs (ange avvikelsenummer)"],
         ["Kommentar", "—"],
       ],
       { columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" } } }
@@ -478,6 +475,7 @@ async function initializeWidget() {
     const fields = {};
     fields.title = addField(grid, "Rubrik *", "title", record.title, { maxLength: 180, disabled: !editable });
     fields.description = addField(grid, "Beskrivning *", "description", record.description, { type: "textarea", wide: true, disabled: !editable });
+    fields.immediateAction = addField(grid, "Omedelbar åtgärd", "immediateAction", record.immediateAction, { type: "textarea", wide: true, disabled: !editable });
     fields.category = addField(grid, "Kategori", "category", record.category, { options: ["Produkt","Process","Leverantör","Kund","Arbetsmiljö","Miljö","Dokumentation","Övrigt"].map(v=>[v,v]), disabled: !editable });
     fields.severity = addField(grid, "Allvarlighet", "severity", record.severity, { options: [["low","Låg"],["medium","Medel"],["high","Hög"],["critical","Kritisk"]], disabled: !editable });
     fields.status = addField(grid, "Arbetsstatus", "status", record.status, { options: [["new","Ny"],["investigating","Under utredning"],["action","Åtgärd pågår"]], disabled: !editable });
