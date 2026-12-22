@@ -165,3 +165,12 @@ export const addPDFFooter = (doc, settings) => {
     { align: "right" }
   );
 };
+
+export const getPDFLogo = () => new Promise((resolve) => {
+  if (logoDataUrl || logoImg.complete) {
+    resolve(logoDataUrl ? { dataUrl: logoDataUrl, aspect: logoAspect } : null);
+    return;
+  }
+  logoImg.addEventListener("load", () => resolve(logoDataUrl ? { dataUrl: logoDataUrl, aspect: logoAspect } : null), { once: true });
+  logoImg.addEventListener("error", () => resolve(null), { once: true });
+});
