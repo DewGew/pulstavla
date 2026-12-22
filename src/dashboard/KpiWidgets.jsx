@@ -44,6 +44,7 @@ export function KpiCard({ kpiId, title, showSpark = true }) {
   const status = statusOf(kpi, kpi.latest?.value);
   return (
     <div className={`widget kpi-widget status-${status}`}>
+      <p className="widget-eyebrow">NYCKELTAL</p>
       <h3>{title || kpi.name}</h3>
       <div className="kpi-main">
         <span className="kpi-value">{fmt(kpi, kpi.latest?.value)}</span>
@@ -130,6 +131,7 @@ export function KpiGauge({ kpiId, title, min = 0, max }) {
   const tp = tf === null ? null : [pt(tf), [cx - (R - 14) * Math.cos(Math.PI * tf), cy - (R - 14) * Math.sin(Math.PI * tf)]];
   return (
     <div className={`widget kpi-widget status-${status}`}>
+      <p className="widget-eyebrow">NYCKELTAL</p>
       <h3>{title || kpi.name}</h3>
       <svg className="kpi-gauge" viewBox="0 0 200 115" aria-label={kpi.name}>
         <path d={`M ${sx} ${sy} A ${R} ${R} 0 0 1 ${ex} ${ey}`} className="gauge-bg" fill="none" strokeWidth="16" strokeLinecap="round" />
