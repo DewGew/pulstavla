@@ -1374,6 +1374,18 @@ app.delete("/plugins/:id", requireAuth, requireSuAdmin, (req, res) => {
   });
 });
 
+// Begränsade webbläsarbibliotek som används av statiska pluginer.
+app.get("/plugin-vendor/:file", (req, res) => {
+  const vendorFiles = {
+    "jspdf.umd.min.js": path.join(__dirname, "node_modules", "jspdf", "dist", "jspdf.umd.min.js"),
+    "jspdf.plugin.autotable.min.js": path.join(__dirname, "node_modules", "jspdf-autotable", "dist", "jspdf.plugin.autotable.min.js"),
+  };
+  const file = vendorFiles[req.params.file];
+  if (!file) return res.sendStatus(404);
+  res.set("Cache-Control", "public, max-age=86400");
+  res.sendFile(file);
+});
+
 // Pluginfiler är statiska tillgångar, inte serverkod. Själva HTML-sidan
 // öppnas i en sandboxad iframe utan åtkomst till Pulstavlans DOM eller lagring.
 app.get("/plugin-view/:id", (req, res) => {
