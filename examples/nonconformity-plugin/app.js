@@ -382,20 +382,24 @@ async function initializeWidget() {
       });
     };
 
-    const category = String(record.category || "").toLocaleLowerCase("sv-SE");
-    const typeOptions = [
-      ["Produkt", category === "produkt"],
-      ["Process", category === "process"],
-      ["Leverantör", category === "leverantör"],
-      ["Kundklagomål", category === "kund" || category === "kundklagomål"],
-      ["Annat", !["produkt", "process", "leverantör", "kund", "kundklagomål"].includes(category)],
-    ];
-    const typeText = typeOptions.map(([label, checked]) => (checked ? "[X] " : "[ ] ") + label).join("    ");
+    const categoryLabels = {
+      produkt: "Produkt",
+      process: "Process",
+      leverantör: "Leverantör",
+      kund: "Kund",
+      kundklagomål: "Kundklagomål",
+      arbetsmiljö: "Arbetsmiljö",
+      miljö: "Miljö",
+      dokumentation: "Dokumentation",
+      övrigt: "Övrigt",
+    };
+    const category = String(record.category || "").trim().toLocaleLowerCase("sv-SE");
+    const categoryText = categoryLabels[category] || record.category || "—";
     const productOrderArticle = [
       record.articleNumber ? "Artikel: " + record.articleNumber : "",
       record.orderNumber ? "Order: " + record.orderNumber : "",
       record.customer ? "Kund: " + record.customer : "",
-    ].filter(Boolean).join("  |  ") || "—";
+    ].filter(Boolean).join(" | ") || "—";
 
     sectionTitle("Grunduppgifter");
     addTable(
@@ -404,7 +408,7 @@ async function initializeWidget() {
         ["Avvikelsenummer", record.number || "—"],
         ["Datum", formatDate(record.createdAt, true)],
         ["Rapporterad av", record.createdBy || "—"],
-        ["Typ", typeText],
+        ["Kategori", categoryText],
         ["Produkt / order / artikel", productOrderArticle],
       ],
       { columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" } } }
