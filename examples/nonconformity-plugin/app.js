@@ -195,13 +195,23 @@ async function initializeWidget() {
   }
 
   async function loadUsers() {
-    if (!isAdmin || !canWrite) return;
+    if (!canWrite) return;
     try {
       const result = await request("nonconformities.users.read");
       users = Array.isArray(result.users) ? result.users : [];
     } catch (error) {
       setNotice("Användarlistan kunde inte hämtas: " + error.message, "error");
     }
+  }
+
+  function populateProposedResponsible() {
+    const select = $("#new-responsible");
+    select.replaceChildren(new Option("Välj användare (valfritt)", ""));
+    users.forEach((user) => {
+      const option = new Option(user.name + " · " + user.role, user.id);
+      option.dataset.name = user.name || user.username || "";
+      select.add(option);
+    });
   }
 
   async function createRecord() {
@@ -213,7 +223,7 @@ async function initializeWidget() {
       customer: $("#new-customer").value.trim(),
       orderNumber: $("#new-order").value.trim(),
       articleNumber: $("#new-article").value.trim(),
-      responsibleName: $("#new-responsible").value.trim(),
+      responsibleName: $("#new-responsible").selectedOptions[0]?.dataset.name || "",
       dueDate: $("#new-due").value
     };
     if (!fields.title || !fields.description || !fields.category) {
@@ -227,6 +237,7 @@ async function initializeWidget() {
       const result = await request("nonconformities.write", { action: "create", ...fields });
       $("#create-modal").querySelectorAll("input,textarea,select").forEach((input) => { input.value = ""; });
       $("#new-severity").value = "medium";
+      populateProposedResponsible();
       closeModal("create-modal");
       await loadRecords();
       setNotice("Avvikelsen " + (result.record?.number || "") + " har registrerats.", "success");
@@ -427,7 +438,10 @@ async function initializeWidget() {
       $("#open-create").disabled = !canWrite;
       $("#connection").textContent = canWrite ? "Ansluten · Läs och skriv" : "Ansluten · Läsbehörighet";
       $("#connection").className = "connection connected";
-      if (isAdmin && canWrite) await loadUsers();
+      if (canWrite) {
+        await loadUsers();
+        populateProposedResponsible();
+      }
       await loadRecords();
       setNotice("Avvikelseregistret är uppdaterat.", "success");
     } catch (error) {
