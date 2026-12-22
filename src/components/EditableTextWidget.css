@@ -25,8 +25,8 @@
 }
 
 /* Text */
-.EditableTextWidget p,
-.structuredTextWidget p {
+.EditableTextWidget p:not(.widget-eyebrow),
+.structuredTextWidget p:not(.widget-eyebrow) {
   margin: 0;
   white-space: pre-wrap;
   font-size: 14px;
