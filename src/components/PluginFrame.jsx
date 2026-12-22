@@ -61,7 +61,7 @@ export default function PluginFrame({ plugin, theme = "light", widget = null, us
         "measuring-tools.write": { capability: "api.measuring-tools.write", path: "measuring-tools/write", write: true },
         "nonconformities.read": { capability: "api.nonconformities.read", path: "nonconformities" },
         "nonconformities.me": { capability: "api.nonconformities.read", path: "nonconformities/me" },
-        "nonconformities.users.read": { capability: "api.nonconformities.write", path: "nonconformities/users" },
+        "nonconformities.users.read": { capability: "api.nonconformities.read", path: "nonconformities/users" },
         "nonconformities.history": { capability: "api.nonconformities.read", path: "nonconformities/history", payload: true },
         "nonconformities.write": { capability: "api.nonconformities.write", path: "nonconformities/write", write: true },
         "nonconformities.workflow.submit": { capability: "api.nonconformities.write", path: "nonconformities/workflow/submit", write: true },
