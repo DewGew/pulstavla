@@ -96,7 +96,7 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
       const server = new McpServer({
         name: "pulstavla",
         version: "1.0.0",
-        instructions: "Du är ansluten till Pulstavlan som den autentiserade användaren. Använd endast data som verktygen returnerar. Respektera användarens befintliga behörigheter.",
+        instructions: "Du är ansluten till Pulstavlan som den autentiserade användaren. Använd endast data som MCP-verktyg och MCP-resurser returnerar. Respektera användarens befintliga behörigheter.",
       });
 
       // MCP Resources: skrivskyddade, användarautentiserade vyer av Pulstavlans data.
@@ -330,7 +330,7 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
                 "Genomför en kvalitets- och kontrollgenomgång för Pulstavlan.",
                 period ? `Granskningsperiod: ${period}.` : "Använd den period som framgår av tillgängliga uppgifter och ange om perioden är oklar.",
                 "Läs pulstavla://green-crosses, pulstavla://checklists/templates, pulstavla://checklists/records, pulstavla://measuring-tools, pulstavla://measuring-protocols och pulstavla://activities.",
-                "Identifiera röda/gula statusar, uteblivna checklistor, förfallna eller spärrade mätverktyg och mätprotokoll som kan behöva följas upp.",
+                "Använd get_green_cross för att läsa dag-för-dag-status för relevanta kors och perioder. Identifiera röda/gula statusar, uteblivna checklistor, förfallna eller spärrade mätverktyg och mätprotokoll som kan behöva följas upp.",
                 "Skilj mellan konstaterade avvikelser och möjliga risker. Dra inga slutsatser som saknar stöd i underlaget.",
                 "Avsluta med prioriterade uppföljningspunkter och ange vilken information som saknas.",
               ].join("\n\n"),
