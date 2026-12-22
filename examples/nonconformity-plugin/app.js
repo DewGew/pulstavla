@@ -287,6 +287,111 @@ async function initializeWidget() {
     return isAdmin || record.createdById === currentUser?.id || record.responsibleId === currentUser?.id;
   }
 
+  function saveDeviationPdf(record) {
+    const JsPDF = window.jspdf?.jsPDF;
+    if (!JsPDF) {
+      setNotice("PDF-biblioteket kunde inte laddas. Kontrollera serverns installation.", "error");
+      return;
+    }
+    const doc = new JsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 15;
+    const company = "Pulstavlan";
+    const drawHeader = () => {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(14);
+      doc.setTextColor(35, 48, 65);
+      doc.text(company, margin, 15);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.setTextColor(80, 90, 105);
+      doc.text("Avvikelserapport", margin, 22);
+      doc.setFontSize(8);
+      doc.text(new Date().toLocaleDateString("sv-SE"), pageWidth - margin, 15, { align: "right" });
+      doc.setDrawColor(158, 6, 6);
+      doc.setLineWidth(0.7);
+      doc.line(margin, 27, pageWidth - margin, 27);
+    };
+    const drawFooter = () => {
+      const page = doc.internal.getCurrentPageInfo().pageNumber;
+      const pages = doc.internal.getNumberOfPages();
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.setTextColor(105, 115, 128);
+      doc.text("Pulstavlan · Avvikelsehantering", margin, pageHeight - 9);
+      doc.text("Sida " + page + " av " + pages, pageWidth - margin, pageHeight - 9, { align: "right" });
+    };
+    const tableOptions = {
+      theme: "grid",
+      margin: { left: margin, right: margin, top: 32, bottom: 17 },
+      styles: {
+        font: "helvetica", fontSize: 8, cellPadding: 2.5, valign: "top",
+        overflow: "linebreak", lineColor: [205, 212, 220], lineWidth: 0.15,
+      },
+      headStyles: { fillColor: [158, 6, 6], textColor: 255, fontStyle: "bold" },
+      alternateRowStyles: { fillColor: [245, 247, 250] },
+      didDrawPage: () => { drawHeader(); drawFooter(); },
+    };
+    const rows = [
+      ["Avvikelsenummer", record.number || "—"],
+      ["Rubrik", record.title || "—"],
+      ["Status", statusLabel(record.status)],
+      ["Allvarlighet", severityLabel(record.severity)],
+      ["Kategori", record.category || "—"],
+      ["Kund", record.customer || "—"],
+      ["Ordernummer", record.orderNumber || "—"],
+      ["Artikelnummer", record.articleNumber || "—"],
+      ["Föreslagen / ansvarig", record.responsibleName || "Ej angiven"],
+      ["Sista åtgärdsdatum", formatDate(record.dueDate, true)],
+      ["Rapporterad av", record.createdBy || "—"],
+      ["Registrerad", formatDate(record.createdAt)],
+      ["Senast ändrad", formatDate(record.updatedAt)],
+      ["Beskrivning", record.description || "—"],
+      ["Grundorsak", record.rootCause || "—"],
+      ["Korrigerande åtgärd", record.correctiveAction || "—"],
+      ["Förebyggande åtgärd", record.preventiveAction || "—"],
+    ];
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(38, 63, 91);
+    doc.text("Avvikelseuppgifter", margin, 34);
+    doc.autoTable({
+      ...tableOptions,
+      startY: 38,
+      head: [["Fält", "Uppgift"]],
+      body: rows,
+      columnStyles: { 0: { cellWidth: 48, fontStyle: "bold" }, 1: { cellWidth: "auto" } },
+    });
+    let y = (doc.lastAutoTable?.finalY || 38) + 10;
+    if (y + 22 > pageHeight - 17) {
+      doc.addPage();
+      drawHeader();
+      y = 36;
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(38, 63, 91);
+    doc.text("Signatur / uppföljning", margin, y);
+    y += 14;
+    doc.setDrawColor(150, 160, 172);
+    doc.setLineWidth(0.25);
+    doc.line(margin, y, pageWidth / 2 - 8, y);
+    doc.line(pageWidth / 2 + 8, y, pageWidth - margin, y);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(55, 65, 81);
+    doc.text("Signatur / namn", margin, y + 5);
+    doc.text("Datum", pageWidth / 2 + 8, y + 5);
+    for (let page = 1; page <= doc.internal.getNumberOfPages(); page += 1) {
+      doc.setPage(page);
+      if (page === 1) drawHeader();
+      drawFooter();
+    }
+    const filename = (record.number || "avvikelse").replace(/[^a-zA-Z0-9_-]/g, "_") + "-avvikelserapport.pdf";
+    doc.save(filename);
+  }
+
   async function openDetail(recordId) {
     const record = records.find((item) => item.id === recordId);
     if (!record) return;
@@ -325,6 +430,10 @@ async function initializeWidget() {
     }
 
     const actions = element("div", "detail-actions");
+    const pdfButton = element("button", "button-secondary", "Spara PDF (avvikelserapport)");
+    pdfButton.type = "button";
+    pdfButton.addEventListener("click", () => saveDeviationPdf(record));
+    actions.appendChild(pdfButton);
     if (editable) {
       const save = element("button", "button-primary", "Spara ändringar");
       save.type = "button";
