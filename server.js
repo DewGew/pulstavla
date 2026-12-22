@@ -1442,14 +1442,14 @@ function describeAuditEvent(req) {
     event.area = "measuring-tools";
     event.entityType = "Mätverktyg";
     event.entityId = parts[2];
-    event.action = parts[3] === "checkout" ? "Lånade ut mätverktyg via lånesidan" : "Återlämnade mätverktyg via lånesidan";
+    event.action = parts[3] === "checkout" ? "Lånade mätverktyg via lånesidan" : "Återlämnade mätverktyg via lånesidan";
   } else if (parts[0] === "measuring-tools" && parts.length === 3 && parts[2] === "reserve" && req.method === "DELETE") {
     event.area = "measuring-tools"; event.entityType = "Mätverktyg"; event.entityId = parts[1];
     event.action = "Hävde reservation av mätverktyg";
   } else if (parts[0] === "measuring-tools" && parts.length === 3 && ["checkout", "return", "reserve", "control"].includes(parts[2]) && req.method === "POST") {
     event.area = "measuring-tools"; event.entityType = "Mätverktyg"; event.entityId = parts[1];
     event.action = ({
-      checkout: "Lånade ut mätverktyg", return: "Återlämnade mätverktyg",
+      checkout: "Lånade mätverktyg", return: "Återlämnade mätverktyg",
       reserve: "Reserverade mätverktyg", control: "Registrerade kontroll av mätverktyg",
     })[parts[2]];
   } else if (route === "/measuring-tools" && req.method === "POST") {
