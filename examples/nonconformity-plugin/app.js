@@ -299,30 +299,16 @@ async function initializeWidget() {
     const pageHeight = doc.internal.pageSize.getHeight();
     const margin = 15;
     const settings = pdfBranding.settings || {};
-    const logoDataUrl = pdfBranding.logoDataUrl;
-    const logoWidth = 32;
-    const logoHeight = logoWidth * (pdfBranding.logoAspect || 1);
-    const textStartX = logoDataUrl ? margin + logoWidth + 5 : margin;
-    const drawHeader = () => {
-      if (logoDataUrl) {
-        try { doc.addImage(logoDataUrl, "PNG", margin, 8, logoWidth, logoHeight); } catch (error) { console.warn("Kunde inte rita logotyp i avvikelserapporten:", error); }
-      }
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(14);
-      doc.text(settings.company || "Företagsnamn", textStartX, 15);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(11);
-      doc.text("Avvikelserapport", textStartX, 22);
-      doc.setFontSize(8);
-      doc.text(new Date().toLocaleDateString("sv-SE"), pageWidth - margin, 15, { align: "right" });
-    };
-    const drawFooter = () => {
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(7);
-      doc.text(settings.company || "Företagsnamn", margin, pageHeight - 15);
-      doc.text(settings.address || "Företagsvägen 1, SE-123 45 STORSTADEN, Sverige", margin, pageHeight - 11);
-      doc.text(settings.email || "+46 123 123 45  |  info@företaget.com", pageWidth - margin, pageHeight - 11, { align: "right" });
-    };
+    const branding = window.PulstavlaPDFBranding;
+    if (!branding) {
+      setNotice("PDF-huvud och sidfot kunde inte laddas.", "error");
+      return;
+    }
+    const drawHeader = () => branding.addPDFHeader(doc, "Avvikelserapport", settings, {
+      logoDataUrl: pdfBranding.logoDataUrl,
+      logoAspect: pdfBranding.logoAspect,
+    });
+    const drawFooter = () => branding.addPDFFooter(doc, settings);
     const tableOptions = {
       theme: "grid",
       margin: { left: margin, right: margin, top: 32, bottom: 17 },
