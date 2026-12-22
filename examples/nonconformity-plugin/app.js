@@ -294,87 +294,177 @@ async function initializeWidget() {
       setNotice("PDF-biblioteket kunde inte laddas. Kontrollera serverns installation.", "error");
       return;
     }
-    const doc = new JsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-    const margin = 15;
-    const settings = pdfBranding.settings || {};
     const branding = window.PulstavlaPDFBranding;
     if (!branding) {
       setNotice("PDF-huvud och sidfot kunde inte laddas.", "error");
       return;
     }
-    const drawHeader = () => branding.addPDFHeader(doc, "Avvikelserapport", settings, {
+
+    const doc = new JsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 15;
+    const settings = pdfBranding.settings || {};
+    const contentWidth = pageWidth - margin * 2;
+    const header = () => branding.addPDFHeader(doc, "Avvikelserapport", settings, {
       logoDataUrl: pdfBranding.logoDataUrl,
       logoAspect: pdfBranding.logoAspect,
     });
-    const drawFooter = () => branding.addPDFFooter(doc, settings);
-    const tableOptions = {
-      theme: "grid",
-      margin: { left: margin, right: margin, top: 32, bottom: 17 },
-      styles: {
-        font: "helvetica", fontSize: 8, cellPadding: 2.5, valign: "top",
-        overflow: "linebreak", lineColor: [205, 212, 220], lineWidth: 0.15,
-      },
-      headStyles: { fillColor: [158, 6, 6], textColor: 255, fontStyle: "bold" },
-      alternateRowStyles: { fillColor: [245, 247, 250] },
-      didDrawPage: () => { drawHeader(); drawFooter(); },
+    const footer = () => branding.addPDFFooter(doc, settings);
+    const bottomLimit = pageHeight - 23;
+    let y = 31;
+
+    const drawPageBranding = () => {
+      header();
+      footer();
     };
-    const rows = [
-      ["Avvikelsenummer", record.number || "—"],
-      ["Rubrik", record.title || "—"],
-      ["Status", statusLabel(record.status)],
-      ["Allvarlighet", severityLabel(record.severity)],
-      ["Kategori", record.category || "—"],
-      ["Kund", record.customer || "—"],
-      ["Ordernummer", record.orderNumber || "—"],
-      ["Artikelnummer", record.articleNumber || "—"],
-      ["Föreslagen / ansvarig", record.responsibleName || "Ej angiven"],
-      ["Sista åtgärdsdatum", formatDate(record.dueDate, true)],
-      ["Rapporterad av", record.createdBy || "—"],
-      ["Registrerad", formatDate(record.createdAt)],
-      ["Senast ändrad", formatDate(record.updatedAt)],
-      ["Beskrivning", record.description || "—"],
-      ["Grundorsak", record.rootCause || "—"],
-      ["Korrigerande åtgärd", record.correctiveAction || "—"],
-      ["Förebyggande åtgärd", record.preventiveAction || "—"],
+
+    const ensureSpace = (height) => {
+      if (y + height > bottomLimit) {
+        doc.addPage();
+        drawPageBranding();
+        y = 32;
+      }
+    };
+
+    const sectionTitle = (title) => {
+      ensureSpace(12);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(38, 63, 91);
+      doc.text(title, margin, y);
+      y += 3;
+    };
+
+    const addTable = (head, body, options = {}) => {
+      doc.autoTable({
+        startY: y,
+        margin: { left: margin, right: margin, top: 32, bottom: 23 },
+        theme: "grid",
+        head,
+        body,
+        styles: {
+          font: "helvetica",
+          fontSize: 8.5,
+          cellPadding: 2.7,
+          valign: "middle",
+          overflow: "linebreak",
+          lineColor: [205, 212, 220],
+          lineWidth: 0.15,
+          textColor: [45, 55, 68],
+        },
+        headStyles: {
+          fillColor: [38, 63, 91],
+          textColor: 255,
+          fontStyle: "bold",
+        },
+        alternateRowStyles: { fillColor: [247, 249, 251] },
+        ...options,
+        didDrawPage: () => drawPageBranding(),
+      });
+      y = doc.lastAutoTable.finalY + 5;
+    };
+
+    const addParagraph = (text) => {
+      addTable(null, [[text || "Ej angivet"]], {
+        showHead: false,
+        styles: {
+          font: "helvetica",
+          fontSize: 8.5,
+          cellPadding: 3.5,
+          minCellHeight: 13,
+          valign: "top",
+          lineColor: [215, 220, 226],
+          lineWidth: 0.15,
+          textColor: [45, 55, 68],
+        },
+      });
+    };
+
+    const category = String(record.category || "").toLocaleLowerCase("sv-SE");
+    const typeOptions = [
+      ["Produkt", category === "produkt"],
+      ["Process", category === "process"],
+      ["Leverantör", category === "leverantör"],
+      ["Kundklagomål", category === "kund" || category === "kundklagomål"],
+      ["Annat", !["produkt", "process", "leverantör", "kund", "kundklagomål"].includes(category)],
     ];
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(11);
-    doc.setTextColor(38, 63, 91);
-    doc.text("Avvikelseuppgifter", margin, 34);
-    doc.autoTable({
-      ...tableOptions,
-      startY: 38,
-      head: [["Fält", "Uppgift"]],
-      body: rows,
-      columnStyles: { 0: { cellWidth: 48, fontStyle: "bold" }, 1: { cellWidth: "auto" } },
-    });
-    let y = (doc.lastAutoTable?.finalY || 38) + 10;
-    if (y + 22 > pageHeight - 17) {
-      doc.addPage();
-      drawHeader();
-      y = 36;
-    }
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(38, 63, 91);
-    doc.text("Signatur / uppföljning", margin, y);
-    y += 14;
-    doc.setDrawColor(150, 160, 172);
-    doc.setLineWidth(0.25);
-    doc.line(margin, y, pageWidth / 2 - 8, y);
-    doc.line(pageWidth / 2 + 8, y, pageWidth - margin, y);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(55, 65, 81);
-    doc.text("Signatur / namn", margin, y + 5);
-    doc.text("Datum", pageWidth / 2 + 8, y + 5);
+    const typeText = typeOptions.map(([label, checked]) => (checked ? "[X] " : "[ ] ") + label).join("    ");
+    const productOrderArticle = [
+      record.articleNumber ? "Artikel: " + record.articleNumber : "",
+      record.orderNumber ? "Order: " + record.orderNumber : "",
+      record.customer ? "Kund: " + record.customer : "",
+    ].filter(Boolean).join("  |  ") || "—";
+
+    sectionTitle("Grunduppgifter");
+    addTable(
+      [["Uppgift", "Fyll i"]],
+      [
+        ["Avvikelsenummer", record.number || "—"],
+        ["Datum", formatDate(record.createdAt, true)],
+        ["Rapporterad av", record.createdBy || "—"],
+        ["Typ", typeText],
+        ["Produkt / order / artikel", productOrderArticle],
+        ["Berörd process / avdelning", "—"],
+      ],
+      { columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" } } }
+    );
+
+    sectionTitle("Beskrivning av avvikelsen");
+    addParagraph(record.description);
+
+    sectionTitle("Omedelbar åtgärd");
+    addTable(
+      [["Nr", "Åtgärd", "Ansvarig", "Klar senast"]],
+      [["1", "Ej registrerad", record.responsibleName || "—", formatDate(record.dueDate, true)]],
+      {
+        columnStyles: {
+          0: { cellWidth: 10, halign: "center" },
+          1: { cellWidth: "auto" },
+          2: { cellWidth: 35 },
+          3: { cellWidth: 29 },
+        },
+      }
+    );
+
+    sectionTitle("Orsaksanalys");
+    addParagraph(record.rootCause);
+
+    sectionTitle("Korrigerande åtgärder");
+    addTable(
+      [["Nr", "Åtgärd som förhindrar upprepning", "Ansvarig", "Klar senast"]],
+      [
+        ["1", record.correctiveAction || "Ej registrerad", record.responsibleName || "—", formatDate(record.dueDate, true)],
+        ["2", record.preventiveAction || "—", record.responsibleName || "—", formatDate(record.dueDate, true)],
+      ],
+      {
+        columnStyles: {
+          0: { cellWidth: 10, halign: "center" },
+          1: { cellWidth: "auto" },
+          2: { cellWidth: 35 },
+          3: { cellWidth: 29 },
+        },
+      }
+    );
+    addParagraph("Behöver ledningssystemet, risker eller möjligheter uppdateras?  [ ] Ja  [ ] Nej.  Kommentar: ______________________________");
+
+    sectionTitle("Uppföljning och verifiering av effekt");
+    addTable(
+      [["Uppgift", "Fyll i"]],
+      [
+        ["Kontrollerad av", "—"],
+        ["Datum", "—"],
+        ["Åtgärderna var verkningsfulla", "[ ] Ja    [ ] Nej, ny åtgärd krävs (ange avvikelsenummer)"],
+        ["Kommentar", "—"],
+      ],
+      { columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" } } }
+    );
+
     for (let page = 1; page <= doc.internal.getNumberOfPages(); page += 1) {
       doc.setPage(page);
-      if (page === 1) drawHeader();
-      drawFooter();
+      drawPageBranding();
     }
+
     const filename = (record.number || "avvikelse").replace(/[^a-zA-Z0-9_-]/g, "_") + "-avvikelserapport.pdf";
     doc.save(filename);
   }
