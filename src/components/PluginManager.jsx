@@ -10,6 +10,8 @@ export default function PluginManager() {
   const [installing, setInstalling] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [pluginToUninstall, setPluginToUninstall] = useState(null);
+  const [uninstalling, setUninstalling] = useState(false);
 
   async function loadPlugins() {
     setLoading(true);
@@ -70,7 +72,7 @@ export default function PluginManager() {
   }
 
   async function uninstallPlugin(plugin) {
-    if (!window.confirm(`Avinstallera ${plugin.name}? Pluginets sparade data lämnas kvar.`)) return;
+    setUninstalling(true);
     setError("");
     setMessage("");
     try {
@@ -78,9 +80,12 @@ export default function PluginManager() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Kunde inte avinstallera pluginet.");
       setMessage("Pluginet avinstallerades. Eventuell plugin-data har lämnats kvar.");
+      setPluginToUninstall(null);
       await loadPlugins();
     } catch (err) {
       setError(err.message || "Kunde inte avinstallera pluginet.");
+    } finally {
+      setUninstalling(false);
     }
   }
 
@@ -213,11 +218,26 @@ export default function PluginManager() {
                   </button>
                 )}
                 {plugin.source !== "builtin" && (
-                  <button type="button" className="plugin-uninstall" onClick={() => uninstallPlugin(plugin)}>Avinstallera</button>
+                  <button type="button" className="plugin-uninstall" onClick={() => setPluginToUninstall(plugin)}>Avinstallera</button>
                 )}
               </div>
             </article>
           ))}
+        </div>
+      )}
+      {pluginToUninstall && (
+        <div className="plugin-confirm-backdrop">
+          <section className="plugin-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="plugin-confirm-title">
+            <h2 id="plugin-confirm-title">Avinstallera plugin</h2>
+            <p>Vill du avinstallera <strong>{pluginToUninstall.name}</strong>?</p>
+            <p>Pluginets sparade data lämnas kvar.</p>
+            <div className="plugin-confirm-actions">
+              <button type="button" onClick={() => setPluginToUninstall(null)} disabled={uninstalling}>Avbryt</button>
+              <button type="button" className="plugin-confirm-delete" onClick={() => uninstallPlugin(pluginToUninstall)} disabled={uninstalling}>
+                {uninstalling ? "Avinstallerar…" : "Avinstallera"}
+              </button>
+            </div>
+          </section>
         </div>
       )}
       <p className="plugin-manager-note">
