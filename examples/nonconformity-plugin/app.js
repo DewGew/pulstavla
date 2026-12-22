@@ -403,13 +403,14 @@ async function initializeWidget() {
 
     sectionTitle("Grunduppgifter");
     addTable(
-      [["Uppgift", "Fyll i"]],
+      [["Uppgift", "Namn, datum och status"]],
       [
         ["Avvikelsenummer", record.number || "—"],
         ["Datum", formatDate(record.createdAt, true)],
         ["Rapporterad av", record.createdBy || "—"],
         ["Kategori", categoryText],
         ["Produkt / order / artikel", productOrderArticle],
+        ["Sista åtgärdsdatum", formatDate(record.dueDate, true)],
       ],
       { columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" } } }
     );
@@ -441,7 +442,7 @@ async function initializeWidget() {
 
     sectionTitle("Ansvarsfördelning, godkännande och status");
     addTable(
-      [["Uppgift", "Fyll i"]],
+      [["Uppgift", "Namn, datum och status"]],
       [
         ["Ansvarig", record.responsibleName || "Ej tilldelad"],
         ["Godkännare", record.approverName || (record.approverId ? "Tilldelad" : "Ej tilldelad")],
