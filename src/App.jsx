@@ -121,7 +121,7 @@ export default function App() {
 
   const handleLogin = (loggedInUser) => {
     setUser(loggedInUser);
-    setWelcomePopupOpen(true);
+    setWelcomePopupOpen(loggedInUser?.welcomePopupEnabled !== false);
     localStorage.setItem("user", JSON.stringify(loggedInUser));
     window.dispatchEvent(new Event("authChanged"));
     connectSocket();
