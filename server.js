@@ -1374,6 +1374,19 @@ app.delete("/plugins/:id", requireAuth, requireSuAdmin, (req, res) => {
   });
 });
 
+// Begränsade webbläsarbibliotek som används av statiska pluginer.
+app.get("/plugin-vendor/:file", (req, res) => {
+  const vendorFiles = {
+    "jspdf.umd.min.js": path.join(__dirname, "node_modules", "jspdf", "dist", "jspdf.umd.min.js"),
+    "jspdf.plugin.autotable.min.js": path.join(__dirname, "node_modules", "jspdf-autotable", "dist", "jspdf.plugin.autotable.min.js"),
+    "pdf-branding.js": path.join(__dirname, "src", "pdfBranding.js"),
+  };
+  const file = vendorFiles[req.params.file];
+  if (!file) return res.sendStatus(404);
+  res.set("Cache-Control", "public, max-age=86400");
+  res.sendFile(file);
+});
+
 // Pluginfiler är statiska tillgångar, inte serverkod. Själva HTML-sidan
 // öppnas i en sandboxad iframe utan åtkomst till Pulstavlans DOM eller lagring.
 app.get("/plugin-view/:id", (req, res) => {
@@ -1442,14 +1455,14 @@ function describeAuditEvent(req) {
     event.area = "measuring-tools";
     event.entityType = "Mätverktyg";
     event.entityId = parts[2];
-    event.action = parts[3] === "checkout" ? "Lånade ut mätverktyg via lånesidan" : "Återlämnade mätverktyg via lånesidan";
+    event.action = parts[3] === "checkout" ? "Lånade mätverktyg via lånesidan" : "Återlämnade mätverktyg via lånesidan";
   } else if (parts[0] === "measuring-tools" && parts.length === 3 && parts[2] === "reserve" && req.method === "DELETE") {
     event.area = "measuring-tools"; event.entityType = "Mätverktyg"; event.entityId = parts[1];
     event.action = "Hävde reservation av mätverktyg";
   } else if (parts[0] === "measuring-tools" && parts.length === 3 && ["checkout", "return", "reserve", "control"].includes(parts[2]) && req.method === "POST") {
     event.area = "measuring-tools"; event.entityType = "Mätverktyg"; event.entityId = parts[1];
     event.action = ({
-      checkout: "Lånade ut mätverktyg", return: "Återlämnade mätverktyg",
+      checkout: "Lånade mätverktyg", return: "Återlämnade mätverktyg",
       reserve: "Reserverade mätverktyg", control: "Registrerade kontroll av mätverktyg",
     })[parts[2]];
   } else if (route === "/measuring-tools" && req.method === "POST") {
@@ -2738,6 +2751,26 @@ function requirePublicLoanPageEnabled(req, res, next) {
   });
 }
 
+// Beräkna återlämningsdatum två arbetsdagar framåt enligt svensk kalender.
+// Lördag och söndag räknas inte som arbetsdagar; svenska helgdagar räknas som vardagar.
+function getPublicLoanDueDate(timestamp) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Stockholm",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(timestamp));
+  const dateParts = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  const date = new Date(Date.UTC(Number(dateParts.year), Number(dateParts.month) - 1, Number(dateParts.day)));
+  let workingDays = 0;
+  while (workingDays < 2) {
+    date.setUTCDate(date.getUTCDate() + 1);
+    const weekday = date.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) workingDays += 1;
+  }
+  return date.toISOString().slice(0, 10);
+}
+
 // Publik utlåning via /lanamatverktyg. Anställningsnummer verifieras mot användarregistret.
 const publicLoanAttempts = new Map();
 function allowPublicLoanAttempt(key) {
@@ -2805,7 +2838,7 @@ app.post("/public/measuring-tools/:id/checkout", requirePublicLoanPageEnabled, (
         borrowerName: borrower.name || borrower.username,
         borrowerUsername: borrower.username,
         checkedOutAt,
-        dueDate: "",
+        dueDate: getPublicLoanDueDate(checkedOutAt),
         checkedOutBy: "public",
         checkedOutByName: "Publik lånesida",
         note: "",
@@ -4915,7 +4948,7 @@ function notifyNonconformity(userIds, title, message, recordId) {
 function nonconformityPublicRecord(record) {
   return {
     id: record.recordId, number: record.number || "", title: record.title || "",
-    description: record.description || "", category: record.category || "",
+    description: record.description || "", immediateAction: record.immediateAction || "", category: record.category || "",
     severity: record.severity || "medium", customer: record.customer || "",
     orderNumber: record.orderNumber || "", articleNumber: record.articleNumber || "",
     responsibleName: record.responsibleName || "", responsibleId: record.responsibleId || "",
@@ -4934,7 +4967,7 @@ app.post("/plugins/:id/api/nonconformities/me", requireAuth, requirePluginApiPer
   res.json({ ok: true, user: { id: req.user.id, name: req.user.name || req.user.username, role: req.user.role } });
 });
 
-app.post("/plugins/:id/api/nonconformities/users", requireAuth, requirePluginApiPermission("nonconformities.write"), requireAdmin, (req, res) => {
+app.post("/plugins/:id/api/nonconformities/users", requireAuth, requirePluginApiPermission("nonconformities.read"), (req, res) => {
   usersDB.find({}, (err, users) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa användarlistan." });
     res.set("Cache-Control", "no-store");
@@ -4983,6 +5016,7 @@ app.post("/plugins/:id/api/nonconformities/write", requireAuth, requirePluginApi
     try {
       fields = {
         title: readText("title", 180, true), description: readText("description", 5000, true),
+        immediateAction: readText("immediateAction", 5000),
         category: readText("category", 80, true), severity: readText("severity", 20, true),
         customer: readText("customer", 160), orderNumber: readText("orderNumber", 100),
         articleNumber: readText("articleNumber", 100), responsibleName: readText("responsibleName", 120),
@@ -5030,10 +5064,10 @@ app.post("/plugins/:id/api/nonconformities/write", requireAuth, requirePluginApi
     if (record.status === "closed") return res.status(409).json({ error: "En avslutad avvikelse kan inte ändras." });
     if (record.status === "awaiting-approval") return res.status(409).json({ error: "Avvikelsen väntar på godkännande och kan inte ändras innan beslutet är taget." });
     const updates = {};
-    const allowed = ["title", "description", "category", "severity", "customer", "orderNumber", "articleNumber", "responsibleName", "dueDate", "rootCause", "correctiveAction", "preventiveAction", "status"];
+    const allowed = ["title", "description", "immediateAction", "category", "severity", "customer", "orderNumber", "articleNumber", "responsibleName", "dueDate", "rootCause", "correctiveAction", "preventiveAction", "status"]
     try {
       for (const key of allowed) if (Object.hasOwn(input, key)) {
-        const max = ["description", "rootCause", "correctiveAction", "preventiveAction"].includes(key) ? 5000 : key === "title" ? 180 : 160;
+        const max = ["description", "immediateAction", "rootCause", "correctiveAction", "preventiveAction"].includes(key) ? 5000 : key === "title" ? 180 : 160;
         updates[key] = readText(key, max, key === "title" || key === "description");
       }
     } catch (error) { return res.status(400).json({ error: error.message }); }

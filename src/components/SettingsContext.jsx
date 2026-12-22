@@ -102,66 +102,25 @@ logoImg.onerror = () => {
 };
 
 export const addPDFHeader = (doc, title, settings) => {
-  const pageWidth = doc.internal.pageSize.getWidth();
-
-  // Logga längst upp till vänster
-  const logoWidth = 32; // mm
-  const logoHeight = logoWidth * logoAspect;
-  const textStartX = logoDataUrl ? 15 + logoWidth + 5 : 15; // ge plats åt loggan om den finns
-
-  if (logoDataUrl) {
-    try {
-      doc.addImage(logoDataUrl, "PNG", 15, 8, logoWidth, logoHeight);
-    } catch (err) {
-      console.warn("Kunde inte rita logo i PDF:", err);
-    }
-  }
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.text(
-    settings.company || "Företagsnamn",
-    textStartX,
-    15
-  );
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(11);
-  doc.text(title, textStartX, 22);
-  doc.setFontSize(8);
-  doc.text(
-    new Date().toLocaleDateString("sv-SE"),
-    pageWidth - 15,
-    15,
-    { align: "right" }
-  );
+  const branding = window.PulstavlaPDFBranding;
+  if (!branding) throw new Error("PDF-hjälpfunktionerna kunde inte laddas.");
+  return branding.addPDFHeader(doc, title, settings, {
+    logoDataUrl,
+    logoAspect,
+  });
 };
-
 
 export const addPDFFooter = (doc, settings) => {
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7);
-
-  doc.text(
-    settings.company || "Företagsnamn",
-    15,
-    pageHeight - 15
-  );
-
-  doc.text(
-    settings.address ||
-      "Företagsvägen 1, SE-123 45 STORSTADEN, Sverige",
-    15,
-    pageHeight - 11
-  );
-
-  doc.text(
-    settings.email ||
-		"+46 123 123 45  |  info@företaget.com",
-    pageWidth - 15,
-    pageHeight - 11,
-    { align: "right" }
-  );
+  const branding = window.PulstavlaPDFBranding;
+  if (!branding) throw new Error("PDF-hjälpfunktionerna kunde inte laddas.");
+  return branding.addPDFFooter(doc, settings);
 };
+
+export const getPDFLogo = () => new Promise((resolve) => {
+  if (logoDataUrl || logoImg.complete) {
+    resolve(logoDataUrl ? { dataUrl: logoDataUrl, aspect: logoAspect } : null);
+    return;
+  }
+  logoImg.addEventListener("load", () => resolve(logoDataUrl ? { dataUrl: logoDataUrl, aspect: logoAspect } : null), { once: true });
+  logoImg.addEventListener("error", () => resolve(null), { once: true });
+});

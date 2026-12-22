@@ -11,6 +11,7 @@
   let canWrite = false;
   let isAdmin = false;
   let activeRecord = null;
+  let pdfBranding = { settings: {}, logoDataUrl: null, logoAspect: 1 };
 
   function applyTheme(value) {
     const theme = value === "dark" ? "dark" : "light";
@@ -195,7 +196,7 @@ async function initializeWidget() {
   }
 
   async function loadUsers() {
-    if (!isAdmin || !canWrite) return;
+    if (!canWrite) return;
     try {
       const result = await request("nonconformities.users.read");
       users = Array.isArray(result.users) ? result.users : [];
@@ -204,16 +205,27 @@ async function initializeWidget() {
     }
   }
 
+  function populateProposedResponsible() {
+    const select = $("#new-responsible");
+    select.replaceChildren(new Option("Välj användare (valfritt)", ""));
+    users.forEach((user) => {
+      const option = new Option(user.name + " · " + user.role, user.id);
+      option.dataset.name = user.name || user.username || "";
+      select.add(option);
+    });
+  }
+
   async function createRecord() {
     const fields = {
       title: $("#new-title").value.trim(),
       description: $("#new-description").value.trim(),
+      immediateAction: $("#new-immediate-action").value.trim(),
       category: $("#new-category").value,
       severity: $("#new-severity").value,
       customer: $("#new-customer").value.trim(),
       orderNumber: $("#new-order").value.trim(),
       articleNumber: $("#new-article").value.trim(),
-      responsibleName: $("#new-responsible").value.trim(),
+      responsibleName: $("#new-responsible").selectedOptions[0]?.dataset.name || "",
       dueDate: $("#new-due").value
     };
     if (!fields.title || !fields.description || !fields.category) {
@@ -227,6 +239,7 @@ async function initializeWidget() {
       const result = await request("nonconformities.write", { action: "create", ...fields });
       $("#create-modal").querySelectorAll("input,textarea,select").forEach((input) => { input.value = ""; });
       $("#new-severity").value = "medium";
+      populateProposedResponsible();
       closeModal("create-modal");
       await loadRecords();
       setNotice("Avvikelsen " + (result.record?.number || "") + " har registrerats.", "success");
@@ -276,6 +289,176 @@ async function initializeWidget() {
     return isAdmin || record.createdById === currentUser?.id || record.responsibleId === currentUser?.id;
   }
 
+  function saveDeviationPdf(record) {
+    const JsPDF = window.jspdf?.jsPDF;
+    if (!JsPDF) {
+      setNotice("PDF-biblioteket kunde inte laddas. Kontrollera serverns installation.", "error");
+      return;
+    }
+    const branding = window.PulstavlaPDFBranding;
+    if (!branding) {
+      setNotice("PDF-huvud och sidfot kunde inte laddas.", "error");
+      return;
+    }
+
+    const doc = new JsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 15;
+    const settings = pdfBranding.settings || {};
+    const contentWidth = pageWidth - margin * 2;
+    const header = () => branding.addPDFHeader(doc, "Avvikelserapport", settings, {
+      logoDataUrl: pdfBranding.logoDataUrl,
+      logoAspect: pdfBranding.logoAspect,
+    });
+    const footer = () => branding.addPDFFooter(doc, settings);
+    const bottomLimit = pageHeight - 23;
+    let y = 31;
+
+    const drawPageBranding = () => {
+      header();
+      footer();
+    };
+
+    const ensureSpace = (height) => {
+      if (y + height > bottomLimit) {
+        doc.addPage();
+        drawPageBranding();
+        y = 32;
+      }
+    };
+
+    const sectionTitle = (title) => {
+      ensureSpace(12);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(38, 63, 91);
+      doc.text(title, margin, y);
+      y += 3;
+    };
+
+    const addTable = (head, body, options = {}) => {
+      doc.autoTable({
+        startY: y,
+        margin: { left: margin, right: margin, top: 32, bottom: 23 },
+        theme: "grid",
+        head,
+        body,
+        styles: {
+          font: "helvetica",
+          fontSize: 8.5,
+          cellPadding: 2.7,
+          valign: "middle",
+          overflow: "linebreak",
+          lineColor: [205, 212, 220],
+          lineWidth: 0.15,
+          textColor: [45, 55, 68],
+        },
+        headStyles: {
+          fillColor: [158, 6, 6],
+          textColor: 255,
+          fontStyle: "bold",
+        },
+        alternateRowStyles: { fillColor: [245, 247, 250] },
+        ...options,
+        didDrawPage: () => drawPageBranding(),
+      });
+      y = doc.lastAutoTable.finalY + 5;
+    };
+
+    const addParagraph = (text) => {
+      addTable(null, [[text || "Ej angivet"]], {
+        showHead: false,
+        styles: {
+          font: "helvetica",
+          fontSize: 8.5,
+          cellPadding: 3.5,
+          minCellHeight: 13,
+          valign: "top",
+          lineColor: [215, 220, 226],
+          lineWidth: 0.15,
+          textColor: [45, 55, 68],
+        },
+      });
+    };
+
+    const categoryLabels = {
+      produkt: "Produkt",
+      process: "Process",
+      leverantör: "Leverantör",
+      kund: "Kund",
+      kundklagomål: "Kundklagomål",
+      arbetsmiljö: "Arbetsmiljö",
+      miljö: "Miljö",
+      dokumentation: "Dokumentation",
+      övrigt: "Övrigt",
+    };
+    const category = String(record.category || "").trim().toLocaleLowerCase("sv-SE");
+    const categoryText = categoryLabels[category] || record.category || "—";
+    const productOrderArticle = [
+      record.articleNumber ? "Artikel: " + record.articleNumber : "",
+      record.orderNumber ? "Order: " + record.orderNumber : "",
+      record.customer ? "Kund: " + record.customer : "",
+    ].filter(Boolean).join(" | ") || "—";
+
+    sectionTitle("Grunduppgifter");
+    addTable(
+      [["Uppgift", "Namn, datum och status"]],
+      [
+        ["Avvikelsenummer", record.number || "—"],
+        ["Datum", formatDate(record.createdAt, true)],
+        ["Rapporterad av", record.createdBy || "—"],
+        ["Allvarlighet", severityLabel(record.severity)],
+        ["Kategori", categoryText],
+        ["Produkt / order / artikel", productOrderArticle],
+        ["Sista åtgärdsdatum", formatDate(record.dueDate, true)],
+      ],
+      { columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" } } }
+    );
+
+    sectionTitle("Beskrivning av avvikelsen");
+    addParagraph(record.description);
+
+    sectionTitle("Omedelbar åtgärd");
+    addParagraph(record.immediateAction);
+
+    sectionTitle("Orsaksanalys");
+    addParagraph(record.rootCause);
+
+    sectionTitle("Korrigerande åtgärd");
+    addParagraph(record.correctiveAction);
+
+    sectionTitle("Förebyggande åtgärd");
+    addParagraph(record.preventiveAction);
+
+    const approvalStatus = record.approvedAt
+      ? "Godkänd " + formatDate(record.approvedAt, true)
+      : record.status === "awaiting-approval"
+        ? "Väntar på godkännande"
+        : record.submittedAt && record.approvalComment
+          ? "Avslagen – komplettering krävs"
+          : record.submittedAt
+            ? "Återförd till åtgärd"
+            : "Ej skickad för godkännande";
+
+    sectionTitle("Ansvarsfördelning, godkännande och status");
+    addTable(
+      [["Uppgift", "Namn, datum och status"]],
+      [
+        ["Ansvarig", record.responsibleName || "Ej tilldelad"],
+        ["Godkännare", record.approverName || (record.approverId ? "Tilldelad" : "Ej tilldelad")],
+        ["Godkännande", approvalStatus],
+        ["Skickad för godkännande", formatDate(record.submittedAt, true)],
+        ["Godkännandekommentar", record.approvalComment || "—"],
+        ["Status", statusLabel(record.status)],
+      ],
+      { columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" } } }
+    );
+
+    const filename = (record.number || "avvikelse").replace(/[^a-zA-Z0-9_-]/g, "_") + "-avvikelserapport.pdf";
+    doc.save(filename);
+  }
+
   async function openDetail(recordId) {
     const record = records.find((item) => item.id === recordId);
     if (!record) return;
@@ -290,6 +473,7 @@ async function initializeWidget() {
     const fields = {};
     fields.title = addField(grid, "Rubrik *", "title", record.title, { maxLength: 180, disabled: !editable });
     fields.description = addField(grid, "Beskrivning *", "description", record.description, { type: "textarea", wide: true, disabled: !editable });
+    fields.immediateAction = addField(grid, "Omedelbar åtgärd", "immediateAction", record.immediateAction, { type: "textarea", wide: true, disabled: !editable });
     fields.category = addField(grid, "Kategori", "category", record.category, { options: ["Produkt","Process","Leverantör","Kund","Arbetsmiljö","Miljö","Dokumentation","Övrigt"].map(v=>[v,v]), disabled: !editable });
     fields.severity = addField(grid, "Allvarlighet", "severity", record.severity, { options: [["low","Låg"],["medium","Medel"],["high","Hög"],["critical","Kritisk"]], disabled: !editable });
     fields.status = addField(grid, "Arbetsstatus", "status", record.status, { options: [["new","Ny"],["investigating","Under utredning"],["action","Åtgärd pågår"]], disabled: !editable });
@@ -314,6 +498,10 @@ async function initializeWidget() {
     }
 
     const actions = element("div", "detail-actions");
+    const pdfButton = element("button", "button-secondary", "Spara PDF (avvikelserapport)");
+    pdfButton.type = "button";
+    pdfButton.addEventListener("click", () => saveDeviationPdf(record));
+    actions.appendChild(pdfButton);
     if (editable) {
       const save = element("button", "button-primary", "Spara ändringar");
       save.type = "button";
@@ -427,7 +615,10 @@ async function initializeWidget() {
       $("#open-create").disabled = !canWrite;
       $("#connection").textContent = canWrite ? "Ansluten · Läs och skriv" : "Ansluten · Läsbehörighet";
       $("#connection").className = "connection connected";
-      if (isAdmin && canWrite) await loadUsers();
+      if (canWrite) {
+        await loadUsers();
+        populateProposedResponsible();
+      }
       await loadRecords();
       setNotice("Avvikelseregistret är uppdaterat.", "success");
     } catch (error) {
@@ -444,6 +635,7 @@ async function initializeWidget() {
     if (message.type === "theme-change") { applyTheme(message.theme); return; }
     if (message.type === "init") {
       applyTheme(message.theme);
+      pdfBranding = message.pdfBranding || pdfBranding;
       if (message.mode === "widget" && message.widget?.id === "nonconformity-summary") {
         canRead = Array.isArray(message.capabilities) && message.capabilities.includes("api.nonconformities.read");
         if (canRead) void initializeWidget();

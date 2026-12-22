@@ -977,7 +977,6 @@ export default function Matprotokoll() {
       addPDFHeader(doc, "Mätprotokoll", settings);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8);
-      doc.text(`Protokollnummer: ${formForPdf.protokollnummer}`, marginX, 29);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(7);
       doc.text(`Dokument: Mätprotokoll  |  Rev: ${formForPdf.revision || "5"}`, pageWidth - marginX, 29, { align: "right" });
