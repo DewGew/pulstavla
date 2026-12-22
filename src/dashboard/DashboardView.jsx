@@ -4,6 +4,7 @@ import { apiFetch } from "../api";
 import { useKpis } from "./kpiStore";
 import { WIDGET_TYPES, newWidget, uid } from "./registry.jsx";
 import PluginFrame from "../components/PluginFrame";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { buildDefaultConfig } from "./defaultDashboards";
 import "./dashboard.css";
 
@@ -106,6 +107,7 @@ export default function DashboardView({ user, plugins = [], theme = "light" }) {
   const [selectedId, setSelectedId] = useState(null);
   const [picker, setPicker] = useState(false);
   const [screenFormat, setScreenFormat] = useState(getScreenFormat);
+  const [confirmRemoveDashboard, setConfirmRemoveDashboard] = useState(false);
 
   useEffect(() => {
     const updateScreenFormat = () => setScreenFormat(getScreenFormat());
@@ -199,9 +201,14 @@ export default function DashboardView({ user, plugins = [], theme = "light" }) {
     setDraft((x) => ({ ...x, items: [...x.items, d] })); setActiveId(d.id);
   };
   const removeDashboard = () => {
-    if (draft.items.length < 2 || !window.confirm(`Ta bort "${active.name}"?`)) return;
+    if (draft.items.length < 2) return;
+    setConfirmRemoveDashboard(true);
+  };
+  const confirmDashboardRemoval = () => {
     const rest = draft.items.filter((d) => d.id !== active.id);
-    setDraft((x) => ({ ...x, items: rest })); setActiveId(rest[0].id);
+    setDraft((x) => ({ ...x, items: rest }));
+    setActiveId(rest[0].id);
+    setConfirmRemoveDashboard(false);
   };
   const moveWidget = (fromId, toId) => {
     if (fromId === toId) return;
@@ -302,6 +309,7 @@ export default function DashboardView({ user, plugins = [], theme = "light" }) {
         />
       )}
       {picker && <WidgetPicker onPick={addWidget} onClose={() => setPicker(false)} widgetTypes={widgetTypes} />}
+      <ConfirmDialog open={confirmRemoveDashboard} title="Ta bort dashboard?" message={'Vill du ta bort "' + (active?.name || "") + '"?'} confirmLabel="Ta bort" onCancel={() => setConfirmRemoveDashboard(false)} onConfirm={confirmDashboardRemoval} />
     </div>
   );
 }
