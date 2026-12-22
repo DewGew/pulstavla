@@ -1379,6 +1379,7 @@ app.get("/plugin-vendor/:file", (req, res) => {
   const vendorFiles = {
     "jspdf.umd.min.js": path.join(__dirname, "node_modules", "jspdf", "dist", "jspdf.umd.min.js"),
     "jspdf.plugin.autotable.min.js": path.join(__dirname, "node_modules", "jspdf-autotable", "dist", "jspdf.plugin.autotable.min.js"),
+    "pdf-branding.js": path.join(__dirname, "src", "pdfBranding.js"),
   };
   const file = vendorFiles[req.params.file];
   if (!file) return res.sendStatus(404);
