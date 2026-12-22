@@ -355,11 +355,11 @@ async function initializeWidget() {
           textColor: [45, 55, 68],
         },
         headStyles: {
-          fillColor: [38, 63, 91],
+          fillColor: [158, 6, 6],
           textColor: 255,
           fontStyle: "bold",
         },
-        alternateRowStyles: { fillColor: [247, 249, 251] },
+        alternateRowStyles: { fillColor: [245, 247, 250] },
         ...options,
         didDrawPage: () => drawPageBranding(),
       });
