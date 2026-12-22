@@ -91,6 +91,7 @@ export default function OrderWidget() {
 
   return (
     <div className="widget order-widget">
+      <p className="widget-eyebrow">PRODUKTION</p>
       <h3>Veckans Leveranser</h3>
 
       <div className="widget-stats">
