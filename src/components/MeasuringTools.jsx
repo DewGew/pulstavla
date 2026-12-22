@@ -55,6 +55,7 @@ export default function MeasuringTools({ currentUser }) {
   const [controlUserIds, setControlUserIds] = useState([]);
   const [canRegisterControl, setCanRegisterControl] = useState(false);
   const canReserve = isAdmin || canRegisterControl;
+  const canViewAllStatuses = isAdmin || canRegisterControl;
   const [showAccess, setShowAccess] = useState(false);
   const [editingToolId, setEditingToolId] = useState(null);
   const [controlTool, setControlTool] = useState(null);
@@ -124,14 +125,19 @@ export default function MeasuringTools({ currentUser }) {
   const filteredTools = useMemo(() => tools.filter((tool) => {
     const haystack = [tool.toolNumber, tool.type, tool.description, tool.manufacturer, tool.comment, tool.range, tool.location, tool.activeLoan?.borrowerName, tool.reservation?.userName]
       .join(" ").toLocaleLowerCase("sv");
-    const matchesStatus = statusFilter === "Alla" ||
-      (statusFilter === "Lediga" && tool.status === "Disponibel" && !tool.activeLoan && !tool.reservation && !isToolBlocked(tool)) ||
-      (statusFilter === "Reserverade" && Boolean(tool.reservation)) ||
-      (statusFilter === "Utlånade" && (tool.status === "Utlånad" || Boolean(tool.activeLoan))) ||
-      (statusFilter === "Spärrade" && isToolBlocked(tool)) ||
-      (statusFilter === "Skrotade" && tool.status === "Skrotad") ||
-      (statusFilter === "Saknas" && tool.status === "Saknad") ||
-      (statusFilter === "Kontroll förfallen" && isControlOverdue(tool));
+    const isAvailable = tool.status === "Disponibel" && !tool.activeLoan && !tool.reservation && !isToolBlocked(tool);
+    const isReserved = Boolean(tool.reservation);
+    const isLoaned = tool.status === "Utlånad" || Boolean(tool.activeLoan);
+    const isBlocked = isToolBlocked(tool);
+    const matchesStatus = statusFilter === "Alla"
+      ? (canViewAllStatuses || isAvailable || isReserved || isLoaned || isBlocked)
+      : (statusFilter === "Lediga" && isAvailable) ||
+        (statusFilter === "Reserverade" && isReserved) ||
+        (statusFilter === "Utlånade" && isLoaned) ||
+        (statusFilter === "Spärrade" && isBlocked) ||
+        (canViewAllStatuses && statusFilter === "Skrotade" && tool.status === "Skrotad") ||
+        (canViewAllStatuses && statusFilter === "Saknas" && tool.status === "Saknad") ||
+        (canViewAllStatuses && statusFilter === "Kontroll förfallen" && isControlOverdue(tool));
     return haystack.includes(search.toLocaleLowerCase("sv")) && matchesStatus;
   }), [tools, search, statusFilter]);
 
@@ -378,7 +384,7 @@ export default function MeasuringTools({ currentUser }) {
           </div>
         </div>
         <div className="measuring-filter-chips" role="group" aria-label="Filtrera mätverktyg">
-          {["Alla", "Lediga", "Reserverade", "Utlånade", "Spärrade", "Skrotade", "Saknas", "Kontroll förfallen"].map((filter) => (
+          {(canViewAllStatuses ? ["Alla", "Lediga", "Reserverade", "Utlånade", "Spärrade", "Skrotade", "Saknas", "Kontroll förfallen"] : ["Lediga", "Reserverade", "Utlånade", "Spärrade"]).map((filter) => (
             <button type="button" key={filter} className={statusFilter === filter ? "active" : ""} onClick={() => setStatusFilter(filter)} aria-pressed={statusFilter === filter}>
               {filter}<span>{statusCounts[filter]}</span>
             </button>
