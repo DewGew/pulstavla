@@ -26,12 +26,12 @@ const textResult = (value) => ({
   content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
 });
 
+// Ägarskap verifieras endast med stabila användar-ID:n. Äldre protokoll
+// utan ägar-ID:n blir synliga för administratörer tills de har migrerats.
 const isProtocolVisibleTo = (doc, user) =>
   ["admin", "suAdmin"].includes(user.role) ||
   doc.updatedById === user.id ||
-  doc.createdById === user.id ||
-  doc.updatedBy === user.name ||
-  doc.form?.upprattadAv === user.name;
+  doc.createdById === user.id;
 
 const protocolSummary = (doc) => ({
   matprotokollId: doc.matprotokollId,
@@ -207,11 +207,14 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
         },
       );
 
+      // Checklistor är gemensamma per maskin/vecka i Pulstavlans ordinarie
+      // API och saknar ägarfält. Begränsa därför inte med visningsnamn:
+      // det skulle ge en falsk ägargräns och dölja delade checklistor.
       registerJsonResource(
         "checklist-records",
         "pulstavla://checklists/records",
         "Sparade checklistor",
-        "De senast uppdaterade checklistposterna, högst 500 poster.",
+        "Gemensamma checklistposter per maskin och vecka, enligt samma läsbehörighet som Pulstavlans checklistvy. Högst 500 poster.",
         async () => new Promise((resolve, reject) => {
           checklistDB.find({}).sort({ updatedAt: -1 }).limit(500).exec((err, docs) => {
             if (err) reject(err);
