@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../api";
 import "./MeasuringTools.css";
+import ConfirmDialog from "./ConfirmDialog";
 
 const emptyTool = {
   toolNumber: "", type: "", description: "", manufacturer: "", comment: "", range: "", location: "",
@@ -43,6 +44,7 @@ export default function MeasuringTools({ currentUser }) {
   const [viewMode, setViewMode] = useState("cards");
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [pendingReservationRelease, setPendingReservationRelease] = useState(null);
   const [form, setForm] = useState(emptyTool);
   const [showAdd, setShowAdd] = useState(false);
   const [borrowerId, setBorrowerId] = useState(currentUser?._id || "");
@@ -225,8 +227,12 @@ export default function MeasuringTools({ currentUser }) {
     } catch (err) { setMessage(err.message); }
   };
 
-  const releaseReservation = async (tool) => {
-    if (!window.confirm(`Häva reservationen för ${tool.toolNumber}?`)) return;
+  const releaseReservation = (tool) => setPendingReservationRelease(tool);
+
+  const confirmReleaseReservation = async () => {
+    const tool = pendingReservationRelease;
+    if (!tool) return;
+    setPendingReservationRelease(null);
     try {
       const response = await apiFetch(`/measuring-tools/${tool._id}/reserve`, {
         method: "DELETE",
@@ -598,6 +604,8 @@ export default function MeasuringTools({ currentUser }) {
       </div>}
 
       {history && <div className="measuring-modal-backdrop" onClick={() => setHistory(null)}><section className="measuring-history" onClick={(e) => e.stopPropagation()}><button className="measuring-close" onClick={() => setHistory(null)}>×</button><h3>Historik – {history.tool.toolNumber}</h3>{history.entries.length ? <ol>{history.entries.slice().reverse().map((entry, index) => <li key={index}>{entry.action === "control" ? <><strong>{entry.type}</strong> – {entry.result} · {dateLabel(entry.date)}<small>Utförd av {entry.performedByName || "—"}</small>{entry.comment && <small>Kommentar: {entry.comment}</small>}</> : <><strong>{entry.action === "checkout" ? "Utlånad" : entry.action === "return" ? "Återlämnad" : entry.action === "reserve" ? "Reserverad" : "Reservation hävd"}</strong> – {entry.borrowerName || entry.userName} · {new Date(entry.checkedOutAt || entry.returnedAt || entry.reservedAt || entry.releasedAt).toLocaleString("sv-SE")}<small>{entry.action === "return" ? `Registrerad av ${entry.returnedByName || "—"}` : entry.action === "reserve" || entry.action === "release" ? `Hanterad av ${entry.reservedByName || entry.releasedByName || "—"}` : `Planerad åter: ${dateLabel(entry.dueDate)}`}</small>{entry.returnNote && <small>Kommentar: {entry.returnNote}</small>}</>}</li>)}</ol> : <p>Ingen historik ännu.</p>}</section></div>}
+      <ConfirmDialog open={Boolean(pendingReservationRelease)} title="Häva reservation?" message={pendingReservationRelease ? "Vill du häva reservationen för " + pendingReservationRelease.toolNumber + "?" : ""} confirmLabel="Häv reservation" onCancel={() => setPendingReservationRelease(null)} onConfirm={confirmReleaseReservation} />
+
       {controlTool && <div className="measuring-modal-backdrop" onClick={() => setControlTool(null)}>
         <form className="measuring-history measuring-control-form" onSubmit={submitControl} onClick={(event) => event.stopPropagation()}>
           <button type="button" className="measuring-close" onClick={() => setControlTool(null)}>×</button>
