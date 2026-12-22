@@ -99,6 +99,300 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
         instructions: "Du är ansluten till Pulstavlan som den autentiserade användaren. Använd endast data som verktygen returnerar. Respektera användarens befintliga behörigheter.",
       });
 
+      // MCP Resources: skrivskyddade, användarautentiserade vyer av Pulstavlans data.
+      const registerJsonResource = (name, resourceUri, title, description, load) => {
+        server.registerResource(name, resourceUri, {
+          title,
+          description,
+          mimeType: "application/json",
+        }, async (uri) => ({
+          contents: [{
+            uri: uri.href,
+            mimeType: "application/json",
+            text: JSON.stringify(await load(), null, 2),
+          }],
+        }));
+      };
+
+      registerJsonResource(
+        "activities",
+        "pulstavla://activities",
+        "Aktiviteter",
+        "Aktiviteter i Pulstavlan, med fästa aktiviteter först.",
+        async () => {
+          const activities = await new Promise((resolve, reject) => {
+            activitiesDB.find({}).sort({ sticky: -1, createdAt: -1 }).exec((err, docs) => {
+              if (err) reject(err);
+              else resolve(docs || []);
+            });
+          });
+          return activities;
+        },
+      );
+
+      registerJsonResource(
+        "presence",
+        "pulstavla://presence",
+        "Personalnärvaro",
+        "Personalens närvaro och inloggningsstatus. Innehåller inga autentiseringsuppgifter.",
+        async () => {
+          const [users, presenceRows] = await Promise.all([
+            findMany(usersDB, {}, { password: 0 }),
+            findMany(presenceDB, {}),
+          ]);
+          const presenceByName = new Map(presenceRows.map((entry) => [entry.username, entry]));
+          return users.map((entry) => {
+            const state = presenceByName.get(entry.username);
+            return {
+              username: entry.username,
+              name: entry.name || "",
+              role: entry.role || "",
+              present: Boolean(state?.present),
+              online: Boolean(state?.online),
+            };
+          });
+        },
+      );
+
+      registerJsonResource(
+        "customer-orders",
+        "pulstavla://customer-orders",
+        "Kundorder",
+        "Kundorder sorterade efter leveransdatum.",
+        async () => findManySorted(ordersDB, { Leveransdatum: { $ne: null } }, { Leveransdatum: 1 }),
+      );
+
+      registerJsonResource(
+        "production-orders",
+        "pulstavla://production-orders",
+        "Produktionsorder",
+        "Produktionsorder sorterade efter leveransdatum, inklusive planerad resursinformation.",
+        async () => findManySorted(productionOrdersDB, { Leveransdatum: { $ne: null } }, { Leveransdatum: 1 }),
+      );
+
+      registerJsonResource(
+        "machines",
+        "pulstavla://machines",
+        "Maskiner och resurser",
+        "Synliga maskiner och resurser med aktuell status och operatör.",
+        async () => {
+          const [machineSetting, presenceRows] = await Promise.all([
+            findOne(settingsDB, { key: "machines" }),
+            findMany(presenceDB, {}),
+          ]);
+          const presenceByName = new Map(presenceRows.map((entry) => [entry.username, entry]));
+          const machines = Array.isArray(machineSetting?.value?.list) ? machineSetting.value.list : [];
+          return machines.filter((machine) => machine.visible !== false).map((machine) => {
+            const state = presenceByName.get(machine.name);
+            return {
+              name: machine.name,
+              number: machine.number || "",
+              group: machine.group || "",
+              status: state?.status || "green",
+              operator: state?.operator || "",
+            };
+          });
+        },
+      );
+
+      registerJsonResource(
+        "checklist-templates",
+        "pulstavla://checklists/templates",
+        "Checklistmallar",
+        "Maskinlista och checklistmallar från Pulstavlans inställningar.",
+        async () => {
+          const settings = await findMany(settingsDB, {});
+          const values = Object.fromEntries(settings.map((setting) => [setting.key, setting.value]));
+          return { machines: values.machines || {}, checklists: values.checklists || {} };
+        },
+      );
+
+      registerJsonResource(
+        "checklist-records",
+        "pulstavla://checklists/records",
+        "Sparade checklistor",
+        "De senast uppdaterade checklistposterna, högst 500 poster.",
+        async () => new Promise((resolve, reject) => {
+          checklistDB.find({}).sort({ updatedAt: -1 }).limit(500).exec((err, docs) => {
+            if (err) reject(err);
+            else resolve(docs || []);
+          }),
+        }),
+      );
+
+      registerJsonResource(
+        "information-widgets",
+        "pulstavla://information-widgets",
+        "Information-widgetar",
+        "Rubriker, sektioner och innehåll i Pulstavlans Information-widgetar.",
+        async () => findMany(structuredWidgetsDB, {}),
+      );
+
+      registerJsonResource(
+        "measuring-tools",
+        "pulstavla://measuring-tools",
+        "Mätverktyg",
+        "Mätverktyg med aktuell status och kontrollinformation. Låne- och kontrollhistorik utelämnas.",
+        async () => {
+          const tools = await new Promise((resolve, reject) => {
+            measuringToolsDB.find({}).sort({ toolNumber: 1 }).exec((err, docs) => {
+              if (err) reject(err);
+              else resolve(docs || []);
+            });
+          });
+          return tools.map((tool) => {
+            const { loanHistory, controlHistory, ...safeTool } = tool;
+            const overdue = Boolean(isMeasuringToolControlOverdue?.(tool));
+            return {
+              ...safeTool,
+              controlBlocked: Boolean(tool.controlBlocked || overdue),
+              controlBlockReason: overdue ? "Förfallen kontroll" : (tool.controlBlocked ? "Underkänd kontroll" : ""),
+            };
+          });
+        },
+      );
+
+      registerJsonResource(
+        "measuring-protocols",
+        "pulstavla://measuring-protocols",
+        "Mätprotokoll",
+        "Mätprotokoll som den inloggade användaren har rätt att se, utan mätpunktsdata.",
+        async () => {
+          const docs = await findMany(matprotokollDB, {}, { measurements: 0 });
+          return docs.filter((doc) => isProtocolVisibleTo(doc, user)).map(protocolSummary);
+        },
+      );
+
+      registerJsonResource(
+        "green-crosses",
+        "pulstavla://green-crosses",
+        "GreenCross-översikt",
+        "GreenCross-kors och perioder med sparade registreringar.",
+        async () => {
+          const records = await findManySorted(greenCrossDB, {}, { year: -1, month: -1 });
+          const crosses = new Map();
+          for (const record of records) {
+            if (!record.crossId) continue;
+            if (!crosses.has(record.crossId)) crosses.set(record.crossId, []);
+            crosses.get(record.crossId).push({
+              year: record.year,
+              month: record.month,
+              daysRecorded: Array.isArray(record.cells) ? record.cells.length : 0,
+            });
+          }
+          return Array.from(crosses, ([crossId, periods]) => ({ crossId, periods }));
+        },
+      );
+
+      // MCP Prompts: återanvändbara arbetsflöden som vägleder klienten till rätt Resources.
+      server.registerPrompt(
+        "daily_production_review",
+        {
+          title: "Daglig produktionsgenomgång",
+          description: "Analysera dagens kundorder, produktionsorder, resurser och aktiviteter.",
+          argsSchema: z.object({
+            date: z.string().trim().max(20).optional().describe("Datum för genomgången, exempelvis 2026-12-22."),
+          }),
+        },
+        ({ date }) => ({
+          messages: [{
+            role: "user",
+            content: {
+              type: "text",
+              text: [
+                "Genomför en daglig produktionsgenomgång för Pulstavlan.",
+                date ? `Datum: ${date}.` : "Utgå från dagens datum.",
+                "Läs resurserna pulstavla://customer-orders, pulstavla://production-orders, pulstavla://machines och pulstavla://activities.",
+                "Sammanfatta leveranser och order som kräver uppmärksamhet, resursbelastning, bemannings-/maskinrisker och relevanta aktiviteter.",
+                "Skilj tydligt mellan fakta från data och egna bedömningar. Hitta inte på saknade datum eller kapacitetsuppgifter.",
+                "Avsluta med en kort prioriterad lista över rekommenderade åtgärder.",
+              ].join("\n\n"),
+            },
+          }],
+        }),
+      );
+
+      server.registerPrompt(
+        "quality_review",
+        {
+          title: "Kvalitets- och kontrollgenomgång",
+          description: "Gå igenom kvalitetsstatus, checklistor, mätverktyg och mätprotokoll.",
+          argsSchema: z.object({
+            period: z.string().trim().max(80).optional().describe("Period eller datumintervall som ska granskas."),
+          }),
+        },
+        ({ period }) => ({
+          messages: [{
+            role: "user",
+            content: {
+              type: "text",
+              text: [
+                "Genomför en kvalitets- och kontrollgenomgång för Pulstavlan.",
+                period ? `Granskningsperiod: ${period}.` : "Använd den period som framgår av tillgängliga uppgifter och ange om perioden är oklar.",
+                "Läs pulstavla://green-crosses, pulstavla://checklists/templates, pulstavla://checklists/records, pulstavla://measuring-tools, pulstavla://measuring-protocols och pulstavla://activities.",
+                "Identifiera röda/gula statusar, uteblivna checklistor, förfallna eller spärrade mätverktyg och mätprotokoll som kan behöva följas upp.",
+                "Skilj mellan konstaterade avvikelser och möjliga risker. Dra inga slutsatser som saknar stöd i underlaget.",
+                "Avsluta med prioriterade uppföljningspunkter och ange vilken information som saknas.",
+              ].join("\n\n"),
+            },
+          }],
+        }),
+      );
+
+      server.registerPrompt(
+        "staffing_review",
+        {
+          title: "Personal- och närvarogenomgång",
+          description: "Sammanställ närvaro, bemanning, resurser och aktiviteter.",
+          argsSchema: z.object({
+            date: z.string().trim().max(20).optional().describe("Datum för genomgången, exempelvis 2026-12-22."),
+          }),
+        },
+        ({ date }) => ({
+          messages: [{
+            role: "user",
+            content: {
+              type: "text",
+              text: [
+                "Gör en personal- och närvarogenomgång för Pulstavlan.",
+                date ? `Datum: ${date}.` : "Utgå från dagens datum.",
+                "Läs pulstavla://presence, pulstavla://machines och pulstavla://activities.",
+                "Sammanfatta närvaro och online-status separat, relevanta aktiviteter och eventuella resurs-/bemanningsluckor som faktiskt kan utläsas.",
+                "Gissa inte arbetstider, frånvaroorsaker eller kompetenser. Markera när underlaget inte räcker.",
+              ].join("\n\n"),
+            },
+          }],
+        }),
+      );
+
+      server.registerPrompt(
+        "checklist_follow_up",
+        {
+          title: "Uppföljning av checklistor",
+          description: "Identifiera checklistor och kontroller som behöver följas upp.",
+          argsSchema: z.object({
+            machine: z.string().trim().max(200).optional().describe("Maskin eller resurs som ska granskas."),
+            week: z.string().trim().max(40).optional().describe("Vecka eller period som ska granskas."),
+          }),
+        },
+        ({ machine, week }) => ({
+          messages: [{
+            role: "user",
+            content: {
+              type: "text",
+              text: [
+                "Granska Pulstavlans checklistor och identifiera uppföljningsbehov.",
+                machine ? `Maskin/resurs: ${machine}.` : "Granska samtliga maskiner/resurser i tillgängligt underlag.",
+                week ? `Vecka/period: ${week}.` : "Utgå från de senast registrerade checklistorna och ange vilken period de avser.",
+                "Läs pulstavla://checklists/templates, pulstavla://checklists/records och vid behov pulstavla://machines.",
+                "Redovisa saknade checklistposter, ej utförda punkter och kommentarer som kräver uppföljning.",
+                "Hitta inte på att en kontroll är utförd när uppgiften saknar registrering. Avsluta med en prioriterad åtgärdslista.",
+              ].join("\n\n"),
+            },
+          }],
+        }),
+      );
+
       server.registerTool(
         "get_my_profile",
         {
