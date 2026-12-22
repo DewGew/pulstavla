@@ -460,11 +460,6 @@ async function initializeWidget() {
       { columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" } } }
     );
 
-    for (let page = 1; page <= doc.internal.getNumberOfPages(); page += 1) {
-      doc.setPage(page);
-      drawPageBranding();
-    }
-
     const filename = (record.number || "avvikelse").replace(/[^a-zA-Z0-9_-]/g, "_") + "-avvikelserapport.pdf";
     doc.save(filename);
   }
