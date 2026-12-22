@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { API_URL } from "../config";
+import { useSettings, getPDFLogo } from "./SettingsContext";
 
 const PLUGIN_BRIDGE_VERSION = 1;
 const MAX_REQUEST_ID_LENGTH = 100;
@@ -18,6 +19,7 @@ function isRequestId(value) {
  */
 export default function PluginFrame({ plugin, theme = "light", widget = null, userRole = null }) {
   const frameRef = useRef(null);
+  const { settings } = useSettings();
 
   useLayoutEffect(() => {
     let initialized = false;
@@ -183,14 +185,21 @@ export default function PluginFrame({ plugin, theme = "light", widget = null, us
           return;
         }
         initialized = true;
-        postToPlugin({
-          type: "init",
-          plugin: { id: plugin.id, apiVersion: plugin.apiVersion },
-          theme: theme === "dark" ? "dark" : "light",
-          userRole,
-          capabilities: Array.isArray(plugin.capabilities) ? plugin.capabilities : [],
-          mode: widget ? "widget" : "app",
-          widget: widget ? { id: widget.id, label: widget.label, group: widget.group, description: widget.description } : null,
+        void getPDFLogo().then((logo) => {
+          postToPlugin({
+            type: "init",
+            plugin: { id: plugin.id, apiVersion: plugin.apiVersion },
+            theme: theme === "dark" ? "dark" : "light",
+            userRole,
+            capabilities: Array.isArray(plugin.capabilities) ? plugin.capabilities : [],
+            mode: widget ? "widget" : "app",
+            widget: widget ? { id: widget.id, label: widget.label, group: widget.group, description: widget.description } : null,
+            pdfBranding: {
+              settings: { company: settings?.company || "", address: settings?.address || "", email: settings?.email || "" },
+              logoDataUrl: logo?.dataUrl || null,
+              logoAspect: logo?.aspect || 1,
+            },
+          });
         });
         return;
       }
