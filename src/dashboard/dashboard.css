@@ -385,6 +385,14 @@
   text-align: left;
 }
 
+/* Nyckeltalswidgets: samma vänsterställda eyebrow- och rubriklayout. */
+.dash-content .widget.kpi-widget > .widget-eyebrow,
+.dash-content .widget.kpi-widget > h3 {
+  width: 100%;
+  align-self: flex-start;
+  text-align: left !important;
+}
+
 /* Tvinga vänsterställda rubriker även i widgets med egna centreringsregler. */
 .dash-content .widget.green-cross-widget > .widget-eyebrow,
 .dash-content .widget.green-cross-widget > h3,
