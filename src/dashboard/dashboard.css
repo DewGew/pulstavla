@@ -384,3 +384,17 @@
 .dash-content .widget h3 {
   text-align: left;
 }
+
+/* Tvinga vänsterställda rubriker även i widgets med egna centreringsregler. */
+.dash-content .widget.green-cross-widget > .widget-eyebrow,
+.dash-content .widget.green-cross-widget > h3,
+.dash-content .widget.resource-widget > .widget-eyebrow,
+.dash-content .widget.resource-widget > h3,
+.dash-content .widget.presence-widget > .widget-eyebrow,
+.dash-content .widget.presence-widget > h3,
+.dash-content .widget.qualityCostWidget > .widget-eyebrow,
+.dash-content .widget.qualityCostWidget > h3 {
+  width: 100%;
+  align-self: flex-start;
+  text-align: left !important;
+}
