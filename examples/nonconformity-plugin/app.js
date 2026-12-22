@@ -408,6 +408,7 @@ async function initializeWidget() {
         ["Avvikelsenummer", record.number || "—"],
         ["Datum", formatDate(record.createdAt, true)],
         ["Rapporterad av", record.createdBy || "—"],
+        ["Allvarlighet", severityLabel(record.severity)],
         ["Kategori", categoryText],
         ["Produkt / order / artikel", productOrderArticle],
         ["Sista åtgärdsdatum", formatDate(record.dueDate, true)],
