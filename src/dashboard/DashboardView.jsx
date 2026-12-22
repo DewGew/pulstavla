@@ -359,7 +359,14 @@ function Grid({ widgets, rows, fit, editing, selectedId, onSelect, onResize, onR
           >
             <div className="dash-content">
               <WidgetBoundary>
-                {type ? type.render(wd.props || {}, ctx) : <div className="widget"><div className="kpi-empty">Okänd widget: {wd.type}</div></div>}
+                {type ? (
+                  wd.type !== "clock" && wd.type !== "lunch" && !wd.type.startsWith("plugin:") ? (
+                    <div className="dash-widget-shell">
+                      <p className="dash-widget-eyebrow">{type.group}</p>
+                      <div className="dash-widget-body">{type.render(wd.props || {}, ctx)}</div>
+                    </div>
+                  ) : type.render(wd.props || {}, ctx)
+                ) : <div className="widget"><div className="kpi-empty">Okänd widget: {wd.type}</div></div>}
               </WidgetBoundary>
             </div>
             {editing && (
