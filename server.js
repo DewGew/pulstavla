@@ -4896,17 +4896,36 @@ app.post("/quality-records/measurement-report", requireAuth, requireEditor, (req
       if (duplicateErr || duplicate) { fs.unlink(req.file.path, () => {}); return res.status(duplicateErr ? 500 : 409).json({ error: duplicateErr ? "Kunde inte kontrollera befintlig registrering." : "Detta mätprotokoll är redan arkiverat." }); }
       matprotokollDB.findOne({ matprotokollId }, (recordErr, existing) => {
         if (recordErr || existing?.qualityRecordId) { fs.unlink(req.file.path, () => {}); return res.status(recordErr ? 500 : 409).json({ error: recordErr ? "Kunde inte läsa mätprotokollet." : "Mätprotokollet är redan arkiverat." }); }
+        const protocolNumber = String(form.protokollnummer || matprotokollId).trim().slice(0,120);
+        // Use the protocol number as the archive filename; never overwrite an existing PDF.
+        if (!/^[A-Za-z0-9._-]+$/.test(protocolNumber)) {
+          fs.unlink(req.file.path, () => {});
+          return res.status(400).json({ error: "Protokollnumret innehåller tecken som inte kan användas i ett filnamn." });
+        }
+        const archiveFileName = protocolNumber + ".pdf";
+        const archivePath = path.join(qualityRecordDir, archiveFileName);
+        try {
+          // linkSync creates the target exclusively, so concurrent uploads cannot overwrite a file.
+          fs.linkSync(req.file.path, archivePath);
+          fs.unlinkSync(req.file.path);
+          req.file.path = archivePath;
+          req.file.filename = archiveFileName;
+        } catch (fileErr) {
+          fs.unlink(req.file.path, () => {});
+          if (fileErr.code === "EEXIST") return res.status(409).json({ error: "En PDF med detta protokollnummer finns redan i quality-records." });
+          return res.status(500).json({ error: "Kunde inte spara PDF-filen med protokollnumret." });
+        }
         const now = new Date().toISOString(), bytes = fs.readFileSync(req.file.path);
         const record = {
           recordType: "quality-record", qualityRecordId: randomUUID(), matprotokollId,
-          protocolNumber: String(form.protokollnummer || matprotokollId).slice(0,120),
+          protocolNumber,
           orderNumber: String(form.ordernr).slice(0,120), articleNumber: String(form.artikelnummer).slice(0,120),
           drawingNumber: String(form.ritningsnummer || "").slice(0,120), reportDate: String(form.datum || "").slice(0,40),
           result: String(form.sammanfattning || "").slice(0,120),
           templateDocumentId: "", templateDocumentNumber: "", templateRevisionId: "",
           templateRevision: "", templateFileName: "", templatePublishedAt: null,
           fileName: req.file.filename,
-          originalFileName: "Matprotokoll-" + matprotokollId + ".pdf",
+          originalFileName: archiveFileName,
           sha256: createHash("sha256").update(bytes).digest("hex"), createdAt: now,
           createdById: req.user.id, createdBy: req.user.name || req.user.username, form, measurements
         };
