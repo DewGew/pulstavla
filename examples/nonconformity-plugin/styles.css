@@ -6,7 +6,8 @@
  --av-control-border:var(--control-border,#cbd5e1);--av-accent:var(--accent,#315a7d);
  --av-hover:var(--hover-bg,#f1f5f9);--av-shadow:var(--panel-shadow,0 3px 14px rgba(15,23,42,.06));
  --av-success:#176b45;--av-success-bg:#effaf3;--av-warning:#8a4c13;--av-warning-bg:#fff8ed;
- --av-danger:#a33b32;--av-danger-bg:#fff1ef;--av-header:#9e0606;\n --av-red-border:#c94b45;--av-red-text:#a33b32;--av-yellow-border:#d49b32;--av-yellow-text:#8a641c;--av-green-border:#2d9862;--av-green-text:#176b45;
+ --av-danger:#a33b32;--av-danger-bg:#fff1ef;--av-header:#9e0606;
+ --av-cell-bg:var(--bg-cell,#ffffff);--av-cell-text:var(--text-cell,#172033);\n --av-red-border:#c94b45;--av-red-text:#a33b32;--av-yellow-border:#d49b32;--av-yellow-text:#8a641c;--av-green-border:#2d9862;--av-green-text:#176b45;
 }
 :root[data-theme="dark"]{
  color-scheme:dark;--av-bg:var(--bg,#121212);--av-panel:var(--panel,#1e1e1e);
@@ -15,7 +16,8 @@
  --av-control-text:var(--control-text,#fff);--av-control-border:var(--control-border,#555);
  --av-accent:var(--accent,#477da8);--av-hover:var(--hover-bg,#292f38);
  --av-success:#8bd5a9;--av-success-bg:#183629;--av-warning:#f0c27b;--av-warning-bg:#3b2d19;
- --av-danger:#f0a29b;--av-danger-bg:#3b211f;--av-header:#ffc000;\n --av-red-border:#e07870;--av-red-text:#f0a29b;--av-yellow-border:#d7ad59;--av-yellow-text:#f0c27b;--av-green-border:#65b88b;--av-green-text:#8bd5a9;
+ --av-danger:#f0a29b;--av-danger-bg:#3b211f;--av-header:#ffc000;
+ --av-cell-bg:var(--bg-cell,#2a2a2a);--av-cell-text:var(--text-cell,#ffffff);\n --av-red-border:#e07870;--av-red-text:#f0a29b;--av-yellow-border:#d7ad59;--av-yellow-text:#f0c27b;--av-green-border:#65b88b;--av-green-text:#8bd5a9;
 }
 *{box-sizing:border-box}
 :root,body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--av-text);background:var(--av-bg)}
@@ -95,11 +97,11 @@ body.widget-mode .app > *:not(#widget-root) {
   height: 100%;
   width: 100%;
   padding: clamp(12px, 1.2cqi, 20px);
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--panel-border);
+  background: var(--av-panel);
+  color: var(--av-text);
+  border: 1px solid var(--av-border);
   border-radius: var(--card-radius, 12px);
-  box-shadow: var(--panel-shadow, none);
+  box-shadow: var(--av-shadow, none);
   box-sizing: border-box;
 }
 
@@ -112,14 +114,14 @@ body.widget-mode .app > *:not(#widget-root) {
 
 .av-widget-heading .eyebrow {
   margin: 0 0 3px;
-  color: var(--muted-text);
+  color: var(--av-muted);
   font-size: 11px;
   letter-spacing: .06em;
 }
 
 .av-widget-heading h2 {
   margin: 0;
-  color: var(--header-text, var(--text));
+  color: var(--av-header);
   font-size: clamp(15px, 1.2cqi, 19px);
   font-weight: 700;
 }
@@ -145,10 +147,10 @@ body.widget-mode .app > *:not(#widget-root) {
   gap: 4px;
   min-width: 0;
   padding: clamp(8px, .9cqi, 14px);
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--av-border);
   border-radius: var(--cell-radius, 10px);
-  background: var(--bg-cell, var(--panel));
-  color: var(--text-cell, var(--text));
+  background: var(--av-cell-bg);
+  color: var(--av-cell-text);
   box-sizing: border-box;
   text-align: center;
 }
