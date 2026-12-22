@@ -216,7 +216,7 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
           checklistDB.find({}).sort({ updatedAt: -1 }).limit(500).exec((err, docs) => {
             if (err) reject(err);
             else resolve(docs || []);
-          }),
+          });
         }),
       );
 
