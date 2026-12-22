@@ -67,6 +67,27 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
       }
 
       const scopes = String(user.scope || "").split(/\s+/).filter(Boolean);
+      const canWrite = scopes.includes("pulstavla:write");
+      const canEdit = ["user", "admin", "suAdmin"].includes(user.role);
+      const logMcpChange = (action, area, entityType, entityId, entityLabel, details = []) => new Promise((resolve) => {
+        if (!auditLogDB) return resolve();
+        auditLogDB.insert({
+          timestamp: Date.now(),
+          actor: user.name || user.username || "MCP",
+          actorId: user.id,
+          actorRole: user.role,
+          action,
+          area,
+          entityType,
+          entityId: entityId || null,
+          entityLabel: entityLabel || "",
+          details,
+          changedFields: [],
+          endpoint: "/mcp",
+          method: "POST",
+          statusCode: 200,
+        }, () => resolve());
+      });
       if (!scopes.includes("pulstavla:read")) {
         res.set("WWW-Authenticate", `Bearer resource_metadata="${metadataUrl}", error="insufficient_scope", scope="pulstavla:read"`);
         return res.status(403).json({ error: "Token saknar behörigheten pulstavla:read." });
@@ -244,9 +265,9 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
         },
         async () => {
           const entries = await fs.readdir(docsDir, { withFileTypes: true });
-          const allowed = new Set(["pdf", "doc", "docx", "xls", "xlsx", "png", "jpg", "jpeg"]);
+          const allowed = new Set(["pdf", "doc", "docx", "xls", "xlsx", "png", "jpg", "jpeg", "md"]);
           const documents = entries
-            .filter((entry) => entry.isFile())
+            .filter((entry) => entry.isFile() && !entry.name.startsWith("revision-"))
             .map((entry) => {
               const extension = path.extname(entry.name).slice(1).toLowerCase();
               return allowed.has(extension) ? { name: entry.name, fileType: extension } : null;
@@ -353,6 +374,10 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
             activitiesDB.insert(activity, (err, doc) => err ? reject(err) : resolve(doc));
           });
           io?.emit("activitiesUpdated");
+          await logMcpChange("Skapade aktivitet via MCP", "activities", "Aktivitet", created._id, created.title, [
+            `Kategori: ${created.category}`,
+            `Ansvarig: ${created.responsible || "Ej angiven"}`,
+          ]);
           return textResult({ success: true, activity: created });
         },
       );
@@ -415,6 +440,9 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
             return { content: [{ type: "text", text: "Aktiviteten kunde inte uppdateras." }], isError: true };
           }
           io?.emit("activitiesUpdated");
+          await logMcpChange("Uppdaterade aktivitet via MCP", "activities", "Aktivitet", activityId, activity.title, [
+            `Ändrade fält: ${Object.keys(changes).join(", ")}`,
+          ]);
           return textResult({ success: true, activityId, updatedFields: Object.keys(changes), activity: { ...activity, ...updated } });
         },
       );
@@ -558,27 +586,6 @@ export function registerMcpServer(app, { oauth, docsDir, activitiesDB, structure
       );
 
 
-      const canWrite = scopes.includes("pulstavla:write");
-      const canEdit = ["user", "admin", "suAdmin"].includes(user.role);
-      const logMcpChange = (action, area, entityType, entityId, entityLabel, details = []) => new Promise((resolve) => {
-        if (!auditLogDB) return resolve();
-        auditLogDB.insert({
-          timestamp: Date.now(),
-          actor: user.name || user.username || "MCP",
-          actorId: user.id,
-          actorRole: user.role,
-          action,
-          area,
-          entityType,
-          entityId: entityId || null,
-          entityLabel: entityLabel || "",
-          details,
-          changedFields: [],
-          endpoint: "/mcp",
-          method: "POST",
-          statusCode: 200,
-        }, () => resolve());
-      });
       const writeDenied = () => ({
         content: [{ type: "text", text: "Åtkomst nekad: anslutningen saknar pulstavla:write eller användarkontot saknar redigeringsbehörighet." }],
         isError: true,
