@@ -369,13 +369,18 @@
 }
 
 
-/* Överrubrik inne i varje widget, ovanför den befintliga rubriken. */
-.widget-eyebrow {
+/* Överrubrik och rubrik i dashboard-widgets. */
+.dash-content .widget .widget-eyebrow {
   margin: 0 0 .25rem;
   color: var(--muted-text);
-  font-size: .68rem;
+  font-size: .55rem;
   line-height: 1.2;
-  font-weight: 750;
-  letter-spacing: .12em;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-align: left;
   text-transform: uppercase;
+}
+
+.dash-content .widget h3 {
+  text-align: left;
 }
