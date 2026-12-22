@@ -151,7 +151,8 @@ export default function ResourceWidget({ currentUser }) {
   return (
     <>
       <div className="widget resource-widget">
-        <h3>Resursstatus</h3>
+      <p className="widget-eyebrow">PERSONAL</p>
+      <h3>Resursstatus</h3>
 
         <div className="resource-list">
 				{machines.map(m => {

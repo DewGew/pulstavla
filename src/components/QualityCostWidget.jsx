@@ -166,8 +166,8 @@ export default function QualityCostWidget({
 
   return (
     <div className="widget qualityCostWidget">
-
-      {!isEditing ? (
+      <p className="widget-eyebrow">KVALITETSÖVERSIKT</p>
+{!isEditing ? (
         <>
           <h3>Kvalitetsbristkostnad {title}</h3>
 

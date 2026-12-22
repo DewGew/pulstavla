@@ -3,6 +3,7 @@ import { apiFetch } from "../api";
 import { VERSION } from "../config";
 import AdminUsers from "./AdminUsers";
 import "./Settings.css";
+import ConfirmDialog from "./ConfirmDialog";
 
 const year = new Date().getFullYear();
 const YEAR_LABEL = (year - 2) + "/" + (year - 1)
@@ -52,6 +53,7 @@ export default function Settings() {
 	const [maintenanceModalError, setMaintenanceModalError] = useState("");
 	const [logoutAllConfirm, setLogoutAllConfirm] = useState(false);
 	const [logoutAllModalError, setLogoutAllModalError] = useState("");
+	const [confirmAction, setConfirmAction] = useState(null);
 
 	const token = localStorage.getItem("token");
 	const currentUser = JSON.parse(localStorage.getItem("user"));
@@ -749,11 +751,7 @@ export default function Settings() {
 										disabled={used}
 										title={used ? "Gruppen används av resurser" : "Ta bort grupp"}
 										onClick={() => {
-											if (!window.confirm(`Ta bort grupp "${label}"?`)) return;
-
-											const copy = { ...machineGroups };
-											delete copy[key];
-											setMachineGroups(copy);
+											setConfirmAction({ title: "Ta bort grupp?", message: `Vill du ta bort grupp "${label}"?`, run: () => { const copy = { ...machineGroups }; delete copy[key]; setMachineGroups(copy); } });
 										}}
 									>
 										✖
@@ -877,8 +875,7 @@ export default function Settings() {
 								<button
 									className="btn-danger"
 									onClick={() => {
-										if (!window.confirm(`Ta bort "${m.name}"?`)) return;
-										setMachines(prev => prev.filter((_, idx) => idx !== i));
+										setConfirmAction({ title: "Ta bort resurs?", message: `Vill du ta bort "${m.name}"?`, run: () => setMachines(prev => prev.filter((_, idx) => idx !== i)) });
 									}}
 								>
 									✖
@@ -1196,6 +1193,7 @@ export default function Settings() {
           </section>
         </div>
       )}
+      <ConfirmDialog open={Boolean(confirmAction)} title={confirmAction?.title} message={confirmAction?.message} confirmLabel="Ta bort" onCancel={() => setConfirmAction(null)} onConfirm={() => { const action = confirmAction?.run; setConfirmAction(null); action?.(); }} />
       {message && <div className={`profile-message ${message.startsWith("Kunde inte") ? "error" : "success"}`}>{message}</div>}
     </div>
   );

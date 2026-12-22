@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { apiFetch } from "../api";
 import "./MachineDocuments.css";
 import { API_URL } from "../config";
+import ConfirmDialog from "./ConfirmDialog";
 
 export default function MachineDocuments() {
   const [documents, setDocuments] = useState([]);
@@ -12,6 +13,8 @@ export default function MachineDocuments() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [uploadMsg, setUploadMsg] = useState("");
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [feedback, setFeedback] = useState("");
 
   const [token] = useState(() => localStorage.getItem("token"));
 
@@ -60,7 +63,7 @@ export default function MachineDocuments() {
       }
     } catch (error) {
       console.error("Kunde inte öppna dokument:", error);
-      alert("Kunde inte hämta dokumentet. Kontrollera att du är inloggad.");
+      setFeedback("Kunde inte hämta dokumentet. Kontrollera att du är inloggad.");
     }
   };
   const openModal = (doc) => openDocument(doc);
@@ -184,13 +187,12 @@ export default function MachineDocuments() {
   // =========================
   // TA BORT DOKUMENT
   // =========================
-	const handleDelete = async (doc) => {
-	  const confirmed = window.confirm(
-		`Är du säker på att du vill ta bort "${doc.name}"?`
-	  );
+	const handleDelete = (doc) => setPendingDelete(doc);
 
-	  if (!confirmed) return;
-
+  const confirmDelete = async () => {
+    const doc = pendingDelete;
+    if (!doc) return;
+    setPendingDelete(null);
 	  try {
 		const response = await apiFetch(
 		  `/documents/${encodeURIComponent(doc.name)}`,
@@ -228,7 +230,7 @@ export default function MachineDocuments() {
 
 	  } catch (error) {
 		console.error("Fel vid borttagning:", error);
-		alert(error.message);
+		setFeedback(error.message || "Kunde inte ta bort dokumentet.");
 	  }
 	};
 
@@ -252,6 +254,8 @@ export default function MachineDocuments() {
           <p className="documents-intro">Dokument och filer kopplade till Pulstavlans resurser.</p>
         </div>
       </header>
+
+      {feedback && <p role="alert" className="upload-message">{feedback}</p>}
 
       {/* Filter */}
       <div className="document-filter">
@@ -453,6 +457,7 @@ export default function MachineDocuments() {
         document.body
       )}
 
+      <ConfirmDialog open={Boolean(pendingDelete)} title="Ta bort dokument?" message={pendingDelete ? 'Är du säker på att du vill ta bort "' + pendingDelete.name + '"?' : ""} confirmLabel="Ta bort" onCancel={() => setPendingDelete(null)} onConfirm={confirmDelete} />
     </div>
   );
 }

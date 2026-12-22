@@ -25,8 +25,8 @@
 }
 
 /* Text */
-.EditableTextWidget p,
-.structuredTextWidget p {
+.EditableTextWidget p:not(.widget-eyebrow),
+.structuredTextWidget p:not(.widget-eyebrow) {
   margin: 0;
   white-space: pre-wrap;
   font-size: 14px;
@@ -245,8 +245,8 @@
 
 /* Ultra 4K editable text paragraphs: 25px */
 @media screen and (min-width: 3200px) {
-  .app.ultra4k :is(.EditableTextWidget p):not(.nav button):not(.nav button *):not(.nav-dropdown-menu button):not(.nav-dropdown-menu button *):not(.dash-toolbar button):not(.dash-toolbar button *):not(.dash-tabs button):not(.dash-tabs button *):not(.dash-btn):not(.dash-btn *),
-  .app.ultra4k :is(.structuredTextWidget p):not(.nav button):not(.nav button *):not(.nav-dropdown-menu button):not(.nav-dropdown-menu button *):not(.dash-toolbar button):not(.dash-toolbar button *):not(.dash-tabs button):not(.dash-tabs button *):not(.dash-btn):not(.dash-btn *) {
+  .app.ultra4k :is(.EditableTextWidget p:not(.widget-eyebrow)):not(.nav button):not(.nav button *):not(.nav-dropdown-menu button):not(.nav-dropdown-menu button *):not(.dash-toolbar button):not(.dash-toolbar button *):not(.dash-tabs button):not(.dash-tabs button *):not(.dash-btn):not(.dash-btn *),
+  .app.ultra4k :is(.structuredTextWidget p:not(.widget-eyebrow)):not(.nav button):not(.nav button *):not(.nav-dropdown-menu button):not(.nav-dropdown-menu button *):not(.dash-toolbar button):not(.dash-toolbar button *):not(.dash-tabs button):not(.dash-tabs button *):not(.dash-btn):not(.dash-btn *) {
     font-size: 25px !important;
   }
 }

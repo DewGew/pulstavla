@@ -160,6 +160,7 @@ export default function StructuredTextWidget({
   /* ---------------- RENDER ---------------- */
   return (
     <div className="widget structuredTextWidget">
+      <p className="widget-eyebrow">INFORMATION</p>
       {!isEditing ? (
         <>
           <h3>{title}</h3>

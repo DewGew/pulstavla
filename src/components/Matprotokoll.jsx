@@ -6,6 +6,7 @@ import autoTable from "jspdf-autotable";
 import { useSettings, addPDFHeader, addPDFFooter } from "./SettingsContext";
 import { API_URL } from "../config";
 import "./Matprotokoll.css";
+import ConfirmDialog from "./ConfirmDialog";
 
 // Fördefinierad lista över vanliga mätinstrument (kanoniska/sparade värden
 // är alltid svenska — engelsk text visas bara i UI:t via MATINSTRUMENT_LABELS_EN)
@@ -524,6 +525,7 @@ export default function Matprotokoll() {
   const [templateDraft, setTemplateDraft] = useState(null);
   const [templatesSaving, setTemplatesSaving] = useState(false);
   const [templatesLoading, setTemplatesLoading] = useState(true);
+  const [confirmDialog, setConfirmDialog] = useState(null);
   const lastAppliedTemplateKey = useRef("");
 
   useEffect(() => {
@@ -692,20 +694,8 @@ export default function Matprotokoll() {
     setMeasurements((prev) => prev.map((row) => ensureMeasurementDetails(row, nextCount)));
   };
 
-  const removeDetail = () => {
-    if (detailCount <= DEFAULT_DETAIL_COUNT) return;
-
+  const applyRemoveDetail = () => {
     const fieldToRemove = getResultField(detailCount - 1);
-    const hasValues = measurements.some((row) => String(row[fieldToRemove] ?? "").trim());
-    if (hasValues) {
-      const confirmed = window.confirm(
-        lang === "sv"
-          ? `Detalj ${detailCount} innehåller mätvärden. Vill du ta bort detaljen och dess värden från samtliga mätpunkter?`
-          : `Detail ${detailCount} contains measurements. Remove the detail and its values from all measurement points?`
-      );
-      if (!confirmed) return;
-    }
-
     const nextCount = detailCount - 1;
     setDetailCount(nextCount);
     setMeasurements((prev) => prev.map((row) => {
@@ -713,6 +703,23 @@ export default function Matprotokoll() {
       delete updated[fieldToRemove];
       return ensureMeasurementDetails(updated, nextCount);
     }));
+  };
+
+  const removeDetail = () => {
+    if (detailCount <= DEFAULT_DETAIL_COUNT) return;
+    const fieldToRemove = getResultField(detailCount - 1);
+    const hasValues = measurements.some((row) => String(row[fieldToRemove] ?? "").trim());
+    if (hasValues) {
+      setConfirmDialog({
+        title: lang === "sv" ? "Ta bort detalj?" : "Remove detail?",
+        message: lang === "sv"
+          ? `Detalj ${detailCount} innehåller mätvärden. Vill du ta bort detaljen och dess värden från samtliga mätpunkter?`
+          : `Detail ${detailCount} contains measurements. Remove the detail and its values from all measurement points?`,
+        run: applyRemoveDetail,
+      });
+      return;
+    }
+    applyRemoveDetail();
   };
 
   const removeMeasurement = (index) => {
@@ -1634,9 +1641,11 @@ export default function Matprotokoll() {
                           </div>
                           <div style={{ display: "flex", gap: 6 }}>
                             <button type="button" className="btn-secondary" onClick={() => setTemplateDraft({ ...template, points: template.points.map((point) => ({ ...point })) })}>Redigera</button>
-                            <button type="button" className="btn-danger" onClick={() => {
-                              if (window.confirm(`Ta bort mallen för artikelnummer ${template.articleNumber}?`)) deleteMeasurementTemplate(template.id);
-                            }} disabled={templatesSaving}>Ta bort</button>
+                            <button type="button" className="btn-danger" onClick={() => setConfirmDialog({
+                              title: "Ta bort mätpunktsmall?",
+                              message: `Vill du ta bort mallen för artikelnummer ${template.articleNumber}?`,
+                              run: () => deleteMeasurementTemplate(template.id),
+                            })} disabled={templatesSaving}>Ta bort</button>
                           </div>
                         </div>
                       ))}
@@ -2064,6 +2073,7 @@ export default function Matprotokoll() {
           </div>
         </div>
       )}
+      <ConfirmDialog open={Boolean(confirmDialog)} title={confirmDialog?.title} message={confirmDialog?.message} confirmLabel={lang === "sv" ? "Ta bort" : "Remove"} onCancel={() => setConfirmDialog(null)} onConfirm={() => { const action = confirmDialog?.run; setConfirmDialog(null); action?.(); }} />
 
     </div>
   );

@@ -84,6 +84,7 @@ export const WIDGET_TYPES = {
     ],
     render: (p, c) => (
       <div className="widget green-cross-widget">
+        <p className="widget-eyebrow">KVALITETSÖVERSIKT</p>
         <h3>{p.title}</h3>
         <GreenCross crossId={p.crossId} user={c.user} green={p.green} yellow={p.yellow} red={p.red} />
       </div>

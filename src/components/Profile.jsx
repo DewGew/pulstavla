@@ -142,6 +142,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
   const [canConnectToAi, setCanConnectToAi] = useState(false);
   const [aiConnected, setAiConnected] = useState(false);
   const [mcpUrl, setMcpUrl] = useState("");
+  const [welcomePopupEnabled, setWelcomePopupEnabled] = useState(user.welcomePopupEnabled !== false);
 
   // 🔥 Mina aktiviteter
   const [myTasks, setMyTasks] = useState([]);
@@ -255,6 +256,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
         const profile = await res.json();
         if (!cancelled) {
           setEmployeeNumber(profile.employeeNumber || "");
+          setWelcomePopupEnabled(profile.welcomePopupEnabled !== false);
         }
       } catch (err) {
         console.error("Kunde inte hämta profiluppgifter:", err);
@@ -288,7 +290,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
     setLoading(true);
 
     try {
-      const body = { name, email };
+      const body = { name, email, welcomePopupEnabled };
       if (password) body.password = password; // uppdatera lösenord endast om angivet
 
       const res = await apiFetch(`/users/${user._id}`, {
@@ -311,6 +313,7 @@ export default function Profile({ user, setUser, setActiveTab }) {
           ...prev,
           name,
           email,
+          welcomePopupEnabled,
         }));
       } else {
         setMsg(t.profileError(data.error));
@@ -384,6 +387,20 @@ export default function Profile({ user, setUser, setActiveTab }) {
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
+        <div className="profile-preference">
+          <label className="profile-preference-label">
+            <input
+              type="checkbox"
+              checked={welcomePopupEnabled}
+              onChange={(event) => setWelcomePopupEnabled(event.target.checked)}
+            />
+            <span>
+              <strong>{lang === "sv" ? "Visa välkomstpopup vid inloggning" : "Show welcome popup at login"}</strong>
+              <small>{lang === "sv" ? "Visa en personlig sammanfattning när du loggar in." : "Show a personal summary when you sign in."}</small>
+            </span>
+          </label>
+        </div>
+
         <div className="profile-field">
           <strong>{t.password}</strong>
           <input

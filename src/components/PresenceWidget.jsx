@@ -84,6 +84,7 @@ export default function PresenceWidget({ currentUser }) {
 
   return (
     <div className="widget presence-widget">
+      <p className="widget-eyebrow">PERSONAL</p>
       <h3>Närvaro</h3>
 			<h4 style={{ color: "var(--header-text)" }}>Produktion</h4>
       <div className="presence-list">

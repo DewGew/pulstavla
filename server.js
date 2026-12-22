@@ -3363,13 +3363,19 @@ app.put("/users/:id", requireAuth, (req, res) => {
     return res.status(403).json({ error: "Du får bara uppdatera din egen profil." });
   }
 
-  const { name, username, email, password, role, employeeNumber } = req.body;
+  const { name, username, email, password, role, employeeNumber, welcomePopupEnabled } = req.body;
 
   // Skapa ett update-objekt med endast de fält som skickats
   const updateFields = {};
   if (name !== undefined) updateFields.name = name;
   if (username !== undefined) updateFields.username = username;
   if (email !== undefined) updateFields.email = email;
+  if (welcomePopupEnabled !== undefined) {
+    if (typeof welcomePopupEnabled !== "boolean") {
+      return res.status(400).json({ error: "Inställningen för välkomstpopup måste vara true eller false." });
+    }
+    updateFields.welcomePopupEnabled = welcomePopupEnabled;
+  }
   if (employeeNumber !== undefined && isAdmin) updateFields.employeeNumber = String(employeeNumber || "").trim();
   if (role !== undefined) return res.status(400).json({ error: "Ändra roll via /users/:id/role." });
   if (password !== undefined && password !== "") {
@@ -3507,6 +3513,7 @@ app.post("/login", loginRateLimit, (req, res) => {
             role: user.role,
             name: user.name,
             email: user.email,
+            welcomePopupEnabled: user.welcomePopupEnabled !== false,
           },
         });
       }

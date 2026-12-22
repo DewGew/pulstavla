@@ -158,6 +158,7 @@ export default function ProductionOrderImport() {
 
   return (
     <div className="widget production-widget">
+      <p className="widget-eyebrow">PRODUKTION</p>
       <h3>{showAll ? "Produktionsplan totalt" : "Produktionsplan denna veckan"}</h3>		
 
       <div className="plan-summary">

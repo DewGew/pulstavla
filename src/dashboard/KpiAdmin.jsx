@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { apiFetch } from "../api";
 import { useKpis, useKpiSeries, reloadKpis, statusOf, fmt } from "./kpiStore";
 import "./dashboard.css";
@@ -42,6 +43,7 @@ function Detail({ kpi, isAdmin, setMsg }) {
   const [date, setDate] = useState(today());
   const [value, setValue] = useState("");
   const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const series = useKpiSeries(kpi._id, 60);
 
   const run = async (fn, ok) => {
@@ -81,9 +83,10 @@ function Detail({ kpi, isAdmin, setMsg }) {
       ) : (
         <div className="kpi-row-actions">
           <button className="dash-btn" onClick={() => setEditing(true)}>Redigera nyckeltal</button>
-          <button className="dash-btn danger" onClick={() => window.confirm(`Ta bort "${kpi.name}" och alla dess värden?`) && run(() => call(`/kpis/${kpi._id}`, "DELETE"), "Nyckeltalet togs bort")}>Ta bort</button>
+          <button className="dash-btn danger" onClick={() => setConfirmDelete(true)}>Ta bort</button>
         </div>
       ))}
+      <ConfirmDialog open={confirmDelete} title="Ta bort nyckeltal?" message={'Vill du ta bort "' + kpi.name + '" och alla dess värden?'} confirmLabel="Ta bort" onCancel={() => setConfirmDelete(false)} onConfirm={() => { setConfirmDelete(false); run(() => call('/kpis/' + kpi._id, 'DELETE'), 'Nyckeltalet togs bort'); }} />
     </div>
   );
 }

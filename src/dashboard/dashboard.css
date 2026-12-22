@@ -367,3 +367,62 @@
   .app.ultra4k .kpi-admin-eyebrow { font-size: .86rem; }
   .app.ultra4k .kpi-admin-intro { font-size: 1.08rem; }
 }
+
+
+/* Överrubrik och rubrik i dashboard-widgets. */
+.dash-content .widget .widget-eyebrow {
+  margin: 0 0 .25rem;
+  color: var(--muted-text);
+  font-size: .55rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.dash-content .widget h3 {
+  text-align: left;
+}
+
+/* Nyckeltalswidgets: samma vänsterställda eyebrow- och rubriklayout. */
+.dash-content .widget.kpi-widget > .widget-eyebrow,
+.dash-content .widget.kpi-widget > h3 {
+  width: 100%;
+  align-self: flex-start;
+  text-align: left !important;
+}
+
+/* Tvinga vänsterställda rubriker även i widgets med egna centreringsregler. */
+.dash-content .widget.green-cross-widget > .widget-eyebrow,
+.dash-content .widget.green-cross-widget > h3,
+.dash-content .widget.resource-widget > .widget-eyebrow,
+.dash-content .widget.resource-widget > h3,
+.dash-content .widget.presence-widget > .widget-eyebrow,
+.dash-content .widget.presence-widget > h3,
+.dash-content .widget.qualityCostWidget > .widget-eyebrow,
+.dash-content .widget.qualityCostWidget > h3 {
+  width: 100%;
+  align-self: flex-start;
+  text-align: left !important;
+}
+
+
+/* Ultra 4K: gemensam och tydligare typografi för widgetrubriker. */
+.dash-content .widget .widget-eyebrow {
+  font-size: .7rem !important;
+}
+
+@media screen and (min-width: 3200px) {
+  .app.ultra4k .dash-content .widget .widget-eyebrow {
+    font-size: 1.05rem !important;
+    line-height: 1.25;
+    letter-spacing: .12em;
+    margin-bottom: .4rem;
+  }
+
+  .app.ultra4k .dash-content .widget h3 {
+    font-size: 2rem !important;
+    line-height: 1.2;
+  }
+}

@@ -39,10 +39,12 @@ function Trend({ kpi, latest, previous }) {
 export function KpiCard({ kpiId, title, showSpark = true }) {
   const { kpi, loaded } = useKpi(kpiId);
   const series = useKpiSeries(showSpark ? kpiId : null, 30);
-  if (!kpi) return <div className="widget kpi-widget"><Missing loaded={loaded} /></div>;
+  if (!kpi) return <div className="widget kpi-widget">
+      <p className="widget-eyebrow">NYCKELTAL</p><Missing loaded={loaded} /></div>;
   const status = statusOf(kpi, kpi.latest?.value);
   return (
     <div className={`widget kpi-widget status-${status}`}>
+      <p className="widget-eyebrow">NYCKELTAL</p>
       <h3>{title || kpi.name}</h3>
       <div className="kpi-main">
         <span className="kpi-value">{fmt(kpi, kpi.latest?.value)}</span>
@@ -64,7 +66,8 @@ export function KpiCard({ kpiId, title, showSpark = true }) {
 export function KpiChart({ kpiId, title, days = 30, style = "line" }) {
   const { kpi, loaded } = useKpi(kpiId);
   const data = useKpiSeries(kpiId, Number(days) || 30);
-  if (!kpi) return <div className="widget kpi-widget"><Missing loaded={loaded} /></div>;
+  if (!kpi) return <div className="widget kpi-widget">
+      <p className="widget-eyebrow">NYCKELTAL</p><Missing loaded={loaded} /></div>;
 
   const W = 400, H = 180, padL = 34, padR = 8, padT = 10, padB = 22;
   const vals = data.map((d) => d.value);
@@ -80,6 +83,7 @@ export function KpiChart({ kpiId, title, days = 30, style = "line" }) {
 
   return (
     <div className="widget kpi-widget">
+      <p className="widget-eyebrow">NYCKELTAL</p>
       <h3>{title || kpi.name}{kpi.unit ? ` (${kpi.unit})` : ""}</h3>
       {data.length === 0 ? (
         <Empty text="Inga värden i perioden" />
@@ -113,7 +117,8 @@ export function KpiChart({ kpiId, title, days = 30, style = "line" }) {
 /* ---------- Mätare (halvcirkel) ---------- */
 export function KpiGauge({ kpiId, title, min = 0, max }) {
   const { kpi, loaded } = useKpi(kpiId);
-  if (!kpi) return <div className="widget kpi-widget"><Missing loaded={loaded} /></div>;
+  if (!kpi) return <div className="widget kpi-widget">
+      <p className="widget-eyebrow">NYCKELTAL</p><Missing loaded={loaded} /></div>;
   const v = kpi.latest?.value;
   const lo = Number(min) || 0;
   const hi = Number(max) || (kpi.target ? kpi.target * 1.25 : 100);
@@ -126,6 +131,7 @@ export function KpiGauge({ kpiId, title, min = 0, max }) {
   const tp = tf === null ? null : [pt(tf), [cx - (R - 14) * Math.cos(Math.PI * tf), cy - (R - 14) * Math.sin(Math.PI * tf)]];
   return (
     <div className={`widget kpi-widget status-${status}`}>
+      <p className="widget-eyebrow">NYCKELTAL</p>
       <h3>{title || kpi.name}</h3>
       <svg className="kpi-gauge" viewBox="0 0 200 115" aria-label={kpi.name}>
         <path d={`M ${sx} ${sy} A ${R} ${R} 0 0 1 ${ex} ${ey}`} className="gauge-bg" fill="none" strokeWidth="16" strokeLinecap="round" />
@@ -144,6 +150,7 @@ export function KpiList({ kpiIds = [], title }) {
   const rows = (kpiIds.length ? kpiIds.map((id) => kpis.find((k) => k._id === id)) : kpis).filter(Boolean);
   return (
     <div className="widget kpi-widget kpi-list-widget">
+      <p className="widget-eyebrow">NYCKELTAL</p>
       <h3>{title || "Nyckeltal"}</h3>
       {rows.length === 0 ? (
         <Missing loaded={loaded} />
