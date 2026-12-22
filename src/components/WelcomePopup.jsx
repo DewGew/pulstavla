@@ -95,7 +95,7 @@ export default function WelcomePopup({ user, showMeasuringTools, onClose, onNavi
             {summary.toolsToReturn > 0 && (
               <button type="button" className="welcome-popup-item" onClick={() => onNavigate("measuringTools")}>
                 <span className="welcome-popup-item-icon">⌕</span>
-                <span><strong>{summary.toolsToReturn} mätverktyg ska återlämnas</strong><small>Återlämningsdatum har passerat</small></span>
+                <span><strong>{summary.toolsToReturn} mätverktyg ska återlämnas</strong><small>Återlämning idag eller försenad</small></span>
                 <span className="welcome-popup-arrow">›</span>
               </button>
             )}
