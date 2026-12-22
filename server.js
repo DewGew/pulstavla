@@ -4954,7 +4954,7 @@ app.post("/plugins/:id/api/nonconformities/me", requireAuth, requirePluginApiPer
   res.json({ ok: true, user: { id: req.user.id, name: req.user.name || req.user.username, role: req.user.role } });
 });
 
-app.post("/plugins/:id/api/nonconformities/users", requireAuth, requirePluginApiPermission("nonconformities.write"), requireAdmin, (req, res) => {
+app.post("/plugins/:id/api/nonconformities/users", requireAuth, requirePluginApiPermission("nonconformities.read"), (req, res) => {
   usersDB.find({}, (err, users) => {
     if (err) return res.status(500).json({ error: "Kunde inte läsa användarlistan." });
     res.set("Cache-Control", "no-store");
