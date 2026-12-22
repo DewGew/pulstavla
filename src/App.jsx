@@ -4,6 +4,7 @@ import { isPluginEnabled } from "../shared/pluginContract.js";
 import PluginFrame from "./components/PluginFrame";
 import Login from "./components/Login";
 import DashboardView from "./dashboard/DashboardView";
+import WelcomePopup from "./components/WelcomePopup";
 
 
 
@@ -105,6 +106,7 @@ export default function App() {
   };
 
   /* ------------------- LOGIN ------------------- */
+  const [welcomePopupOpen, setWelcomePopupOpen] = useState(false);
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem("user");
     if (!saved) return null;
@@ -119,6 +121,7 @@ export default function App() {
 
   const handleLogin = (loggedInUser) => {
     setUser(loggedInUser);
+    setWelcomePopupOpen(true);
     localStorage.setItem("user", JSON.stringify(loggedInUser));
     window.dispatchEvent(new Event("authChanged"));
     connectSocket();
@@ -129,6 +132,7 @@ export default function App() {
   const clearSession = useCallback(() => {
     setActiveTab("overview");
     setUser(null);
+    setWelcomePopupOpen(false);
     setOpenMenu(false);
     localStorage.removeItem("user");
     localStorage.removeItem("token");
@@ -663,6 +667,18 @@ return (
         }}>Visa</button>
         <button type="button" className="new-notification-toast-close" aria-label="Stäng avisering" onClick={() => setNotificationToast(false)}>×</button>
       </div>
+    )}
+    {welcomePopupOpen && (
+      <WelcomePopup
+        user={user}
+        showMeasuringTools={isPluginEnabled(installedPlugins, "measuring-tools")}
+        onClose={() => setWelcomePopupOpen(false)}
+        onNavigate={(tab) => {
+          setActiveTab(tab);
+          setWelcomePopupOpen(false);
+          setOpenMenu(false);
+        }}
+      />
     )}
     {/* Main Content */}
     <main className="content">
