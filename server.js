@@ -4948,7 +4948,7 @@ function notifyNonconformity(userIds, title, message, recordId) {
 function nonconformityPublicRecord(record) {
   return {
     id: record.recordId, number: record.number || "", title: record.title || "",
-    description: record.description || "", category: record.category || "",
+    description: record.description || "", immediateAction: record.immediateAction || "", category: record.category || "",
     severity: record.severity || "medium", customer: record.customer || "",
     orderNumber: record.orderNumber || "", articleNumber: record.articleNumber || "",
     responsibleName: record.responsibleName || "", responsibleId: record.responsibleId || "",
@@ -5016,6 +5016,7 @@ app.post("/plugins/:id/api/nonconformities/write", requireAuth, requirePluginApi
     try {
       fields = {
         title: readText("title", 180, true), description: readText("description", 5000, true),
+        immediateAction: readText("immediateAction", 5000),
         category: readText("category", 80, true), severity: readText("severity", 20, true),
         customer: readText("customer", 160), orderNumber: readText("orderNumber", 100),
         articleNumber: readText("articleNumber", 100), responsibleName: readText("responsibleName", 120),
@@ -5063,10 +5064,10 @@ app.post("/plugins/:id/api/nonconformities/write", requireAuth, requirePluginApi
     if (record.status === "closed") return res.status(409).json({ error: "En avslutad avvikelse kan inte ändras." });
     if (record.status === "awaiting-approval") return res.status(409).json({ error: "Avvikelsen väntar på godkännande och kan inte ändras innan beslutet är taget." });
     const updates = {};
-    const allowed = ["title", "description", "category", "severity", "customer", "orderNumber", "articleNumber", "responsibleName", "dueDate", "rootCause", "correctiveAction", "preventiveAction", "status"];
+    const allowed = ["title", "description", "immediateAction", "category", "severity", "customer", "orderNumber", "articleNumber", "responsibleName", "dueDate", "rootCause", "correctiveAction", "preventiveAction", "status"]
     try {
       for (const key of allowed) if (Object.hasOwn(input, key)) {
-        const max = ["description", "rootCause", "correctiveAction", "preventiveAction"].includes(key) ? 5000 : key === "title" ? 180 : 160;
+        const max = ["description", "immediateAction", "rootCause", "correctiveAction", "preventiveAction"].includes(key) ? 5000 : key === "title" ? 180 : 160;
         updates[key] = readText(key, max, key === "title" || key === "description");
       }
     } catch (error) { return res.status(400).json({ error: error.message }); }
