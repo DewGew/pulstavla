@@ -414,45 +414,37 @@ async function initializeWidget() {
     addParagraph(record.description);
 
     sectionTitle("Omedelbar åtgärd");
-    addTable(
-      [["Nr", "Åtgärd", "Ansvarig", "Klar senast"]],
-      [["1", record.immediateAction || "Ej registrerad", record.responsibleName || "—", formatDate(record.dueDate, true)]],
-      {
-        columnStyles: {
-          0: { cellWidth: 10, halign: "center" },
-          1: { cellWidth: "auto" },
-          2: { cellWidth: 35 },
-          3: { cellWidth: 29 },
-        },
-      }
-    );
+    addParagraph(record.immediateAction);
 
     sectionTitle("Orsaksanalys");
     addParagraph(record.rootCause);
 
-    sectionTitle("Korrigerande åtgärder");
-    addTable(
-      [["Nr", "Åtgärd som förhindrar upprepning", "Ansvarig", "Klar senast"]],
-      [
-        ["1", record.correctiveAction || "Ej registrerad", record.responsibleName || "—", formatDate(record.dueDate, true)],
-        ["2", record.preventiveAction || "—", record.responsibleName || "—", formatDate(record.dueDate, true)],
-      ],
-      {
-        columnStyles: {
-          0: { cellWidth: 10, halign: "center" },
-          1: { cellWidth: "auto" },
-          2: { cellWidth: 35 },
-          3: { cellWidth: 29 },
-        },
-      }
-    );
-    sectionTitle("Uppföljning och verifiering av effekt");
+    sectionTitle("Korrigerande åtgärd");
+    addParagraph(record.correctiveAction);
+
+    sectionTitle("Förebyggande åtgärd");
+    addParagraph(record.preventiveAction);
+
+    const approvalStatus = record.approvedAt
+      ? "Godkänd " + formatDate(record.approvedAt, true)
+      : record.status === "awaiting-approval"
+        ? "Väntar på godkännande"
+        : record.submittedAt && record.approvalComment
+          ? "Avslagen – komplettering krävs"
+          : record.submittedAt
+            ? "Återförd till åtgärd"
+            : "Ej skickad för godkännande";
+
+    sectionTitle("Ansvarsfördelning, godkännande och status");
     addTable(
       [["Uppgift", "Fyll i"]],
       [
-        ["Kontrollerad av", "—"],
-        ["Datum", "—"],
-        ["Kommentar", "—"],
+        ["Ansvarig", record.responsibleName || "Ej tilldelad"],
+        ["Godkännare", record.approverName || (record.approverId ? "Tilldelad" : "Ej tilldelad")],
+        ["Godkännande", approvalStatus],
+        ["Skickad för godkännande", formatDate(record.submittedAt, true)],
+        ["Godkännandekommentar", record.approvalComment || "—"],
+        ["Status", statusLabel(record.status)],
       ],
       { columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" } } }
     );
