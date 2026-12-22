@@ -53,6 +53,7 @@ export default function ActivitiesWidget() {
   /* ---------------- RENDER ---------------- */
   return (
     <div className="widget activities-widget">
+      <p className="widget-eyebrow">PERSONAL</p>
       <h3>Aktiviteter</h3>
 
       {/* FIX: loading and error states instead of silent empty widget */}
