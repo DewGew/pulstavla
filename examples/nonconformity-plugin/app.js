@@ -11,6 +11,7 @@
   let canWrite = false;
   let isAdmin = false;
   let activeRecord = null;
+  let pdfBranding = { settings: {}, logoDataUrl: null, logoAspect: 1 };
 
   function applyTheme(value) {
     const theme = value === "dark" ? "dark" : "light";
@@ -297,30 +298,30 @@ async function initializeWidget() {
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
     const margin = 15;
-    const company = "Pulstavlan";
+    const settings = pdfBranding.settings || {};
+    const logoDataUrl = pdfBranding.logoDataUrl;
+    const logoWidth = 32;
+    const logoHeight = logoWidth * (pdfBranding.logoAspect || 1);
+    const textStartX = logoDataUrl ? margin + logoWidth + 5 : margin;
     const drawHeader = () => {
+      if (logoDataUrl) {
+        try { doc.addImage(logoDataUrl, "PNG", margin, 8, logoWidth, logoHeight); } catch (error) { console.warn("Kunde inte rita logotyp i avvikelserapporten:", error); }
+      }
       doc.setFont("helvetica", "bold");
       doc.setFontSize(14);
-      doc.setTextColor(35, 48, 65);
-      doc.text(company, margin, 15);
+      doc.text(settings.company || "Företagsnamn", textStartX, 15);
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(10);
-      doc.setTextColor(80, 90, 105);
-      doc.text("Avvikelserapport", margin, 22);
+      doc.setFontSize(11);
+      doc.text("Avvikelserapport", textStartX, 22);
       doc.setFontSize(8);
       doc.text(new Date().toLocaleDateString("sv-SE"), pageWidth - margin, 15, { align: "right" });
-      doc.setDrawColor(158, 6, 6);
-      doc.setLineWidth(0.7);
-      doc.line(margin, 27, pageWidth - margin, 27);
     };
     const drawFooter = () => {
-      const page = doc.internal.getCurrentPageInfo().pageNumber;
-      const pages = doc.internal.getNumberOfPages();
       doc.setFont("helvetica", "normal");
       doc.setFontSize(7);
-      doc.setTextColor(105, 115, 128);
-      doc.text("Pulstavlan · Avvikelsehantering", margin, pageHeight - 9);
-      doc.text("Sida " + page + " av " + pages, pageWidth - margin, pageHeight - 9, { align: "right" });
+      doc.text(settings.company || "Företagsnamn", margin, pageHeight - 15);
+      doc.text(settings.address || "Företagsvägen 1, SE-123 45 STORSTADEN, Sverige", margin, pageHeight - 11);
+      doc.text(settings.email || "+46 123 123 45  |  info@företaget.com", pageWidth - margin, pageHeight - 11, { align: "right" });
     };
     const tableOptions = {
       theme: "grid",
@@ -567,6 +568,7 @@ async function initializeWidget() {
     if (message.type === "theme-change") { applyTheme(message.theme); return; }
     if (message.type === "init") {
       applyTheme(message.theme);
+      pdfBranding = message.pdfBranding || pdfBranding;
       if (message.mode === "widget" && message.widget?.id === "nonconformity-summary") {
         canRead = Array.isArray(message.capabilities) && message.capabilities.includes("api.nonconformities.read");
         if (canRead) void initializeWidget();
