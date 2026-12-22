@@ -44,6 +44,7 @@ button{cursor:pointer}
 .button-primary{background:var(--av-accent);color:#fff}.button-secondary{background:var(--av-hover);color:var(--av-text);border-color:var(--av-border)}
 .button-danger{background:var(--av-danger-bg);color:var(--av-danger);border-color:var(--av-border)}
 button:disabled{opacity:.5;cursor:not-allowed}
+.detail-actions .button-secondary{background:var(--av-hover);color:var(--av-text);border-color:var(--av-border)}
 .notice{margin:14px 0;padding:10px 13px;border-radius:9px;background:var(--av-hover);color:var(--av-muted);font-size:13px}
 .notice.success{background:var(--av-success-bg);color:var(--av-success)}.notice.error{background:var(--av-danger-bg);color:var(--av-danger)}
 .list-panel{margin-top:16px;padding:20px;border:1px solid var(--av-border);border-radius:14px;background:var(--av-panel);box-shadow:var(--av-shadow)}
